@@ -1,5 +1,6 @@
 // Meet's own tokens (public/css/styles.css) and the advert's motion tokens (SPEC.md §1).
-import { Easing, continueRender, delayRender, getInputProps, staticFile } from 'remotion';
+import { Easing, continueRender, delayRender, getInputProps } from 'remotion';
+import { GSF_WOFF2 } from './gsf-font';
 import '@fontsource/inter/400.css';
 import '@fontsource/inter/500.css';
 import '@fontsource/inter/600.css';
@@ -15,9 +16,12 @@ export const CAPDIR = `captures${ANDROID ? '-android' : ''}${DARK ? '-dark' : ''
 
 /** The type: Inter on the iPhone's version; on Android's, Google Sans Flex (Android's own: public/fonts). */
 export const FONT = ANDROID ? '"Google Sans Flex", Inter, system-ui, sans-serif' : 'Inter, system-ui, sans-serif';
+// (from memory, not over the network: a page never waits on a font request while frames render;
+// src/gsf-font.ts is public/fonts/google-sans-flex-latin.woff2 in base64)
 if (ANDROID && typeof document !== 'undefined') {
-  const wait = delayRender('Google Sans Flex', { timeoutInMilliseconds: 90000, retries: 1 });
-  new FontFace('Google Sans Flex', `url(${staticFile('fonts/google-sans-flex-latin.woff2')}) format('woff2')`, { weight: '400 800' })
+  const wait = delayRender('Google Sans Flex');
+  const bytes = Uint8Array.from(atob(GSF_WOFF2), (c) => c.charCodeAt(0));
+  new FontFace('Google Sans Flex', bytes.buffer, { weight: '400 800' })
     .load().then((f) => { document.fonts.add(f); continueRender(wait); }, () => continueRender(wait));
 }
 
