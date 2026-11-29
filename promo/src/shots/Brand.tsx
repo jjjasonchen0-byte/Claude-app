@@ -2,7 +2,7 @@
 // Meet's glass play button sways twice to wind up, flips edge-on (with ghosts), and at its thinnest
 // frame becomes a blue dot that blooms open, glides into place and becomes the dot of "meet•" as the
 // letters land beside it (each big and blurred to its size and sharp, the card's correction of its
-// demo's sideways sweep). Then the call to action and the address; a full second's hold.
+// demo's sideways sweep). Then the call to action; a full second's hold.
 import React, { useEffect, useRef, useState } from 'react';
 import { continueRender, delayRender, Easing, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
 import { Stage } from '../kit';
@@ -64,7 +64,6 @@ export const Brand: React.FC = () => {
   const ghosts = frame >= FLIP_START && frame < FLIP_MID ? [0.12, 0.24] : [];
   const showIcon = frame < FLIP_MID;
   const tag = interpolate(frame, [WORD_START + 30, WORD_START + 48], [0, 1], { ...clamp, easing: Easing.out(Easing.cubic) });
-  const url = interpolate(frame, [WORD_START + 38, WORD_START + 56], [0, 1], { ...clamp, easing: Easing.out(Easing.cubic) });
   return (
     <Stage glow={0.85}>
       {/* the button / the dot */}
@@ -94,12 +93,9 @@ export const Brand: React.FC = () => {
         })}
         <span ref={dotRef} style={{ display: 'inline-block', width: DOT, height: DOT, marginLeft: SIZE * 0.07 }} />
       </div>
-      {/* the call to action and where */}
+      {/* the call to action */}
       <div style={{ position: 'absolute', left: 0, right: 0, top: cy + 190, textAlign: 'center', fontFamily: FONT, fontWeight: 700, fontSize: 60, letterSpacing: '-0.03em', color: C.white, opacity: tag, transform: `translateY(${(1 - tag) * 24}px)`, filter: tag < 1 ? `blur(${(1 - tag) * 8}px)` : undefined }}>
         Plan your next catch-up.
-      </div>
-      <div style={{ position: 'absolute', left: 0, right: 0, top: cy + 286, textAlign: 'center', fontFamily: FONT, fontWeight: 700, fontSize: 58, letterSpacing: '-0.01em', color: C.accentOnBlack, opacity: url, transform: `translateY(${(1 - url) * 18}px)` }}>
-        meet-hhdt.onrender.com
       </div>
     </Stage>
   );
