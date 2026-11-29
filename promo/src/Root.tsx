@@ -1,7 +1,7 @@
-import React from 'react';
-import { AbsoluteFill, Composition, Sequence, staticFile, useCurrentFrame } from 'remotion';
+import React, { useEffect, useState } from 'react';
+import { AbsoluteFill, Composition, Sequence, continueRender, delayRender, staticFile, useCurrentFrame } from 'remotion';
 import { CameraMotionBlur } from '@remotion/motion-blur';
-import { FPS, H, W } from './theme';
+import { ANDROID, FPS, H, W } from './theme';
 import { FastCtx } from './kit';
 import { SHOTS, TOTAL, type Shot } from './timeline';
 import { Sound, lateSfx } from './sound';
@@ -12,9 +12,23 @@ import { BRAND_BEATS } from './shots/Brand';
 
 const LATE = lateSfx({ race: RACE_BEATS, tabs: TABS_BEATS, glide: { peak: 48 }, invite: INVITE_BEATS, brand: BRAND_BEATS });
 
+/** Android's version: no frame is taken before Google Sans Flex is ready (declared in theme.ts). */
+const useFonts = () => {
+  const [handle] = useState(() => (ANDROID ? delayRender('Google Sans Flex') : null));
+  useEffect(() => {
+    if (handle === null) return;
+    let done = false;
+    const go = () => { if (!done) { done = true; continueRender(handle); } };
+    Promise.all(['400 16px "Google Sans Flex"', '500 16px "Google Sans Flex"', '700 16px "Google Sans Flex"'].map((f) => document.fonts.load(f))).then(go, go);
+    const t = setTimeout(go, 8000);
+    return () => clearTimeout(t);
+  }, [handle]);
+};
+
 /** A shot, with camera motion blur only on its listed fast frames (local). */
 const ShotView: React.FC<{ shot: Shot }> = ({ shot }) => {
   const f = useCurrentFrame();
+  useFonts();
   const C = shot.component;
   const fast = shot.blur?.some(([a, b]) => f >= a && f <= b);
   // the lens's depth of field steps aside inside motion blur, and eases back over 6 frames either side
@@ -44,7 +58,9 @@ const Film: React.FC = () => {
   );
 };
 
-export const MeetAd: React.FC<{ bgm?: boolean }> = ({ bgm = true }) => (
+export const MeetAd: React.FC<{ bgm?: boolean }> = ({ bgm = true }) => {
+  useFonts();
+  return (
   <AbsoluteFill style={{ background: '#000' }}>
     <Sound bgm={bgm} extra={LATE} />
     {SHOTS.map((s) => (
@@ -53,7 +69,8 @@ export const MeetAd: React.FC<{ bgm?: boolean }> = ({ bgm = true }) => (
       </Sequence>
     ))}
   </AbsoluteFill>
-);
+  );
+};
 
 /** The soundtrack alone (rendering audio needs no pictures): render.sh mixes it to WAV and muxes it. */
 export const MeetAdSound: React.FC<{ bgm?: boolean }> = ({ bgm = true }) => <Sound bgm={bgm} extra={LATE} />;
