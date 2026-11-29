@@ -115,7 +115,7 @@ Deliberate departures (aesthetic rules): **Q8** (outro as a group photo at peak 
 alternatives. **R3** chat timing follows a real conversation, slightly quicker than reading every
 bubble twice: each bubble holds ≥ 18f before the next arrives.
 
-## 3. Storyboard (as built; 30fps, 1680 frames = 56.0 s; music: Cat Walk, its drop at frame 443; cuts on the beat)
+## 3. Storyboard (as built; 30fps, 1773 frames = 59.1 s; music: Cat Walk, its drop at frame 443; cuts on the beat)
 
 | # | Frames | Shot | Picture | Main move | Caption | Sound |
 |---|---|---|---|---|---|---|
@@ -128,7 +128,7 @@ bubble twice: each bubble holds ≥ 18f before the next arrives.
 | 7 | 1191–1302 | Glide | Four real screens on real phones (the Food list, restaurants, the place page, the invite page) gliding past at −60°. | steep-tilt glide | Then pick a *place.* | swirl whoosh |
 | 8 | 1302–1510 | Invite | "Share invite…" tapped; a paper plane flies past out-of-focus lights to the group chat; the invite card ("Let's meet at Mama Fina's House of Filipino Sisig · 167 Avenue A, Manhattan · Fri, Dec 4, 8:00 PM") lands; "omw 🔥", "perfect 🙌", "see you there!". | paper-plane messenger | — | tap, throw, whoosh, pops |
 | 9 | 1510–1602 | Live | Real life: a bar in Manhattan on a December night, a yellow cab outside; the end of a hug, everyone's drink up; cut as the glasses meet, on the clink. | live action (1.25×) | — | bar crowd, a cheer, the clink |
-| 10 | 1602–1758 | Brand | The glass play button flips into the blue dot; "meet" lands beside it; "Plan your next catch-up." and the address. | icon-flip bloom | meet• · Plan your next catch-up. · meet-hhdt.onrender.com | shimmer, soft impact |
+| 10 | 1524–1772 | Brand | The glass play button flips into the blue dot; "meet" lands beside it; "Plan your next catch-up."; on the next bar the lockup rises and "Coming to an App Store near you" comes in under it, "Play Store as well!" popping in two beats later; held as the music fades. | icon-flip bloom | meet• · Plan your next catch-up. · Coming to an App Store near you · Play Store as well! | shimmer, soft impact, a glint, a pop |
 
 ## 7. The ultra-realistic pass (after the brief: "I want the entire thing to be ultra realistic")
 

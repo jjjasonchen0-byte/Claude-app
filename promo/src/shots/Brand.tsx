@@ -2,15 +2,24 @@
 // Meet's glass play button sways twice to wind up, flips edge-on (with ghosts), and at its thinnest
 // frame becomes a blue dot that blooms open, glides into place and becomes the dot of "meet•" as the
 // letters land beside it (each big and blurred to its size and sharp, the card's correction of its
-// demo's sideways sweep). Then the call to action; a full second's hold.
+// demo's sideways sweep). Then the call to action; a full second's hold. Then, on the next bar, the
+// lockup rises a little and "Coming to an App Store near you" comes in under it, and two beats later
+// "Play Store as well!" pops in beneath, held to the end as the music fades.
 import React, { useEffect, useRef, useState } from 'react';
 import { continueRender, delayRender, Easing, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
 import { Stage } from '../kit';
 import { ANDROID, C, FONT, clamp } from '../theme';
 
-export const BRAND_DUR = 156;
+// (The card starts on beat 109; the music's beats fall every 13.85 frames from 0, its bars on 27, 83,
+// 138, 194, 249.)
 const FLIP_START = 34, FLIP_MID = 46, WORD_START = 66;
-export const BRAND_BEATS = { flip: FLIP_START + 4, word: WORD_START + 8 };
+/** "Coming to an App Store near you": on the bar after the call to action (beat 119). */
+const COMING = 138;
+/** "Play Store as well!": two beats later (beat 121). */
+const ALSO = 166;
+/** To the next phrase (beat 127): the last line held about two seconds while the music fades. */
+export const BRAND_DUR = 249;
+export const BRAND_BEATS = { flip: FLIP_START + 4, word: WORD_START + 8, coming: COMING + 6, also: ALSO + 4 };
 const WORD = 'meet';
 const SIZE = 210; // the wordmark's font size
 const DOT = SIZE * 0.34;
@@ -77,8 +86,14 @@ export const Brand: React.FC = () => {
   const ghosts = frame >= FLIP_START && frame < FLIP_MID ? [0.12, 0.24] : [];
   const showIcon = frame < FLIP_MID;
   const tag = interpolate(frame, [WORD_START + 30, WORD_START + 48], [0, 1], { ...clamp, easing: Easing.out(Easing.cubic) });
+  // the store lines: the lockup makes room (rising 80px), the first line rises in, the second pops in
+  const lift = interpolate(frame, [COMING - 6, COMING + 22], [0, -80], { ...clamp, easing: Easing.bezier(0.45, 0, 0.15, 1) });
+  const coming = interpolate(frame, [COMING, COMING + 18], [0, 1], { ...clamp, easing: Easing.out(Easing.cubic) });
+  const also = frame < ALSO ? 0 : spring({ frame: frame - ALSO, fps, config: { damping: 12, stiffness: 170, mass: 0.7 } });
+  const alsoIn = interpolate(frame, [ALSO, ALSO + 8], [0, 1], clamp);
   return (
     <Stage glow={interpolate(frame, [0, 24], [1, 0.85], clamp)}>
+     <div style={{ position: 'absolute', inset: 0, transform: `translateY(${lift}px)` }}>
       {/* the button / the dot */}
       <div style={{ position: 'absolute', left: showIcon ? cx : markX, top: showIcon ? cy : markY, transform: 'translate(-50%, -50%)' }}>
         {showIcon ? (
@@ -110,6 +125,14 @@ export const Brand: React.FC = () => {
       <div style={{ position: 'absolute', left: 0, right: 0, top: cy + 190, textAlign: 'center', fontFamily: FONT, fontWeight: 700, fontSize: 60, letterSpacing: '-0.03em', color: C.white, opacity: tag, transform: `translateY(${(1 - tag) * 24}px)`, filter: tag < 1 ? `blur(${(1 - tag) * 8}px)` : undefined }}>
         Plan your next catch-up.
       </div>
+      {/* the stores */}
+      <div style={{ position: 'absolute', left: 0, right: 0, top: cy + 330, textAlign: 'center', fontFamily: FONT, fontWeight: 600, fontSize: 50, letterSpacing: '-0.02em', color: 'rgba(255,255,255,0.88)', opacity: coming, transform: `translateY(${(1 - coming) * 24}px)`, filter: coming < 1 ? `blur(${(1 - coming) * 8}px)` : undefined }}>
+        Coming to an App Store near you
+      </div>
+      <div style={{ position: 'absolute', left: 0, right: 0, top: cy + 405, textAlign: 'center', fontFamily: FONT, fontWeight: 700, fontSize: 44, letterSpacing: '-0.02em', color: C.accentOnBlack, opacity: alsoIn, transform: `scale(${interpolate(also, [0, 1], [0.8, 1])})`, transformOrigin: '50% 60%', filter: alsoIn < 1 ? `blur(${(1 - alsoIn) * 6}px)` : undefined }}>
+        Play Store as well!
+      </div>
+     </div>
     </Stage>
   );
 };

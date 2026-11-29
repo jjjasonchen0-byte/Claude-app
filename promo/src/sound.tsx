@@ -68,7 +68,7 @@ export const lateSfx = (beats: {
   tabs: { pull: number; tab1: number; tab2: number };
   glide: { peak: number };
   invite: { click: number; fly: [number, number]; land: number; replies: number[] };
-  brand: { flip: number; word: number };
+  brand: { flip: number; word: number; coming: number; also: number };
 }): Sfx[] => [
   // ---- the race
   { at: S('race') + beats.race.drag + 6, src: 'swoosh-quick', volume: 0.22, dur: 24 },
@@ -95,6 +95,9 @@ export const lateSfx = (beats: {
   // ---- the brand
   { at: S('brand') + beats.brand.flip, src: 'shimmer-sparkle-sweep', volume: 0.3, dur: 80, fadeOut: 20 },
   { at: S('brand') + beats.brand.word, src: 'impact-deep-whoosh', volume: 0.32, dur: 90, fadeOut: 30 },
+  // ---- the store lines: a glint as the first comes in, a pop for the second
+  { at: S('brand') + beats.brand.coming, src: 'sparkle-touch', volume: 0.24, dur: 60, fadeOut: 20 },
+  { at: S('brand') + beats.brand.also, src: 'pop', volume: 0.5, dur: 15 },
 ];
 
 /**
