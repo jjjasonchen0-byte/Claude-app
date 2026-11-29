@@ -1,1 +1,50 @@
-{}
+{
+  "group": {
+    "home": {
+      "address": "McCarren Park, Brooklyn",
+      "lat": 40.72,
+      "lon": -73.951
+    },
+    "friends": [
+      {
+        "address": "Broadway & West 86th Street, New York",
+        "lat": 40.7885,
+        "lon": -73.977,
+        "nickname": "Jake"
+      },
+      {
+        "address": "Transmitter Park, Greenpoint, Brooklyn",
+        "lat": 40.7296,
+        "lon": -73.9603,
+        "nickname": "Emily"
+      },
+      {
+        "address": "Hoboken Terminal, 1 Hudson Pl, Hoboken",
+        "lat": 40.7349,
+        "lon": -74.0279,
+        "nickname": "Ryan"
+      }
+    ]
+  },
+  "crew": {
+    "tapMap": {
+      "x": 225,
+      "y": 300,
+      "frame": 15
+    },
+    "tapUse": {
+      "x": 224.5,
+      "y": 250,
+      "frame": 38
+    },
+    "typeFrom": 62,
+    "tapAdd": {
+      "x": 293.8515625,
+      "y": 203.5,
+      "frame": 96
+    }
+  },
+  "frames": {
+    "crew": 171
+  }
+}
