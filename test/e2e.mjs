@@ -669,6 +669,49 @@ try {
   await page.click('#btn-cancel-search');
   await page.waitForSelector('#search-status', { state: 'hidden' });
 
+  // Android: Material's look (?look=android stands in for an Android phone, and is kept), and Back steps back
+  // through Meet (from the results to who's meeting; Settings closes) before it leaves it.
+  const droid = await ctx.newPage();
+  droid.on('pageerror', (e) => errors.push(e.message));
+  await droid.setViewportSize({ width: 412, height: 915 });
+  await droid.goto(`http://localhost:${PORT}/?look=android`);
+  await droid.waitForFunction(() => window.__meet);
+  const isAndroid = () => droid.evaluate(() => document.documentElement.classList.contains('android'));
+  assert.ok(await isAndroid(), 'Android look');
+  await droid.evaluate(async (a) => {
+    const { api, onUser } = window.__meet;
+    await api.updateMe({ home: { address: `${a.home.name}, ${a.home.city}`, lat: a.home.lat, lon: a.home.lon } });
+    await api.addPlace({ address: `${a.sam.name}, ${a.sam.city}`, lat: a.sam.lat, lon: a.sam.lon, nickname: 'Sam' });
+    onUser((await api.me()).user);
+  }, ADDRESSES);
+  await droid.waitForSelector('#panel-body [data-action=find]:not([disabled])');
+  assert.equal(await droid.evaluate(() => getComputedStyle(document.querySelector('#panel-body [data-action=find]')).borderTopLeftRadius), '28px', "Material's large pill button");
+  assert.equal(await droid.evaluate(() => getComputedStyle(document.querySelector('.panel-handle span')).width), '32px', "the bottom sheet's drag handle");
+  assert.match(await droid.locator('#panel-body').innerHTML(), /class="add-saved/, 'Add saved is there too');
+  // A press leaves a ripple, spreading from the finger; let go, the search starts.
+  await droid.locator('#panel-body [data-action=find]').scrollIntoViewIfNeeded();
+  await droid.waitForTimeout(300);
+  const findBox = await droid.locator('#panel-body [data-action=find]').boundingBox();
+  await droid.mouse.move(findBox.x + 40, findBox.y + findBox.height / 2);
+  await droid.mouse.down();
+  assert.equal(await droid.locator('#panel-body [data-action=find] .ripple').count(), 1, 'a ripple');
+  await droid.mouse.up();
+  await droid.waitForSelector('.panel:not(.away) .pills', { timeout: 60000 });
+  assert.equal(await droid.locator('#panel-body .back svg.arrow').count() + await droid.locator('[data-action=edit-people]').count() > 0, true);
+  await droid.goBack(); // (Android's Back)
+  await droid.waitForFunction(() => /Who.s meeting/.test(document.querySelector('#panel-body h2')?.textContent || ''), null, { timeout: 8000 });
+  await droid.click('#btn-menu');
+  await droid.click('#top-menu [data-open=settings]');
+  await droid.waitForSelector('#drawer:not([hidden])');
+  assert.equal(await droid.locator('#drawer-close svg.arrow').count(), 1, 'Settings has a back arrow');
+  await droid.goBack();
+  await droid.waitForSelector('#drawer', { state: 'hidden' });
+  await droid.goto(`http://localhost:${PORT}/`);
+  assert.ok(await isAndroid(), 'the look is kept on this device');
+  await droid.goto(`http://localhost:${PORT}/?look=auto`);
+  assert.ok(!(await isAndroid()), "?look=auto: the device's own look again");
+  await droid.close();
+
   // The Privacy & Terms page: its own address, the terms at /terms, who to contact, and a button
   // that deletes what Meet saved on this device.
   const legal = await ctx.newPage();

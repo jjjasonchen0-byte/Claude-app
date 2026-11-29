@@ -1,0 +1,308 @@
+/* Meet on Android: Material 3 Expressive, as on a Pixel. Only on a page marked .android (platform.js:
+   any Android phone, or ?look=android). Google's own tonal palette (Google blue, its surfaces and
+   containers, a true dark theme) and Google Sans Flex; solid surfaces in place of glass; grouped
+   lists of separate rounded tiles (Android 16); pill buttons that firm their corners while pressed;
+   connected button groups; filter chips; Material switches with a check in the knob; rounded-square
+   action buttons; a bottom sheet with a drag handle; snackbars; Material menus; ripples (app.js). */
+
+:root.android {
+  /* Google's Material 3 palette (light) */
+  --md-primary: #0b57d0; --md-on-primary: #ffffff; --md-primary-container: #d3e3fd; --md-on-primary-container: #041e49;
+  --md-secondary-container: #c2e7ff; --md-on-secondary-container: #001d35;
+  --md-error: #b3261e; --md-error-container: #f9dedc; --md-on-error-container: #410e0b;
+  --md-surface: #f8fafd; --md-sheet: #f0f4f9; --md-surface-high: #e9eef6; --md-surface-highest: #dde3ea; --md-surface-lowest: #ffffff;
+  --md-menu: #f0f4f9; --md-fab: #ffffff;
+  --md-on-surface: #1f1f1f; --md-on-surface-variant: #444746; --md-outline: #747775; --md-outline-variant: #c4c7c5;
+  --md-inverse-surface: #303030; --md-inverse-on-surface: #f2f2f2; --md-inverse-primary: #a8c7fa;
+  --md-scrim: rgba(0, 0, 0, 0.32);
+  --md-elev-1: 0 1px 2px rgba(0, 0, 0, 0.3), 0 1px 3px 1px rgba(0, 0, 0, 0.15);
+  --md-elev-2: 0 1px 2px rgba(0, 0, 0, 0.3), 0 2px 6px 2px rgba(0, 0, 0, 0.15);
+  --md-elev-3: 0 1px 3px rgba(0, 0, 0, 0.3), 0 4px 8px 3px rgba(0, 0, 0, 0.15);
+  --md-ease: cubic-bezier(0.2, 0, 0, 1);                /* emphasized */
+  --md-spring: cubic-bezier(0.34, 1.32, 0.64, 1);       /* a quick spatial spring, a touch of overshoot */
+  --md-search-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23444746' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='M15.5 15.5l5 5'/%3E%3C/svg%3E");
+  --md-switch-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23041e49' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+  /* the app's own tokens, in Material's terms */
+  --page: var(--md-surface); --bg: var(--md-sheet);
+  --card: var(--md-surface-lowest); --card-solid: var(--md-surface-lowest);
+  --material: var(--md-sheet); --material-strong: var(--md-menu);
+  --glass-blur: none; --glass-rim: 0 0 #0000; --glass-edge: none; --glass-sheen: linear-gradient(#0000, #0000);
+  --card-rim: 0 0 #0000; --glass-floor: var(--md-sheet);
+  --wallpaper: radial-gradient(90% 55% at 50% -6%, #d3e3fd 0%, rgba(211, 227, 253, 0) 72%), #f8fafd;
+  --fill: var(--md-surface-high); --fill-2: var(--md-surface-highest);
+  --text: var(--md-on-surface); --text-2: var(--md-on-surface-variant); --text-3: var(--md-outline); --sep: var(--md-outline-variant);
+  --accent: var(--md-primary); --accent-tint: var(--md-primary-container);
+  --green: #146c2e; --orange: #b45f06; --red: var(--md-error); --heart: #e2245a;
+  --hud: var(--md-inverse-surface); --press: none;
+  --shadow-1: var(--md-elev-1); --shadow-2: var(--md-elev-2);
+  --font: "Google Sans Flex", "Google Sans", "Google Sans Text", Roboto, system-ui, sans-serif;
+  --font-display: "Google Sans Flex", "Google Sans", Roboto, system-ui, sans-serif;
+  color-scheme: light;
+}
+/* (dark: Google's dark theme) */
+@media (prefers-color-scheme: dark) {
+  :root.android:not([data-theme="light"]) {
+    --md-primary: #a8c7fa; --md-on-primary: #062e6f; --md-primary-container: #0842a0; --md-on-primary-container: #d3e3fd;
+    --md-secondary-container: #004a77; --md-on-secondary-container: #c2e7ff;
+    --md-error: #f2b8b5; --md-error-container: #8c1d18; --md-on-error-container: #f9dedc;
+    --md-surface: #131314; --md-sheet: #1b1b1b; --md-surface-high: #333537; --md-surface-highest: #3c3f41; --md-surface-lowest: #282a2c;
+    --md-menu: #333537; --md-fab: #282a2c;
+    --md-on-surface: #e3e3e3; --md-on-surface-variant: #c4c7c5; --md-outline: #8e918f; --md-outline-variant: #444746;
+    --md-inverse-surface: #e3e3e3; --md-inverse-on-surface: #303030; --md-inverse-primary: #0b57d0;
+    --md-scrim: rgba(0, 0, 0, 0.5);
+    --md-elev-1: 0 1px 2px rgba(0, 0, 0, 0.5), 0 1px 3px 1px rgba(0, 0, 0, 0.3);
+    --md-elev-2: 0 1px 2px rgba(0, 0, 0, 0.5), 0 2px 6px 2px rgba(0, 0, 0, 0.3);
+    --md-elev-3: 0 1px 3px rgba(0, 0, 0, 0.5), 0 4px 8px 3px rgba(0, 0, 0, 0.3);
+    --md-search-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c4c7c5' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='M15.5 15.5l5 5'/%3E%3C/svg%3E");
+    --md-switch-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23d3e3fd' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+    --wallpaper: radial-gradient(90% 55% at 50% -6%, rgba(8, 66, 160, 0.55) 0%, rgba(8, 66, 160, 0) 72%), #131314;
+    --green: #6dd58c; --orange: #ffb870; --heart: #ff8aa8;
+    color-scheme: dark;
+  }
+}
+:root.android[data-theme="dark"] {
+  --md-primary: #a8c7fa; --md-on-primary: #062e6f; --md-primary-container: #0842a0; --md-on-primary-container: #d3e3fd;
+  --md-secondary-container: #004a77; --md-on-secondary-container: #c2e7ff;
+  --md-error: #f2b8b5; --md-error-container: #8c1d18; --md-on-error-container: #f9dedc;
+  --md-surface: #131314; --md-sheet: #1b1b1b; --md-surface-high: #333537; --md-surface-highest: #3c3f41; --md-surface-lowest: #282a2c;
+  --md-menu: #333537; --md-fab: #282a2c;
+  --md-on-surface: #e3e3e3; --md-on-surface-variant: #c4c7c5; --md-outline: #8e918f; --md-outline-variant: #444746;
+  --md-inverse-surface: #e3e3e3; --md-inverse-on-surface: #303030; --md-inverse-primary: #0b57d0;
+  --md-scrim: rgba(0, 0, 0, 0.5);
+  --md-elev-1: 0 1px 2px rgba(0, 0, 0, 0.5), 0 1px 3px 1px rgba(0, 0, 0, 0.3);
+  --md-elev-2: 0 1px 2px rgba(0, 0, 0, 0.5), 0 2px 6px 2px rgba(0, 0, 0, 0.3);
+  --md-elev-3: 0 1px 3px rgba(0, 0, 0, 0.5), 0 4px 8px 3px rgba(0, 0, 0, 0.3);
+  --md-search-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c4c7c5' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='M15.5 15.5l5 5'/%3E%3C/svg%3E");
+  --md-switch-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23d3e3fd' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+  --wallpaper: radial-gradient(90% 55% at 50% -6%, rgba(8, 66, 160, 0.55) 0%, rgba(8, 66, 160, 0) 72%), #131314;
+  --green: #6dd58c; --orange: #ffb870; --heart: #ff8aa8;
+  color-scheme: dark;
+}
+
+/* ---------------------------------------------------------------- type: Google Sans Flex, no tight tracking */
+.android body { letter-spacing: 0; }
+.android :is(h1, h2, .drawer-title, .big-num, .place-title h2) { letter-spacing: 0; }
+.android h1 { font-weight: 500; }
+.android h2 { font-weight: 500; font-size: 24px; line-height: 1.25; }
+.android .sheet-title h2 { font-size: 26px; }
+.android .wordmark { letter-spacing: -0.02em; }
+
+/* ---------------------------------------------------------------- no glass: solid, tonal surfaces */
+.android :is(.rim, .panel, .round-btn, .topbar .wordmark, .status-chip, .toast, .choice-cancel)::before { content: none; }
+.android :is(.glass, .panel, .round-btn, .topbar .wordmark, .status-chip, .suggestions, .menu, .top-menu, .drawer, .toast,
+  .choice-group, .choice-cancel, .go-btn, .intro .search input, .leaflet-popup-content-wrapper) {
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+.android .glass { background: var(--md-menu); box-shadow: var(--md-elev-2); }
+
+/* ---------------------------------------------------------------- buttons: pills that firm their corners when pressed */
+.android .btn {
+  border-radius: 20px; padding: 10px 24px; font-weight: 500; font-size: 14px; letter-spacing: 0.01em; box-shadow: none;
+  transition: border-radius 0.25s var(--md-spring), background 0.2s, color 0.2s, box-shadow 0.2s;
+}
+.android .btn:active:not(:disabled) { transform: none; border-radius: 12px; }
+.android .btn-primary { background: var(--md-primary); color: var(--md-on-primary); box-shadow: none; }
+.android .btn-primary:hover:not(:disabled) { filter: none; box-shadow: var(--md-elev-1); }
+.android .btn-tinted { background: var(--md-secondary-container); color: var(--md-on-secondary-container); box-shadow: none; }
+.android .btn-tinted:hover:not(:disabled) { filter: none; }
+.android .btn-plain { color: var(--accent); padding: 10px 12px; }
+.android .btn-lg { min-height: 56px; border-radius: 28px; font-size: 16px; }
+.android .btn-lg:active:not(:disabled) { border-radius: 16px; }
+.android .btn-sm { border-radius: 18px; }
+.android .btn:disabled { opacity: 1; background: color-mix(in srgb, var(--md-on-surface) 12%, transparent); color: color-mix(in srgb, var(--md-on-surface) 38%, transparent); }
+.android .btn-plain:disabled { background: none; }
+.android .icon-circle { background: transparent; box-shadow: none; color: var(--md-on-surface-variant); width: 36px; height: 36px; }
+.android .icon-circle:hover { background: color-mix(in srgb, var(--md-on-surface) 8%, transparent); }
+.android .field-icon { box-shadow: none; }
+.android .field-icon.save { background: var(--md-primary); color: var(--md-on-primary); box-shadow: none; border-radius: 12px; }
+
+/* The map's own controls: rounded-square action buttons and a search-bar-shaped wordmark. */
+.android .round-btn {
+  width: 52px; height: 52px; border-radius: 16px; background: var(--md-fab); box-shadow: var(--md-elev-3); color: var(--md-on-surface-variant);
+  transition: border-radius 0.25s var(--md-spring);
+}
+.android .round-btn:active { transform: none; border-radius: 12px; }
+.android #btn-menu[aria-expanded="true"] { transform: none; border-radius: 26px; background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.android .topbar .wordmark { height: 52px; border-radius: 26px; padding: 0 22px; background: var(--md-fab); box-shadow: var(--md-elev-3); }
+.android .topbar .wordmark:active { transform: none; }
+/* Let's meet above the sheet: a primary action button, a rounded square. */
+.android .go-btn {
+  width: 56px; height: 56px; border-radius: 16px; background: var(--md-primary-container); color: var(--md-on-primary-container); box-shadow: var(--md-elev-3);
+}
+.android .go-btn::before, .android .go-btn::after { content: none; }
+.android .go-btn svg { filter: none; }
+.android .go-btn:active:not(:disabled) { scale: 1; border-radius: 12px; }
+
+/* ---------------------------------------------------------------- fields: filled, fully rounded; a primary ring when typing */
+.android :is(.searchfield, .add-row, .p-edit) input { border-radius: 28px; min-height: 48px; background-color: var(--fill); }
+.android .searchfield input { padding-left: 48px; background-image: var(--md-search-icon); background-position: 18px center; background-size: 18px; }
+.android .searchfield.searching input { background-image: none; }
+.android .searchfield.searching::before { left: 20px; border-color: var(--md-secondary-container); border-top-color: var(--md-primary); }
+.android :is(.searchfield, .add-row, .p-edit) input:focus { box-shadow: inset 0 0 0 2px var(--md-primary); }
+.android .intro .search input { min-height: 56px; background-color: var(--md-surface-high); box-shadow: none; }
+.android .intro .search input:focus { box-shadow: inset 0 0 0 2px var(--md-primary); }
+
+/* ---------------------------------------------------------------- a Material menu (and the address suggestions) */
+.android :is(.suggestions, .menu, .top-menu) { background: var(--md-menu); box-shadow: var(--md-elev-2); border-radius: 16px; padding: 4px; }
+.android .suggestions.inline { box-shadow: inset 0 0 0 1px var(--md-outline-variant); }
+.android :is(.suggestions li, .menu-item) { border-radius: 12px; }
+.android .menu-item { min-height: 48px; font-weight: 400; font-size: 15px; }
+.android :is(.suggestions li[aria-selected=true], .suggestions li:hover, .menu-item:hover, .menu-item:focus-visible) { background: color-mix(in srgb, var(--md-on-surface) 8%, transparent); }
+.android .menu-item[aria-checked="true"] { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.android .menu-item .check { color: inherit; }
+.android .top-menu { gap: 0; min-width: 200px; }
+.android .top-menu .menu-item svg { color: var(--md-on-surface-variant); }
+
+/* ---------------------------------------------------------------- the sheet: Material's bottom sheet, a drag handle on top */
+.android .panel { background: var(--md-sheet); box-shadow: var(--md-elev-2); }
+@media (min-width: 760px) { .android .panel { border-radius: 28px; } }
+@media (max-width: 759px) {
+  .android .panel, .android .panel.edge {
+    left: 0; right: 0; bottom: 0; border-radius: 28px 28px 0 0; padding-bottom: env(safe-area-inset-bottom, 0px); box-shadow: var(--md-elev-1);
+  }
+  .android .panel-handle span { width: 32px; height: 4px; border-radius: 2px; background: var(--md-on-surface-variant); opacity: 0.4; }
+}
+.android .badge { border-radius: 8px; background: var(--md-secondary-container); color: var(--md-on-secondary-container); font-weight: 500; }
+
+/* ---------------------------------------------------------------- lists: separate rounded tiles, as in Android 16 */
+.android .group { background: transparent; box-shadow: none; border-radius: 0; overflow: visible; display: flex; flex-direction: column; gap: 2px; }
+.android .group > li { background: var(--card); border-radius: 4px; }
+.android .group > li:first-child { border-top-left-radius: 24px; border-top-right-radius: 24px; }
+.android .group > li:last-child { border-bottom-left-radius: 24px; border-bottom-right-radius: 24px; }
+.android .group > li + li::before { content: none; }
+.android .group > li > :is(.cell, .person-cell, .add-saved-btn, .saved-pick-btn) { border-radius: inherit; }
+.android :is(.cell-btn, .person-cell):active { background: transparent !important; } /* (the ripple shows the press) */
+.android .add-box, .android .empty, .android .notice { box-shadow: none; }
+.android .add-box { border-radius: 24px; }
+.android .cell-title, .android .saved-name, .android .p-name { font-weight: 500; }
+.android .mode-pill {
+  border-radius: 8px; padding: 4px 8px; background: var(--md-secondary-container); color: var(--md-on-secondary-container); box-shadow: none; font-weight: 500;
+}
+.android .mode-pill:hover { filter: none; }
+.android .plus-circle { border-radius: 12px; background: var(--md-primary-container); color: var(--md-on-primary-container); }
+.android .add-saved-btn .count { border-radius: 8px; background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.android .add-saved-btn { font-weight: 500; }
+
+/* ---------------------------------------------------------------- choices: a connected button group; the chosen one goes round */
+.android .segmented { background: none; box-shadow: none; padding: 0; gap: 2px; border-radius: 0; }
+.android .segmented .seg {
+  min-height: 40px; padding: 10px 8px; border-radius: 8px; font-weight: 500; font-size: 14px; color: var(--md-on-surface);
+  background: var(--fill) !important; box-shadow: none !important;
+  transition: border-radius 0.3s var(--md-spring), background 0.2s, color 0.2s;
+}
+.android .segmented .seg:first-of-type { border-radius: 20px 8px 8px 20px; }
+.android .segmented .seg:last-of-type { border-radius: 8px 20px 20px 8px; }
+.android .segmented .seg.active { background: var(--md-primary) !important; color: var(--md-on-primary); border-radius: 20px; font-weight: 500; }
+.android :is(.seg-thumb, .pill-thumb, .leave-thumb) { display: none !important; }
+.android .segmented.modes .seg svg { opacity: 1; }
+
+/* the tabs of places: filter chips */
+.android .pill {
+  border-radius: 8px; min-height: 36px; padding: 4px 12px 4px 4px; font-weight: 500;
+  background: var(--card) !important; box-shadow: inset 0 0 0 1px var(--md-outline-variant) !important; color: var(--md-on-surface);
+}
+.android .pill:active:not(:disabled) { transform: none; }
+.android .pill.active { background: var(--md-secondary-container) !important; color: var(--md-on-secondary-container); box-shadow: none !important; }
+.android .pill .pill-ico { width: 26px; height: 26px; }
+.android .pill.active .pill-ico { background: var(--c); }
+.android .pill.active .count { color: var(--md-on-secondary-container); opacity: 0.75; }
+/* Leaving: Now, or a time */
+.android .leave-opt { border-radius: 8px; background: transparent; box-shadow: inset 0 0 0 1px var(--md-outline-variant); color: var(--md-on-surface-variant); }
+.android .leave-opt.active { background: var(--md-secondary-container) !important; color: var(--md-on-secondary-container); box-shadow: none; }
+.android .opt-row .chip { border-radius: 8px; background: transparent; box-shadow: inset 0 0 0 1px var(--md-outline-variant); }
+.android .opt-row .chip.active { background: var(--md-secondary-container); color: var(--md-on-secondary-container); box-shadow: none; }
+.android .subratings .chip { border-radius: 8px; }
+.android .mode-opt { border-radius: 16px; box-shadow: none; }
+.android .mode-opt.active { background: var(--md-primary); color: var(--md-on-primary); box-shadow: none; }
+/* a place's quick actions: tonal buttons that firm up when pressed */
+.android .q { background: var(--md-secondary-container); color: var(--md-on-secondary-container); box-shadow: none; transition: border-radius 0.25s var(--md-spring); }
+.android .q.primary { background: var(--md-primary); color: var(--md-on-primary); box-shadow: none; }
+.android .q:active { transform: none; border-radius: 12px; }
+.android .saved-add { border-radius: 18px; background: var(--md-secondary-container); color: var(--md-on-secondary-container); font-weight: 500; }
+
+/* ---------------------------------------------------------------- Material's switch: an outlined track; on, a check in a bigger knob */
+.android .switch { width: 52px; height: 32px; }
+.android .switch span { border-radius: 16px; background: var(--md-surface-highest); box-shadow: inset 0 0 0 2px var(--md-outline); transition: background 0.2s, box-shadow 0.2s; }
+.android .switch span::after {
+  top: 8px; left: 8px; width: 16px; height: 16px; background: var(--md-outline); box-shadow: none;
+  background-position: center; background-repeat: no-repeat; background-size: 16px;
+  transition: transform 0.3s var(--md-spring), width 0.2s var(--md-ease), height 0.2s var(--md-ease), top 0.2s var(--md-ease), left 0.2s var(--md-ease), background-color 0.2s;
+}
+.android .switch input:checked + span { background: var(--md-primary); box-shadow: none; }
+.android .switch input:checked + span::after { top: 4px; left: 4px; width: 24px; height: 24px; transform: translateX(20px); background-color: var(--md-on-primary); background-image: var(--md-switch-check); }
+.android .switch:active span::after { top: 2px; left: 2px; width: 28px; height: 28px; }
+.android .switch:active input:checked + span::after { transform: translateX(20px); }
+
+/* ---------------------------------------------------------------- the radius: Android's thick slider, a bar for a handle */
+.android .radius-slider { height: 44px; }
+.android .radius-slider::-webkit-slider-runnable-track {
+  height: 16px; border-radius: 8px;
+  background: linear-gradient(to right, var(--md-primary) calc(var(--p, 50%) - 6px), transparent calc(var(--p, 50%) - 6px), transparent calc(var(--p, 50%) + 6px), var(--md-secondary-container) calc(var(--p, 50%) + 6px));
+}
+.android .radius-slider::-webkit-slider-thumb { width: 4px; height: 44px; margin-top: -14px; border-radius: 2px; background: var(--md-primary); box-shadow: none; transition: transform 0.15s; }
+.android .radius-slider:active::-webkit-slider-thumb { transform: scaleX(0.5); }
+.android .radius-slider:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--md-primary-container); }
+
+/* ---------------------------------------------------------------- Back: Android's arrow (app.js draws it) */
+.android .back { color: var(--md-on-surface); font-weight: 500; gap: 8px; padding: 6px 12px 6px 4px; margin-left: -4px; border-radius: 20px; }
+.android .back svg { transform: none; }
+
+/* ---------------------------------------------------------------- the search's progress, over the map */
+.android .status-chip { background: var(--md-fab); box-shadow: var(--md-elev-3); border-radius: 28px; }
+.android .chip-btn { background: transparent; color: var(--md-primary); font-weight: 500; border-radius: 18px; }
+.android .chip-btn:first-of-type { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+.android .spinner { border-color: var(--md-secondary-container); border-top-color: var(--md-primary); }
+
+/* ---------------------------------------------------------------- snackbars, at the bottom */
+.android .toasts { left: 16px; right: 16px; transform: none; width: auto; max-width: 600px; margin: 0 auto; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); justify-items: stretch; }
+@media (max-width: 759px) { .android .toasts { top: auto; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); } }
+.android .toast {
+  border-radius: 4px; padding: 14px 16px; min-height: 48px; justify-content: space-between; font-weight: 400; font-size: 14px;
+  background: var(--md-inverse-surface); color: var(--md-inverse-on-surface); box-shadow: var(--md-elev-3); animation: md-snack 0.3s var(--md-ease);
+}
+.android .toast button { color: var(--md-inverse-primary); font-weight: 500; }
+.android .toast.error { background: var(--md-error-container); color: var(--md-on-error-container); }
+.android .toast.error button { color: var(--md-on-error-container); }
+@keyframes md-snack { from { opacity: 0; transform: translateY(16px); } }
+
+/* ---------------------------------------------------------------- Settings and Saved: a page of their own, a back arrow at the top */
+.android .drawer-backdrop { background: var(--md-scrim); }
+.android .drawer { background: var(--md-surface); box-shadow: var(--md-elev-2); animation: md-page-in 0.4s var(--md-ease); }
+@keyframes md-page-in { from { opacity: 0; transform: translateX(48px); } }
+@media (max-width: 759px) { .android .drawer { top: 0; right: 0; bottom: 0; left: 0; width: 100%; border-radius: 0; padding-top: env(safe-area-inset-top, 0px); box-shadow: none; } }
+@media (min-width: 760px) { .android .drawer { top: 0; right: 0; bottom: 0; border-radius: 28px 0 0 28px; } }
+.android .drawer-head { flex-direction: row-reverse; justify-content: flex-end; gap: 4px; padding: 12px 8px 16px; }
+.android #drawer-close { width: 48px; height: 48px; color: var(--md-on-surface); }
+.android .drawer-title { margin: 0; font: 400 24px/1.3 var(--font-display); }
+.android .drawer-section { border-radius: 24px; box-shadow: none; background: var(--card); }
+.android .drawer-section h3 { color: var(--md-primary); font-size: 14px; font-weight: 500; }
+
+/* ---------------------------------------------------------------- Open in Maps: a bottom sheet of choices */
+.android .choice-backdrop { background: var(--md-scrim); }
+.android .choice { left: 0; right: 0; bottom: 0; transform: none; width: 100%; gap: 0; animation: md-sheet-in 0.35s var(--md-ease); }
+@keyframes md-sheet-in { from { translate: 0 100%; } }
+.android .choice-group { border-radius: 28px 28px 0 0; background: var(--md-sheet); box-shadow: none; padding: 0 0 calc(16px + env(safe-area-inset-bottom, 0px)); }
+.android .choice-group::before {
+  content: ""; position: static; display: block; width: 32px; height: 4px; margin: 16px auto 8px; padding: 0; border-radius: 2px;
+  background: var(--md-on-surface-variant); opacity: 0.4; -webkit-mask: none; mask: none;
+}
+.android .choice-title { text-align: left; padding: 8px 24px 12px; font-size: 16px; font-weight: 500; color: var(--md-on-surface); }
+.android .choice-btn { justify-content: flex-start; border-top: 0; min-height: 56px; padding: 0 24px; font-size: 16px; color: var(--md-on-surface); }
+.android .choice-btn:hover, .android .choice-btn:focus-visible { background: color-mix(in srgb, var(--md-on-surface) 8%, transparent); }
+.android .choice-note { margin-left: auto; }
+.android .choice-cancel { display: none; } /* (a tap outside, or Back, closes it) */
+@media (min-width: 760px) {
+  .android .choice { left: 50%; right: auto; bottom: auto; top: 50%; width: min(420px, calc(100% - 32px)); transform: translate(-50%, -50%); }
+  .android .choice-group { border-radius: 28px; padding-bottom: 16px; }
+  .android .choice-group::before { content: none; }
+  .android .choice-title { padding-top: 24px; }
+}
+
+/* ---------------------------------------------------------------- on the map */
+.android .leaflet-popup-content-wrapper { border-radius: 16px; background: var(--md-menu); box-shadow: var(--md-elev-2); }
+.android .leaflet-popup-tip { background: var(--md-menu); }
+
+/* ---------------------------------------------------------------- ripples (app.js adds them to whatever is pressed) */
+.android .ripple-host { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; z-index: 0; }
+.android .ripple { position: absolute; border-radius: 50%; background: currentColor; opacity: 0.14; transform: scale(0); pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .android .ripple { transform: scale(1); } }

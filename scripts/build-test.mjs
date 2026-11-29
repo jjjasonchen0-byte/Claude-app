@@ -64,7 +64,7 @@ const tokens = (t) => Object.entries(t).map(([k, v]) => `--map-${k}: ${v};`).joi
 // A quiet palette in the spirit of Apple Maps: pale land, white streets, soft greens and blues.
 const light = tokens({ sand: '#f4ead0', path: '#d9d4c9', forest: '#dfeed6', motorway: '#fbd38d', 'motorway-casing': '#f0bb6a', land: '#f7f6f2', park: '#d6ecc9', water: '#b4dcf7', road: '#ffffff', casing: '#ebe8e1', major: '#fdf0c4', 'major-casing': '#f0dc9c', label: '#8a8a8e', halo: 'rgba(255,255,255,.95)', 'park-label': '#4f8a48', 'water-label': '#4b88bf' });
 const dark = tokens({ sand: '#3b3628', path: '#3d3e42', forest: '#1d2620', motorway: '#6a5232', 'motorway-casing': '#4f3d25', land: '#1f2023', park: '#203024', water: '#152a3d', road: '#36373b', casing: '#28292c', major: '#4f4a3a', 'major-casing': '#3c382c', label: '#98989d', halo: 'rgba(20,20,22,.9)', 'park-label': '#79b378', 'water-label': '#6aa5d9' });
-const css = `${read('node_modules/leaflet/dist/leaflet.css')}\n${read('public/css/styles.css')}
+const css = `${read('node_modules/leaflet/dist/leaflet.css')}\n${read('public/css/styles.css')}\n${read('public/css/android.css')}
 :root { ${light} }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { ${dark} } }
 :root[data-theme="dark"] { ${dark} }
@@ -144,7 +144,12 @@ document.getElementById('demo-sample').addEventListener('click', async (e) => {
 `;
 if (js.includes('</script')) throw new Error('build-test: script contains </script');
 
+const platform = read('public/js/platform.js');
+if (platform.includes('</script')) throw new Error('build-test: platform script contains </script');
 const out = `<title>Meet</title>
+<script>
+${platform}
+</script>
 <meta name="description" content="Find a fair place to meet: the streets flood out from every friend's address and meet in the middle.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
 <style>

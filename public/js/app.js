@@ -66,7 +66,11 @@ const groupTile = (tab, group, size = '') => tile(groupIcon(tab, group) || tab, 
 /** What a place is, drawn: its listing's drawing, or the pin for the meeting point. */
 const placeGlyph = (p) => (p.tab === 'meet' ? 'pin' : placeIcon(p) || p.tab);
 const CHEV = '<svg class="chev" viewBox="0 0 8 14" width="8" height="14" aria-hidden="true"><path d="M1.5 1.5L6.5 7l-5 5.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const backBtn = (action, label) => `<button class="back" data-action="${action}">${CHEV}<span>${esc(label)}</span></button>`;
+/** Wearing Android's look (platform.js decided, before anything was drawn; css/android.css). */
+const ANDROID = document.documentElement.classList.contains('android');
+/** Android's back: an arrow, where an iPhone has a chevron. */
+const ARROW = '<svg class="arrow" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M20 12H5M11.5 5.5L5 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const backBtn = (action, label) => `<button class="back" data-action="${action}">${ANDROID ? ARROW : CHEV}<span>${esc(label)}</span></button>`;
 
 // ---------------------------------------------------------------- state
 
@@ -1286,6 +1290,7 @@ function render({ keepScroll = false } = {}) {
   placeGo();
   drawPeople();
   drawRadius();
+  syncBack();
 }
 
 const reducedMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -1574,6 +1579,20 @@ function personRow(p, i, count) {
         ${line2}
       </div>
     </li>`;
+}
+
+/** The travel menu opens the way there is room for it in the sheet (up from a row near the foot, down from one near the top). */
+function fitMenu() {
+  const menu = $('#panel-body .person .menu'), body = $('#panel-body');
+  if (!menu || !body) return;
+  const box = body.getBoundingClientRect(), r = menu.getBoundingClientRect(), top = box.top + 28; // (below the pull tab)
+  if (menu.classList.contains('up') && r.top < top) {
+    menu.classList.remove('up');
+    if (menu.getBoundingClientRect().bottom > box.bottom) menu.classList.add('up'); // (no room either way: as it was)
+  } else if (!menu.classList.contains('up') && r.bottom > box.bottom - 8) {
+    menu.classList.add('up');
+    if (menu.getBoundingClientRect().top < top) menu.classList.remove('up');
+  }
 }
 
 /** How someone travels: a menu from the pill beside their name (up from the last rows, which have no room below). */
@@ -3095,6 +3114,8 @@ function chooseMapsApp(p) {
     <button class="choice-btn choice-cancel" type="button">Cancel</button>`;
   const close = () => {
     document.removeEventListener('keydown', onKey);
+    back.classList.add('closing'); // (Android's Back: no longer something to close)
+    setTimeout(syncBack, 0);
     leave(back, [{ opacity: 1 }, { opacity: 0 }], { duration: 220, remove: true });
     leave(box, [{ opacity: 1, translate: '0 0' }, { opacity: 0, translate: '0 28px' }], { duration: 240, remove: true });
   };
@@ -3501,7 +3522,7 @@ function initPanel() {
         break;
       case 'mode-menu':
         if (state.modeMenu === el.dataset.id) closeModeMenu(() => render({ keepScroll: true }));
-        else { state.modeMenu = el.dataset.id; render({ keepScroll: true }); }
+        else { state.modeMenu = el.dataset.id; render({ keepScroll: true }); fitMenu(); }
         break;
       case 'set-mode': setPersonMode(el.dataset.id, el.dataset.mode); break;
       case 'dir-toggle': {
@@ -3616,7 +3637,7 @@ function applyTheme() {
   if (t === 'auto') document.documentElement.removeAttribute('data-theme');
   else document.documentElement.setAttribute('data-theme', t);
   // The phone's status bar (and the browser's own bars) in the app's colours.
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', isDark() ? '#000000' : '#f2f2f7');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', ANDROID ? (isDark() ? '#131314' : '#f8fafd') : isDark() ? '#000000' : '#f2f2f7');
   if (map) addBasemap();
   anim?.setTheme(isDark() ? 'dark' : 'light');
 }
@@ -3644,6 +3665,7 @@ function renderHistory() {
  */
 function openDrawer(open, page = 'settings') {
   const drawer = $('#drawer'), back = $('#drawer-backdrop');
+  setTimeout(syncBack, 0);
   if (!open) {
     leave(drawer, [{ transform: 'none' }, { transform: 'translateX(calc(100% + 20px))' }], { duration: 300, easing: 'cubic-bezier(0.4, 0, 0.7, 1)', hide: true });
     leave(back, [{ opacity: 1 }, { opacity: 0 }], { duration: 260, hide: true });
@@ -3676,6 +3698,7 @@ async function saveSettings(patch) {
 /** The menu button's menu: Settings and Saved, growing out of the button (and back into it). */
 function openTopMenu(open) {
   const menu = $('#top-menu'), btn = $('#btn-menu');
+  setTimeout(syncBack, 0);
   btn.setAttribute('aria-expanded', String(open));
   if (!open) {
     leave(menu, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.4)' }], { duration: 180, hide: true });
@@ -3729,6 +3752,10 @@ async function forgetSaved(id) {
 }
 
 function initDrawer() {
+  if (ANDROID) {
+    $('#drawer-close').innerHTML = ARROW;
+    $('#drawer-close').setAttribute('aria-label', 'Back');
+  }
   $('#btn-menu').onclick = () => openTopMenu($('#top-menu').hidden);
   $('#top-menu').addEventListener('click', (e) => {
     const item = e.target.closest('[data-open]');
@@ -3787,6 +3814,74 @@ function initDrawer() {
 
 // ---------------------------------------------------------------- boot
 
+// ---------------------------------------------------------------- Android: Back, and ripples
+
+/**
+ * Android's Back (the gesture, or the button) steps back through Meet before it leaves it: it closes the
+ * maps-app choice, the menu or Settings, goes up from a place to its list, from a list to the results, and
+ * from the results to who's meeting (as each page's own back button does). While there is somewhere to go
+ * back to, one entry of the browser's history stands for it; Back takes it, and Meet goes back a step.
+ */
+let backArmed = false, skipPop = false;
+const choiceOpen = () => !!document.querySelector('.choice-backdrop:not(.closing)');
+const canGoBack = () => choiceOpen() || !$('#top-menu').hidden || !$('#drawer').hidden || ['results', 'group', 'place', 'share', 'searching'].includes(state.view);
+function syncBack() {
+  if (!ANDROID) return;
+  const deep = canGoBack();
+  if (deep && !backArmed) { history.pushState({ meetBack: true }, ''); backArmed = true; }
+  else if (!deep && backArmed) { backArmed = false; skipPop = true; history.back(); } // (back to where Back leaves Meet)
+}
+function goBack() {
+  if (choiceOpen()) { $('.choice-backdrop:not(.closing)').click(); return; }
+  if (!$('#top-menu').hidden) { openTopMenu(false); return; }
+  if (!$('#drawer').hidden) { openDrawer(false); return; }
+  const back = $('#panel-body .back');
+  if (back && ['group', 'place', 'share'].includes(state.view)) { back.click(); return; }
+  if (state.view === 'results') { cancelSearch(); return; }
+  if (state.view === 'searching') $('#btn-cancel-search')?.click();
+}
+function initBack() {
+  if (!ANDROID) return;
+  window.addEventListener('popstate', () => {
+    if (skipPop) { skipPop = false; return; }
+    backArmed = false;
+    goBack();
+    setTimeout(syncBack, 0);
+  });
+}
+
+/** Android's ripple: a circle of the button's own colour spreading from the finger, fading as it lifts. */
+const RIPPLED = 'button, a.choice-btn, [role=button], .person-cell';
+function initRipples() {
+  if (!ANDROID) return;
+  document.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || e.target.closest('input, textarea, select, label.switch, .p-edit')) return; // (typing, or the switch: no ripple)
+    let el = e.target.closest(RIPPLED);
+    if (!el || el.disabled || el.matches('.leaflet-marker-icon, .switch *')) return;
+    if (el.matches('.p-name')) el = el.closest('.person-cell') || el; // (the name is the row)
+    if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
+    let host = el.querySelector(':scope > .ripple-host');
+    if (!host) { host = document.createElement('span'); host.className = 'ripple-host'; el.appendChild(host); }
+    const r = el.getBoundingClientRect();
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    const size = 2 * Math.hypot(Math.max(x, r.width - x), Math.max(y, r.height - y));
+    const dot = document.createElement('span');
+    dot.className = 'ripple';
+    dot.style.cssText = `left:${x - size / 2}px;top:${y - size / 2}px;width:${size}px;height:${size}px`;
+    host.appendChild(dot);
+    const t0 = performance.now();
+    if (!reducedMotion()) dot.animate([{ transform: 'scale(0)' }, { transform: 'scale(1)' }], { duration: 450, easing: 'cubic-bezier(0.2, 0, 0, 1)', fill: 'forwards' });
+    const lift = () => {
+      window.removeEventListener('pointerup', lift);
+      window.removeEventListener('pointercancel', lift);
+      const wait = Math.max(0, 160 - (performance.now() - t0)); // (a quick tap still shows it)
+      dot.animate([{ opacity: 0.14 }, { opacity: 0 }], { duration: 320, delay: wait, fill: 'forwards' }).finished.then(() => dot.remove(), () => dot.remove());
+    };
+    window.addEventListener('pointerup', lift);
+    window.addEventListener('pointercancel', lift);
+  }, { passive: true, capture: true });
+}
+
 async function boot() {
   document.addEventListener('touchstart', () => {}, { passive: true }); // (iOS shows a button as pressed only where touches are listened for)
   noZoomForTyping();
@@ -3795,6 +3890,8 @@ async function boot() {
   initPanel();
   initSheet();
   initDrawer();
+  initBack();
+  initRipples();
   // A turned phone or a resized window: the map takes its new size, and when the
   // width changed (not just the height, as when a keyboard opens) what the page
   // is about is brought back into sight beside or above the panel.
