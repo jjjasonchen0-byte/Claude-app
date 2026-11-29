@@ -193,8 +193,8 @@ export const Opening: React.FC = () => {
       <AbsoluteFill style={{ opacity: interpolate(f, [0, 16], [0, 1], clamp) }}>
         <Camera cam={cam}>
           <Phone screenBg="#000">
-            {/* the home screen, settling in behind the closing app */}
-            {f >= O.swipeUp - 2 && (
+            {/* the home screen, settling in behind the closing app (not drawn once Meet's window covers it all) */}
+            {f >= O.swipeUp - 2 && pOpen < 1 && (
               <div style={{ position: 'absolute', inset: 0, zoom: K, width: 390, height: 844 }}>
                 <div style={{ position: 'absolute', inset: 0, transform: `scale(${lerp(0.9, 1, homeIn)})`, filter: homeIn < 1 ? `blur(${(1 - homeIn) * 8}px)` : undefined }}>
                   <HomeScreen page={page} hide={chatOn ? 'messages' : f >= O.launch ? 'meet' : undefined} press={{ id: 'meet', s: press }} dim={(1 - homeIn) * 0.5} />

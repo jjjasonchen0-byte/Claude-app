@@ -25,7 +25,7 @@ for ((i = 0; i < N; i++)); do
   if [ $# -gt 0 ] && [[ " $* " != *" $i "* ]]; then continue; fi
   a=$((i * SIZE)); b=$((a + SIZE - 1)); [ $b -ge $TOTAL ] && b=$((TOTAL - 1))
   echo "chunk $i: frames $a-$b"
-  npx remotion render "$BUNDLE" MeetAd "$CHUNKS/part$i.mp4" --frames=$a-$b --props="$PROPS" --concurrency=2 --muted --log=error --timeout=120000
+  npx remotion render "$BUNDLE" MeetAd "$CHUNKS/part$i.mp4" --frames=$a-$b --props="$PROPS" --concurrency=2 --muted --log=error --timeout=240000
 done
 ls "$CHUNKS"/part*.mp4 | sort -V | sed "s/^/file /; s#$CHUNKS/#./#" > "$CHUNKS/list.txt"
 ffmpeg -v error -y -f concat -safe 0 -i "$CHUNKS/list.txt" -c copy "out/picture$SUF.mp4"
