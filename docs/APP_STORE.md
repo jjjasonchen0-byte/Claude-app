@@ -88,6 +88,12 @@ Then in the sidebar:
 
 Then **Add for Review** → **Submit**. Review usually takes a day or two.
 
+### Before you submit: a contact on the Help page
+
+Apple wants a way to reach you from the Support URL. In Render → the `meet` service →
+**Environment**, set `MEET_CONTACT` to an email address or website you're happy to show
+publicly. The Help and Privacy pages then show it.
+
 ### Before you submit: keep the server awake
 
 The website runs on Render's free plan, which falls asleep after 15 minutes without
