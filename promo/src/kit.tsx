@@ -14,8 +14,8 @@ import thumbGeo from '../public/phone/thumb.json';
  * A dark studio: a charcoal sweep lit from above (a soft pool of light behind the phone, falling off to
  * black at the edges), with the app's colours only as a faint wash in the air, drifting very slowly.
  */
-export const Stage: React.FC<{ glow?: number; children?: React.ReactNode }> = ({ glow = 1, children }) => {
-  const f = useCurrentFrame();
+export const Stage: React.FC<{ glow?: number; offset?: number; children?: React.ReactNode }> = ({ glow = 1, offset = 0, children }) => {
+  const f = useCurrentFrame() + offset; // (offset: the frames of the shot before, when this one carries its background on)
   return (
     <AbsoluteFill style={{ background: 'radial-gradient(ellipse 78% 52% at 50% 40%, #232327 0%, #141417 38%, #08080a 70%, #030304 100%)', overflow: 'hidden' }}>
       <AbsoluteFill style={{ background: GLOWS, opacity: 0.45 * glow, filter: 'saturate(0.8)', transform: `translate(${Math.sin(f * 0.006) * 30}px, ${Math.cos(f * 0.005) * 40}px) scale(1.15)` }} />

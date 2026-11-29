@@ -2,20 +2,26 @@
 // One world, two phones: Meet's share page (A) and the group chat (B). "Share invite…" is tapped; the
 // camera pulls back as a paper plane (Meet's own send icon) leaves the button and flies an arc to B,
 // its nose following the curve, past rings in Meet's colours at three depths; the camera takes over
-// B as the plane lands and becomes the invite in the chat; the friends answer.
+// B as the plane lands and becomes the invite in the chat; the friends answer. Then the camera pulls
+// back and the chat sinks into the dark, to where the brand's button appears (no cut to black).
 import React from 'react';
 import { AbsoluteFill, Easing, Img, interpolate, staticFile, useCurrentFrame } from 'remotion';
 import { Finger, Footage, Phone, Stage } from '../kit';
 import { C, CAPDIR, FONT, H, K, PHONE_X, PHONE_Y, BEZEL, W, clamp } from '../theme';
 import { CH, ChatScreen, type Msg } from '../screens/Chat';
 import { CAP } from '../captures';
+import { shot } from '../timeline';
 
-export const INVITE_DUR = 214;
+export const INVITE_DUR = 226;
 const CLICK = 14;
 const ZOOM_OUT: [number, number] = [18, 46];
 const FLY: [number, number] = [36, 106];
 const TAKEOVER: [number, number] = [112, 148];
 const LAND = 116; // the invite appears in the chat
+/** The last frames: the pull-back into the dark. */
+const OUTRO = 28;
+/** Where the brand's button appears (frame px): the chat sinks towards it. */
+const BRAND_AT = { x: 540, y: 860 };
 export const INVITE_BEATS = { click: CLICK, fly: FLY, land: LAND, replies: [LAND + 34, LAND + 50, LAND + 66] };
 
 // the world
@@ -56,7 +62,6 @@ const InviteCard: React.FC = () => (
     <div style={{ padding: '8px 12px 10px', fontFamily: FONT }}>
       <div style={{ fontWeight: 600, fontSize: 15, letterSpacing: '-0.01em', lineHeight: 1.22 }}>Let’s meet at {CAP.placeName}</div>
       <div style={{ fontSize: 12.5, color: CH.soft, marginTop: 2 }}>{CAP.when} · {CAP.placeAddress}</div>
-      <div style={{ fontSize: 12.5, color: CH.soft, marginTop: 1 }}>meet-hhdt.onrender.com</div>
     </div>
   </div>
 );
@@ -96,7 +101,14 @@ export const Invite: React.FC = () => {
   cy = cy * (1 - takeP) + bC.y * takeP;
   const zBase = 1.3 + (0.42 - 1.3) * zoomOutP;
   const zTake = 0.42 + (1.14 - 0.42) * takeP;
-  const z = frame < TAKEOVER[0] ? zBase : zTake;
+  // the end (from the shot's real length, after its cut moved to the beat): out to a third of the size,
+  // the phone's middle drifting to where the brand's button appears, fading into the dark as it goes
+  const last = shot('invite').dur - 1;
+  const outP = interpolate(frame, [last - OUTRO, last], [0, 1], { ...clamp, easing: Easing.inOut(Easing.cubic) });
+  const z = (frame < TAKEOVER[0] ? zBase : zTake) * Math.exp(Math.log(0.3) * outP);
+  cx += ((W / 2 - BRAND_AT.x) / z) * outP;
+  cy += ((H / 2 - BRAND_AT.y) / z) * outP;
+  const sink = interpolate(outP, [0.6, 1], [1, 0], { ...clamp, easing: Easing.in(Easing.quad) });
   const camX = (wx: number, d: number) => W / 2 + (wx - cx) * z * d;
   const camY = (wy: number, d: number) => H / 2 + (wy - cy) * z * d;
   const boost = interpolate(tFly, [0, 0.25, 0.75, 1], [1, 1.7, 1.7, 1.1], clamp);
@@ -123,7 +135,7 @@ export const Invite: React.FC = () => {
             <div style={{ position: 'absolute', left: CAP.shareBtn.x * K - 170 * K, top: CAP.shareBtn.y * K - 28 * K, width: 340 * K, height: 56 * K, borderRadius: 28 * K, boxShadow: `0 0 0 ${btnPulse * 22}px rgba(0,122,255,${0.25 * btnPulse})` }} />
             <Finger x={CAP.shareBtn.x} y={CAP.shareBtn.y} at={CLICK - 8} down={CLICK} up={CLICK + 5} leave={CLICK + 12} from={{ x: 300, y: 760 }} />
           </Phone>
-          <Phone x={BX} y={BY}>
+          <Phone x={BX} y={BY} style={{ opacity: sink }}>
             <div style={{ position: 'absolute', inset: 0, zoom: K, width: 390, height: 844 }}>
               <ChatScreen frame={frame} msgs={MSGS} time="6:34" />
             </div>

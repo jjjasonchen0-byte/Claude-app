@@ -7,9 +7,8 @@ import { Race, GO_DUR, GO_BLUR } from './shots/Race';
 import { Tabs, TABS_DUR, Glide, GLIDE_DUR } from './shots/Places';
 import { Invite, INVITE_DUR } from './shots/Invite';
 import { Brand, BRAND_DUR } from './shots/Brand';
-import { Live, LIVE_DUR } from './shots/Live';
 
-export type Shot = { id: string; from: number; dur: number; component: React.FC; blur?: [number, number][]; live?: boolean; snap?: boolean };
+export type Shot = { id: string; from: number; dur: number; component: React.FC; blur?: [number, number][]; snap?: boolean };
 
 /**
  * The music (Cat Walk, 130 BPM): beat n's frame. The kick and bass drop in at frame 443.6 (beat 31,
@@ -30,7 +29,6 @@ const seq: Omit<Shot, 'from'>[] = [
   { id: 'tabs', dur: TABS_DUR, component: Tabs },
   { id: 'glide', dur: GLIDE_DUR, component: Glide }, // (its own speed ghosts carry the motion)
   { id: 'invite', dur: INVITE_DUR, component: Invite },
-  { id: 'live', dur: LIVE_DUR, component: Live, live: true, snap: false }, // (cuts on the clink)
   { id: 'brand', dur: BRAND_DUR, component: Brand },
 ];
 

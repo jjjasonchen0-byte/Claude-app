@@ -115,7 +115,7 @@ Deliberate departures (aesthetic rules): **Q8** (outro as a group photo at peak 
 alternatives. **R3** chat timing follows a real conversation, slightly quicker than reading every
 bubble twice: each bubble holds ≥ 18f before the next arrives.
 
-## 3. Storyboard (as built; 30fps, 1758 frames = 58.6 s; music: Cat Walk, its drop at frame 443; cuts on the beat)
+## 3. Storyboard (as built; 30fps, 1680 frames = 56.0 s; music: Cat Walk, its drop at frame 443; cuts on the beat)
 
 | # | Frames | Shot | Picture | Main move | Caption | Sound |
 |---|---|---|---|---|---|---|
@@ -207,3 +207,11 @@ Where this differs from §7 (the phone, the capture's city and locale, the live 
 | 0:39 | The tabs shot ends on a close-up of the tab row; the glide now opens on that exact frame (same frame of the app, same size and place, flat, with its depth of field) and in its first second pulls back and swings out to the steep angle as the strip starts to slide (the screen's corner and size travel in frame space, the size on a log scale). No dark tilted strip cut in; the caption arrives as the swing ends |
 | The end card | "meet•" and "Plan your next catch-up.", without the web address |
 
+
+### No live action, no web address (after: "remove the generated clip", "remove all mentions of the web address")
+
+| Decision | What |
+|---|---|
+| The generated clip | Gone, with its shot, its sounds (the bar's crowd, the cheer, the clink) and the music's dip under it. The film is 56.0 s: the invite runs straight into the brand |
+| Invite → brand | No cut to black: the invite's last second pulls the camera back to a third of the size, the chat phone drifting to where the brand's button appears and fading as it arrives (a soft whoosh under it); the button springs up there two frames later. The background's slow glow carries on across the cut (the brand's stage continues the invite's frame count) |
+| The web address | Nowhere in the film: not on the end card, not under the invite's link preview (the app's own invite text has none: a Google Maps link and "Sent with Meet") |

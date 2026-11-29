@@ -1,4 +1,4 @@
-// The advert's app footage, captured in one session of the live site (meet-hhdt.onrender.com: its real
+// The advert's app footage, captured in one session of the live site (its real
 // map, routing and places), with a fictional group in New York on a US phone (miles, Eastern time).
 // Usage: node scenes.mjs [--dark] [--until <clip>]   (--dark: the phone in dark mode, into captures-dark/)
 import fs from 'node:fs';

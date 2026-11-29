@@ -6,6 +6,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { continueRender, delayRender, Easing, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
 import { Stage } from '../kit';
+import { shot } from '../timeline';
 import { C, FONT, clamp } from '../theme';
 
 export const BRAND_DUR = 156;
@@ -65,7 +66,7 @@ export const Brand: React.FC = () => {
   const showIcon = frame < FLIP_MID;
   const tag = interpolate(frame, [WORD_START + 30, WORD_START + 48], [0, 1], { ...clamp, easing: Easing.out(Easing.cubic) });
   return (
-    <Stage glow={0.85}>
+    <Stage glow={interpolate(frame, [0, 24], [1, 0.85], clamp)} offset={shot('invite').dur}>
       {/* the button / the dot */}
       <div style={{ position: 'absolute', left: showIcon ? cx : markX, top: showIcon ? cy : markY, transform: 'translate(-50%, -50%)' }}>
         {showIcon ? (

@@ -8,10 +8,9 @@ import { Sound, lateSfx } from './sound';
 import { RACE_BEATS } from './shots/Race';
 import { TABS_BEATS } from './shots/Places';
 import { INVITE_BEATS } from './shots/Invite';
-import { LIVE_CLINK } from './shots/Live';
 import { BRAND_BEATS } from './shots/Brand';
 
-const LATE = lateSfx({ race: RACE_BEATS, tabs: TABS_BEATS, glide: { peak: 48 }, invite: INVITE_BEATS, live: { clink: LIVE_CLINK }, brand: BRAND_BEATS });
+const LATE = lateSfx({ race: RACE_BEATS, tabs: TABS_BEATS, glide: { peak: 48 }, invite: INVITE_BEATS, brand: BRAND_BEATS });
 
 /** A shot, with camera motion blur only on its listed fast frames (local). */
 const ShotView: React.FC<{ shot: Shot }> = ({ shot }) => {
@@ -25,7 +24,7 @@ const ShotView: React.FC<{ shot: Shot }> = ({ shot }) => {
       <FastCtx.Provider value={lensK}>
         {fast ? <CameraMotionBlur shutterAngle={200} samples={20}><C /></CameraMotionBlur> : <C />}
       </FastCtx.Provider>
-      {!shot.live && <Film />}
+      <Film />
     </AbsoluteFill>
   );
 };
