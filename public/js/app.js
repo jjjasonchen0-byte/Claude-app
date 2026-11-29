@@ -53,6 +53,7 @@ const GLYPH = {
   photo: '<rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><circle cx="9" cy="10.5" r="1.8"/><path d="M20.5 15.5l-5-5-8.5 8"/>',
   heart: '<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
 };
 /** A heart: filled for an address kept on this device. */
 const heart = (on, size = 20) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="${on ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">${GLYPH.heart}</svg>`;
@@ -73,6 +74,7 @@ const state = {
   user: null,
   places: [],
   saved: [], // addresses kept with the heart
+  savedOpen: false, // Add saved, on the first page, showing the saved addresses not in the meetup
   addDraft: null, // someone being added: { loc: the address picked, text: what's in the box, nick }
   settings: { ...DEFAULT_SETTINGS },
   view: 'people',
@@ -224,6 +226,11 @@ function noZoomForTyping() {
 const savedTitle = (s) => s.nickname || shortAddr(s.address);
 /** The saved address at the same spot as this one, if it is kept. */
 const savedMatch = (loc) => (loc ? state.saved.find((s) => s.address === loc.address || haversine(s.lat, s.lon, loc.lat, loc.lon) < 15) : null);
+/** Whether a saved address is someone in the meetup already (you included). */
+const inMeetup = (sv) => everyone().some((p) => p.address === sv.address || haversine(p.lat, p.lon, sv.lat, sv.lon) < 15);
+/** A saved address's colour: the same one wherever it is listed (Add saved, the Saved page). */
+const SAVED_COLORS = ['#ff9500', '#34c759', '#af52de', '#ff2d55', '#5ac8fa', '#ffcc00', '#5856d6'];
+const savedColor = (sv) => SAVED_COLORS[Math.max(0, state.saved.indexOf(sv)) % SAVED_COLORS.length];
 
 /**
  * An address box with suggestions as you type. With `saved`, the addresses
@@ -1462,13 +1469,57 @@ function renderPeople() {
   const rows = all.map((p, i) => personRow(p, i, all.length)).join('');
   return `
     <div class="sheet-title"><h2>Who's meeting</h2><span class="badge">${active} of ${all.length}</span></div>
-    <ul class="group icons people">${rows}</ul>
+    <ul class="group icons people">${rows}${addSavedRows()}</ul>
     ${addBox()}
     <p class="footnote" style="margin:0 8px">Or tap the map to drop a pin. Drag any pin to move it.</p>
     ${leaveRow()}
     <div class="cta">
       <button class="btn btn-primary btn-block btn-lg" data-action="find" ${active < 2 ? 'disabled' : ''}>Let’s meet</button>
     </div>`;
+}
+
+/**
+ * Add saved: the last row of the people, a plus where a picture would be, and how many saved
+ * addresses aren't in the meetup yet. It opens them beneath it; a tap on one adds them (the list
+ * stays open while there are more). With none to add, it says why.
+ */
+function addSavedRows() {
+  const free = state.saved.filter((sv) => !inMeetup(sv));
+  const open = state.savedOpen;
+  const head = `<li class="add-saved${open ? ' open' : ''}">
+      <button class="cell-btn add-saved-btn" type="button" data-action="add-saved" aria-expanded="${open}">
+        <span class="plus-circle">${glyph('plus', 18, 2.6)}</span>
+        <span class="add-saved-label">Add saved</span>
+        ${free.length ? `<span class="count" aria-label="${free.length} to add">${free.length}</span>` : ''}
+        ${CHEV}
+      </button>
+    </li>`;
+  if (!open) return head;
+  const picks = free.length
+    ? free.map((sv) => {
+      const title = savedTitle(sv);
+      return `<li class="saved-pick">
+          <button class="cell-btn saved-pick-btn" type="button" data-action="add-saved-one" data-sid="${esc(sv.id)}" aria-label="Add ${esc(title)} to the meetup">
+            <span class="avatar sm" style="--c:${savedColor(sv)}">${esc(initial(title))}</span>
+            <span class="saved-text"><span class="saved-name">${esc(title)}</span><span class="saved-sub">${esc(sv.address)}</span></span>
+            <span class="plus-circle sm">${glyph('plus', 14, 2.8)}</span>
+          </button>
+        </li>`;
+    }).join('')
+    : `<li class="saved-none">${noneToAdd()}</li>`;
+  return head + picks;
+}
+/** Why Add saved has no one to offer. */
+const noneToAdd = () => (state.saved.length ? 'Everyone you’ve saved is in the meetup already.' : 'Nothing saved yet. Tap the heart on someone’s picture to keep their address here.');
+
+/** A saved address into the meetup, from Add saved (one tap; a second while it's being added does nothing). */
+const addingSaved = new Set();
+async function addSavedPerson(id) {
+  const sv = state.saved.find((x) => x.id === id);
+  if (!sv || addingSaved.has(id)) return;
+  addingSaved.add(id);
+  try { await addPlace({ address: sv.address, lat: sv.lat, lon: sv.lon, nickname: sv.nickname || '' }, { keepScroll: true }); }
+  finally { addingSaved.delete(id); }
 }
 
 /**
@@ -1753,6 +1804,8 @@ async function toggleSavedPerson(id) {
   badge.setAttribute('aria-label', label);
   badge.title = label;
   badge.innerHTML = heart(kept, 13);
+  const none = $('#panel-body .saved-none');
+  if (none) none.textContent = noneToAdd(); // (Add saved, open: something saved now, or nothing)
   $('.heart-pop', li)?.remove();
   if (kept) {
     const pop = document.createElement('span');
@@ -1915,11 +1968,12 @@ function editPerson() {
   };
 }
 
-async function addPlace(loc) {
+async function addPlace(loc, { keepScroll = false } = {}) {
   try {
     const { place } = await api.addPlace({ address: loc.address, lat: loc.lat, lon: loc.lon, nickname: loc.nickname || '', mode: state.settings.travel });
     state.places.push(place);
-    render();
+    if (!state.saved.some((sv) => !inMeetup(sv))) state.savedOpen = false; // (Add saved: no one left to add)
+    render({ keepScroll });
     // (From Saved while a meeting point is on show: it was picked without them.)
     const shown = state.search && ['results', 'group', 'place'].includes(state.view);
     toast(`Added ${place.nickname || shortAddr(place.address)}`, shown ? { action: 'Find new spot', onAction: () => findPlaces(), ms: 6000 } : {});
@@ -3408,6 +3462,8 @@ function initPanel() {
     switch (action) {
       case 'find': findPlaces(); break;
       case 'add-person': addFromBox(); break;
+      case 'add-saved': state.savedOpen = !state.savedOpen; render({ keepScroll: true }); break;
+      case 'add-saved-one': addSavedPerson(el.dataset.sid); break;
       case 'save-address': toggleSavedAddress(); break;
       case 'leave-now': state.leaveAt = ''; render({ keepScroll: true }); break;
       case 'focus': {
@@ -3634,14 +3690,12 @@ function openTopMenu(open) {
 /** Saved: each address kept with the heart, to add to the meetup (or seen to be in it already), or to forget. */
 function renderSaved() {
   const list = $('#saved-list');
-  const colors = ['#ff9500', '#34c759', '#af52de', '#ff2d55', '#5ac8fa', '#ffcc00', '#5856d6'];
-  const inMeetup = (sv) => everyone().some((p) => p.address === sv.address || haversine(p.lat, p.lon, sv.lat, sv.lon) < 15);
   list.innerHTML = state.saved.length
-    ? state.saved.map((sv, i) => {
+    ? state.saved.map((sv) => {
       const title = savedTitle(sv);
       const here = inMeetup(sv);
       return `<li class="saved-row" data-sid="${esc(sv.id)}">
-        <span class="avatar" style="--c:${colors[i % colors.length]}">${esc(initial(title))}</span>
+        <span class="avatar" style="--c:${savedColor(sv)}">${esc(initial(title))}</span>
         <span class="saved-text"><span class="saved-name">${esc(title)}</span><span class="saved-sub">${esc(sv.address)}</span></span>
         ${here ? '<span class="saved-in">In the meetup</span>'
           : `<button class="saved-add" type="button" data-add="${esc(sv.id)}" aria-label="Add ${esc(title)} to the meetup">Add</button>`}

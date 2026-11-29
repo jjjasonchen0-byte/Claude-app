@@ -526,6 +526,32 @@ input[type=search]::-webkit-search-cancel-button { -webkit-appearance: none; }
   -webkit-user-select: none; user-select: none; touch-action: manipulation;
 }
 .avatar-wrap { grid-column: 1; grid-row: 1 / span 2; position: relative; width: 40px; height: 40px; }
+/* Add saved: the last row of the people, a plus in a blue circle where a picture would be, how many
+   saved addresses aren't in the meetup yet, and a chevron that turns as it opens them beneath it. */
+.add-saved-btn {
+  display: grid; grid-template-columns: 40px minmax(0, 1fr) auto auto; column-gap: 12px; align-items: center;
+  width: 100%; min-height: 56px; padding: 8px 16px; border: 0; background: none; text-align: left; cursor: pointer;
+  color: var(--accent); font: 500 16px/1.2 var(--font); border-radius: 0 0 24px 24px;
+}
+.add-saved.open .add-saved-btn { border-radius: 0; }
+.plus-circle { width: 32px; height: 32px; justify-self: center; border-radius: 50%; display: grid; place-items: center; background: var(--accent-tint); color: var(--accent); flex: none; }
+.plus-circle.sm { width: 28px; height: 28px; }
+.add-saved-btn .count { min-width: 24px; padding: 2px 8px; border-radius: 999px; background: var(--accent-tint); color: var(--accent); font-size: 13px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
+.add-saved-btn .chev { transform: rotate(90deg); transition: transform 0.2s ease; }
+.add-saved.open .add-saved-btn .chev { transform: rotate(-90deg); }
+/* the saved addresses it offers: a smaller picture, the name and address, and a plus to add them */
+.saved-pick { animation: pick-in 0.22s ease-out both; }
+.saved-pick-btn {
+  display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; column-gap: 12px; align-items: center;
+  width: 100%; min-height: 64px; padding: 8px 16px; border: 0; background: none; text-align: left; cursor: pointer; color: var(--text); font: inherit;
+}
+.saved-pick-btn .avatar.sm { justify-self: center; }
+.saved-pick-btn .saved-sub { -webkit-line-clamp: 1; }
+.saved-pick:last-child .saved-pick-btn { border-radius: 0 0 24px 24px; }
+.saved-none { padding: 12px 16px 16px 68px; font-size: 13px; line-height: 1.4; color: var(--text-2); animation: pick-in 0.22s ease-out both; }
+@keyframes pick-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .saved-pick, .saved-none { animation: none; } .add-saved-btn .chev { transition: none; } }
+@media (hover: none) { .add-saved-btn:hover, .saved-pick-btn:hover { background: none; } } /* (a phone's tap leaves no grey behind) */
 .avatar-wrap .avatar { width: 40px; height: 40px; }
 /* The heart on the picture: the circle 20% smaller than it was in the sketch, the heart as big. */
 .badge-heart {

@@ -272,6 +272,41 @@ try {
   assert.equal(await page.locator('.person:has-text("Sam") [data-action=heart-person][aria-pressed=true]').count(), 1, "Sam's address is kept");
   await page.waitForTimeout(700);
 
+  // Add saved, the last row of the people (a plus beside it): the saved addresses not in the meetup, added with a tap.
+  const addSavedBtn = page.locator('[data-action=add-saved]');
+  assert.match(await addSavedBtn.textContent(), /Add saved/);
+  assert.equal(await page.locator('.add-saved .plus-circle svg').count(), 1, 'a plus beside it');
+  assert.equal(await page.locator('.add-saved .count').count(), 0, 'Sam, the one saved, is in the meetup already');
+  await addSavedBtn.click();
+  await page.waitForSelector('.saved-none');
+  assert.match(await page.textContent('.saved-none'), /in the meetup already/);
+  await addSavedBtn.click();
+  await page.waitForSelector('.saved-none', { state: 'detached' });
+  // One more address kept, not in the meetup: offered there, and a tap adds them (no one left to add: it shuts).
+  await page.evaluate(async (a) => {
+    const { api, onUser } = window.__meet;
+    await api.saveAddress({ address: `${a.name}, ${a.city}`, lat: a.lat, lon: a.lon, nickname: 'Priya' });
+    onUser((await api.me()).user);
+  }, ADDRESSES.camden);
+  await page.waitForSelector('.add-saved .count');
+  assert.equal((await page.textContent('.add-saved .count')).trim(), '1');
+  await addSavedBtn.click();
+  await page.waitForSelector('.saved-pick-btn:has-text("Priya")');
+  assert.equal(await page.locator('.saved-pick').count(), 1, 'only who is not in the meetup');
+  await page.click('.saved-pick-btn:has-text("Priya")');
+  await page.waitForSelector('.person:has-text("Priya")');
+  assert.equal(await addSavedBtn.getAttribute('aria-expanded'), 'false', 'no one left to add: Add saved shuts');
+  assert.equal(await page.locator('.add-saved .count').count(), 0);
+  // Back as it was: Priya out of the meetup, and forgotten.
+  await page.locator('.person', { hasText: 'Priya' }).locator('[data-action=delete]').click();
+  await page.waitForSelector('.person:has-text("Priya")', { state: 'detached' });
+  await page.evaluate(async () => {
+    const { api, onUser } = window.__meet;
+    for (const sv of (await api.me()).user.saved.filter((x) => x.nickname === 'Priya')) await api.unsaveAddress(sv.id);
+    onUser((await api.me()).user);
+  });
+  await page.waitForTimeout(500);
+
   // Leaving: Now by default, or a chosen time, which the search asks public transport for.
   assert.equal(await page.locator('.leave-row [data-action=leave-now].active').count(), 1, 'leaving now by default');
   const later = new Date(Date.now() + 2 * 864e5);
