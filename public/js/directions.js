@@ -10,6 +10,7 @@
 // providers ask); without a server it calls the providers directly.
 
 import { simplify } from './geo.js';
+import { server } from './native.js';
 
 export const MODES = [
   { id: 'transit', label: 'Transit' },
@@ -255,7 +256,7 @@ async function getJson(url, init = {}) {
   const timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, GIVE_UP_MS);
   let res, data = null;
   try {
-    res = await fetch(url, { ...init, signal: ctrl.signal });
+    res = await fetch(server(url), { ...init, signal: ctrl.signal });
     try { data = await res.json(); } catch { /* not JSON */ }
   } catch (err) {
     if (timedOut && !outer?.aborted) throw Object.assign(new Error('No answer in time'), { status: 504 });

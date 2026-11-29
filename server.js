@@ -14,6 +14,7 @@ import { createTripadvisor } from './lib/tripadvisor.js';
 import { createGoogle, TILE_STYLES, normalizeGooglePlace } from './lib/google.js';
 import { nameSimilarity } from './public/js/match.js';
 import { haversine } from './public/js/geo.js';
+import { calendarInvite } from './public/js/share.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
@@ -107,7 +108,7 @@ function send(res, status, body, headers = {}) {
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
-    Vary: 'Accept-Encoding',
+    Vary: res.getHeader('Vary') || 'Accept-Encoding',
     ...(encoding ? { 'Content-Encoding': encoding } : {}),
     ...headers,
   });
@@ -502,6 +503,26 @@ route('GET', '/api/config', async (req, res) => {
   }, { 'Cache-Control': 'private, max-age=300' });
 });
 
+// ---------------------------------------------------------------- calendar (for the phone app)
+
+// "Add to calendar" in the phone app: a page can't save a file there, so the
+// app opens this address and the phone offers to add the event.
+route('GET', '/api/calendar', async (req, res) => {
+  const q = new URL(req.url, 'http://x').searchParams;
+  const lat = Number(q.get('lat')), lon = Number(q.get('lon'));
+  const start = new Date(q.get('start') || '');
+  if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180) || Number.isNaN(start.getTime())) throw new HttpError(400, 'Invalid event');
+  const minutes = Math.min(Math.max(Number(q.get('minutes')) || 120, 15), 24 * 60);
+  const text = (k, n) => String(q.get(k) || '').slice(0, n);
+  const place = { name: text('name', 120), address: text('address', 300), lat, lon, googleId: text('gid', 300) || undefined };
+  res.writeHead(200, {
+    'Content-Type': 'text/calendar; charset=utf-8',
+    'Content-Disposition': 'inline; filename="meet.ics"',
+    'Cache-Control': 'no-store',
+  });
+  res.end(calendarInvite(place, start, minutes));
+});
+
 function requireRatings() {
   if (!tripadvisor.enabled) throw new HttpError(404, 'Ratings are not set up on this server');
 }
@@ -608,6 +629,9 @@ function serveStatic(req, res, pathname) {
 
 // ---------------------------------------------------------------- server
 
+// Where the phone app's pages come from: the iPhone app, and the Android app.
+const APP_ORIGINS = new Set(['capacitor://localhost', 'https://localhost']);
+
 async function handle(req, res) {
   res.acceptEncoding = String(req.headers['accept-encoding'] || '');
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -616,6 +640,16 @@ async function handle(req, res) {
   try { pathname = new URL(req.url, 'http://x').pathname; }
   catch { throw new HttpError(400, 'Bad request'); }
   if (pathname.startsWith('/api/')) {
+    // The phone app's pages come from inside the app (their own origin), and ask this server.
+    const origin = req.headers.origin;
+    if (APP_ORIGINS.has(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin, Accept-Encoding');
+      if (req.method === 'OPTIONS') {
+        res.writeHead(204, { 'Access-Control-Allow-Methods': 'GET, POST', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400' });
+        return res.end();
+      }
+    }
     for (const r of routes) {
       if (r.method !== req.method) continue;
       const m = pathname.match(r.re);

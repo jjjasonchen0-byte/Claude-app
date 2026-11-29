@@ -10,12 +10,13 @@
 //    some restaurants).
 
 import { usingGoogle } from './directions.js';
+import { server } from './native.js';
 
 let configPromise = null;
 
 /** What the Meet server offers: { ratings: 'tripadvisor' | null, basemapKey }. */
 export function getConfig() {
-  configPromise ||= fetch('/api/config', { credentials: 'same-origin' })
+  configPromise ||= fetch(server('/api/config'), { credentials: 'same-origin' })
     .then((r) => (r.ok ? r.json() : {}))
     .catch(() => ({}));
   return configPromise;
@@ -29,14 +30,14 @@ export function ratingsSource() {
 const TAB_CATEGORY = { food: 'RESTAURANT', drinks: 'RESTAURANT', fun: 'ATTRACTION', culture: 'ATTRACTION', outdoors: 'ATTRACTION' };
 
 async function postJson(url, body) {
-  const res = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const res = await fetch(server(url), { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(data.error || 'Ratings unavailable'), { status: res.status });
   return data;
 }
 
 async function getJson(url) {
-  const res = await fetch(url, { credentials: 'same-origin' });
+  const res = await fetch(server(url), { credentials: 'same-origin' });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(data.error || 'Unavailable'), { status: res.status });
   return data;
@@ -94,6 +95,7 @@ export async function detailsFor(p) {
       const { place } = await getJson(`/api/gplaces/details?${q}`);
       googleDetailsFailed = 0;
       if (place) {
+        for (const ph of place.photos) ph.url = server(ph.url); // (photos come through the Meet server)
         // Few or no photos on Google: add free ones.
         if (place.photos.length < 3) place.photos = [...place.photos, ...(await freeGallery(p).catch(() => []))];
         return place;

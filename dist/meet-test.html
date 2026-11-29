@@ -2309,6 +2309,77 @@ img.broken { display: none; }
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
 <script>
 const __m = {};
+// ---- native
+(() => {
+// Meet as a phone app (the App Store and Google Play versions): this same web
+// app inside a native shell (Capacitor, see capacitor.config.json), with the
+// phone's own location, share sheet, clipboard, haptics and status bar. In the
+// app the pages come from inside the app, so the Meet server (directions,
+// Google's map, ratings) is reached at the website's address, which the app
+// build writes into the page (scripts/build-app.mjs). On the website none of
+// this does anything. (Safe to load on the server too: it only looks for a page.)
+const cap = globalThis.Capacitor;
+const NATIVE = !!cap?.isNativePlatform?.();
+const SERVER = (NATIVE && globalThis.document?.querySelector('meta[name="meet-server"]')?.content) || '';
+const plugin = (name) => (NATIVE ? cap.Plugins?.[name] || null : null);
+
+/** A Meet server address ("/api/…") as this page has to ask for it. Full addresses stay as they are. */
+const server = (url) => (typeof url === 'string' && url.startsWith('/') ? SERVER + url : url);
+
+/** Where you are, from the phone; null on the website (where the browser asks instead). */
+async function nativePosition() {
+  const geo = plugin('Geolocation');
+  if (!geo) return null;
+  const off = () => new Error('Location is off for Meet. Allow it in your phone’s Settings, or type your address.');
+  let perm = await geo.checkPermissions().catch(() => { throw off(); }); // (rejects when Location Services are off altogether)
+  if (perm.location === 'prompt' || perm.location === 'prompt-with-rationale') perm = await geo.requestPermissions({ permissions: ['location'] }).catch(() => perm);
+  if (perm.location === 'denied' && perm.coarseLocation !== 'granted') throw off();
+  try {
+    const p = await geo.getCurrentPosition({ enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
+    return { lat: p.coords.latitude, lon: p.coords.longitude };
+  } catch {
+    throw new Error('Couldn’t find your location. Try again, or type your address.');
+  }
+}
+
+/** The phone's share sheet: true once shared (or closed), null on the website. */
+async function nativeShareSheet(title, text) {
+  const share = plugin('Share');
+  if (!share) return null;
+  try { await share.share({ title, text, dialogTitle: title }); } catch { /* closed without sharing: handled all the same */ }
+  return true;
+}
+
+/** Copy to the phone's clipboard: true when copied, null on the website. */
+async function nativeCopy(text) {
+  const clip = plugin('Clipboard');
+  if (!clip) return null;
+  try { await clip.write({ string: text }); return true; } catch { return false; }
+}
+
+/** Open a web page over the app (Safari's own view on an iPhone); the browser's new tab on the website. */
+function openPage(url) {
+  const browser = plugin('Browser');
+  if (browser) return browser.open({ url }).catch(() => window.open(url, '_blank'));
+  window.open(url, '_blank', 'noopener');
+}
+
+/** A light tap felt through the phone (a button pressed, a switch flipped); nothing on the website. */
+function feel(kind = 'light') {
+  const h = plugin('Haptics');
+  if (!h) return;
+  (kind === 'select' ? h.selectionStart().then(() => h.selectionChanged()).then(() => h.selectionEnd())
+    : kind === 'success' ? h.notification({ type: 'SUCCESS' })
+      : h.impact({ style: kind === 'medium' ? 'MEDIUM' : 'LIGHT' })).catch(() => {});
+}
+
+/** The status bar's text in the app's colours: light on dark, dark on light. */
+function statusBar(dark) {
+  plugin('StatusBar')?.setStyle({ style: dark ? 'DARK' : 'LIGHT' }).catch(() => {});
+}
+
+__m["native"] = { NATIVE, server, nativePosition, nativeShareSheet, nativeCopy, openPage, feel, statusBar };
+})();
 // ---- geo
 (() => {
 // Geometry helpers. Pure functions, usable in the browser and in Node tests.
@@ -5217,6 +5288,7 @@ __m["hours"] = { DAY_NAMES, parseHours, openStatus, weekTable };
 // providers ask); without a server it calls the providers directly.
 
 const { simplify } = __m["geo"];
+const { server } = __m["native"];
 const MODES = [
   { id: 'transit', label: 'Transit' },
   { id: 'walk', label: 'Walk' },
@@ -5461,7 +5533,7 @@ async function getJson(url, init = {}) {
   const timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, GIVE_UP_MS);
   let res, data = null;
   try {
-    res = await fetch(url, { ...init, signal: ctrl.signal });
+    res = await fetch(server(url), { ...init, signal: ctrl.signal });
     try { data = await res.json(); } catch { /* not JSON */ }
   } catch (err) {
     if (timedOut && !outer?.aborted) throw Object.assign(new Error('No answer in time'), { status: 504 });
@@ -5719,11 +5791,12 @@ __m["directions"] = { MODES, ATTRIBUTION, useGoogle, usingGoogle, osrmRouteUrl, 
 //    some restaurants).
 
 const { usingGoogle } = __m["directions"];
+const { server } = __m["native"];
 let configPromise = null;
 
 /** What the Meet server offers: { ratings: 'tripadvisor' | null, basemapKey }. */
 function getConfig() {
-  configPromise ||= fetch('/api/config', { credentials: 'same-origin' })
+  configPromise ||= fetch(server('/api/config'), { credentials: 'same-origin' })
     .then((r) => (r.ok ? r.json() : {}))
     .catch(() => ({}));
   return configPromise;
@@ -5737,14 +5810,14 @@ function ratingsSource() {
 const TAB_CATEGORY = { food: 'RESTAURANT', drinks: 'RESTAURANT', fun: 'ATTRACTION', culture: 'ATTRACTION', outdoors: 'ATTRACTION' };
 
 async function postJson(url, body) {
-  const res = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const res = await fetch(server(url), { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(data.error || 'Ratings unavailable'), { status: res.status });
   return data;
 }
 
 async function getJson(url) {
-  const res = await fetch(url, { credentials: 'same-origin' });
+  const res = await fetch(server(url), { credentials: 'same-origin' });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(data.error || 'Unavailable'), { status: res.status });
   return data;
@@ -5802,6 +5875,7 @@ async function detailsFor(p) {
       const { place } = await getJson(`/api/gplaces/details?${q}`);
       googleDetailsFailed = 0;
       if (place) {
+        for (const ph of place.photos) ph.url = server(ph.url); // (photos come through the Meet server)
         // Few or no photos on Google: add free ones.
         if (place.photos.length < 3) place.photos = [...place.photos, ...(await freeGallery(p).catch(() => []))];
         return place;
@@ -5889,7 +5963,7 @@ __m["rated"] = { getConfig, ratingsSource, rateAll, thumbFor, detailsFor, common
 // ---- share
 (() => {
 // "Send location": share sheet, messaging deep links, map links, calendar invite.
-
+const { nativeShareSheet, nativeCopy, server } = __m["native"];
 /**
  * Links that open a place in maps apps (on a phone, a link to one opens the
  * app itself when it's there). With `googleId` (the place's ID on Google),
@@ -5929,6 +6003,8 @@ function messagingLinks(text, subject = 'Meet up?') {
 }
 
 async function nativeShare(place, text) {
+  const shared = await nativeShareSheet(place.name || 'Meeting spot', text); // (the phone app's own)
+  if (shared !== null) return shared;
   if (!navigator.share) return false;
   try {
     await navigator.share({ title: place.name || 'Meeting spot', text });
@@ -5939,6 +6015,8 @@ async function nativeShare(place, text) {
 }
 
 async function copyText(text) {
+  const copied = await nativeCopy(text); // (the phone app's own)
+  if (copied !== null) return copied;
   try { await navigator.clipboard.writeText(text); return true; } catch { /* fall through */ }
   const ta = document.createElement('textarea');
   ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
@@ -5967,6 +6045,13 @@ function calendarInvite(place, start, minutes = 120) {
   return body.join('\r\n');
 }
 
+/** The same invite from the Meet server, for the phone app (which can't save files): opening it offers to add the event. */
+function calendarLink(place, start, minutes = 120) {
+  const q = new URLSearchParams({ name: place.name || '', address: place.address || '', lat: place.lat, lon: place.lon, start: start.toISOString(), minutes });
+  if (place.googleId) q.set('gid', place.googleId);
+  return server(`/api/calendar?${q}`);
+}
+
 function download(filename, content, type = 'text/calendar') {
   const url = URL.createObjectURL(new Blob([content], { type }));
   const a = Object.assign(document.createElement('a'), { href: url, download: filename });
@@ -5974,7 +6059,7 @@ function download(filename, content, type = 'text/calendar') {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
-__m["share"] = { mapLinks, shareText, messagingLinks, nativeShare, copyText, calendarInvite, download };
+__m["share"] = { mapLinks, shareText, messagingLinks, nativeShare, copyText, calendarInvite, calendarLink, download };
 })();
 // ---- sydney-data
 (() => {
@@ -6783,7 +6868,8 @@ const { haversine } = __m["geo"];
 const { usesMiles, fmtDist: fmtDistIn, fmtRadius: fmtRadiusIn } = __m["units"];
 const { pickAnchor } = __m["anchor"];
 const { loadPlacesKit, placeIdFor, rowPhoto, placeCard, samePlace } = __m["placeskit"];
-const { mapLinks, shareText, messagingLinks, nativeShare, copyText, calendarInvite, download } = __m["share"];
+const { mapLinks, shareText, messagingLinks, nativeShare, copyText, calendarInvite, calendarLink, download } = __m["share"];
+const { NATIVE, server, openPage, feel, statusBar } = __m["native"];
 const { MODES, ATTRIBUTION, getDirections, getTravelTimes, getCheckTimes, getTransitReach, useGoogle, usingGoogle, navLinks, vehicleName, isWalkLeg } = __m["directions"];
 // ---------------------------------------------------------------- constants
 
@@ -10169,7 +10255,9 @@ function initPanel() {
       case 'calendar': {
         const p = shareContext();
         const start = state.shareWhen ? new Date(state.shareWhen) : nextHalfHour();
-        download(`meet-${p.name.replace(/[^\w]+/g, '-').toLowerCase()}.ics`, calendarInvite(p, start));
+        // (The phone app can't save files: it opens the invite from the Meet server, and the phone offers to add it.)
+        if (NATIVE) openPage(calendarLink(p, start));
+        else download(`meet-${p.name.replace(/[^\w]+/g, '-').toLowerCase()}.ics`, calendarInvite(p, start));
         if (!state.shareWhen) toast('Invite set for the next half hour. Change it in your calendar.');
         break;
       }
@@ -10240,6 +10328,7 @@ function applyTheme() {
   else document.documentElement.setAttribute('data-theme', t);
   // The phone's status bar (and the browser's own bars) in the app's colours.
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', ANDROID ? (isDark() ? '#131314' : '#f8fafd') : isDark() ? '#000000' : '#f2f2f7');
+  statusBar(isDark());
   if (map) addBasemap();
   anim?.setTheme(isDark() ? 'dark' : 'light');
 }
@@ -10484,6 +10573,16 @@ function initRipples() {
   }, { passive: true, capture: true });
 }
 
+// In the phone app: a light tap felt on the main buttons, and a click as a switch flips or a choice in a row changes.
+function initHaptics() {
+  if (!NATIVE) return;
+  document.addEventListener('click', (e) => {
+    const el = e.target.closest('.btn-primary, .segmented .seg, .pills .pill, .leave-row .leave-opt');
+    if (el && !el.disabled) feel(el.matches('.btn-primary') ? 'light' : 'select');
+  }, { capture: true });
+  document.addEventListener('change', (e) => { if (e.target.matches('.switch input')) feel('select'); }, { capture: true });
+}
+
 async function boot() {
   document.addEventListener('touchstart', () => {}, { passive: true }); // (iOS shows a button as pressed only where touches are listened for)
   noZoomForTyping();
@@ -10494,6 +10593,7 @@ async function boot() {
   initDrawer();
   initBack();
   initRipples();
+  initHaptics();
   // A turned phone or a resized window: the map takes its new size, and when the
   // width changed (not just the height, as when a keyboard opens) what the page
   // is about is brought back into sight beside or above the panel.
@@ -10512,7 +10612,8 @@ async function boot() {
   ratingsSource().then((src) => { ratingsOn = !!src; ratingsName = src === 'tripadvisor' ? 'Tripadvisor' : src || ''; });
   getConfig().then((c) => {
     if (c.version) { $('#app-version').hidden = false; $('#app-version').textContent = `Version ${c.version}`; }
-    placesKitKey = c.placesKit || null;
+    // (Not in the phone app: Google's place card answers only on the website, its key's one address.)
+    placesKitKey = NATIVE ? null : c.placesKit || null;
   });
   onUser(await api.start());
 }

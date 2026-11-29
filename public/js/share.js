@@ -1,4 +1,5 @@
 // "Send location": share sheet, messaging deep links, map links, calendar invite.
+import { nativeShareSheet, nativeCopy, server } from './native.js';
 
 /**
  * Links that open a place in maps apps (on a phone, a link to one opens the
@@ -39,6 +40,8 @@ export function messagingLinks(text, subject = 'Meet up?') {
 }
 
 export async function nativeShare(place, text) {
+  const shared = await nativeShareSheet(place.name || 'Meeting spot', text); // (the phone app's own)
+  if (shared !== null) return shared;
   if (!navigator.share) return false;
   try {
     await navigator.share({ title: place.name || 'Meeting spot', text });
@@ -49,6 +52,8 @@ export async function nativeShare(place, text) {
 }
 
 export async function copyText(text) {
+  const copied = await nativeCopy(text); // (the phone app's own)
+  if (copied !== null) return copied;
   try { await navigator.clipboard.writeText(text); return true; } catch { /* fall through */ }
   const ta = document.createElement('textarea');
   ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
@@ -75,6 +80,13 @@ export function calendarInvite(place, start, minutes = 120) {
     'END:VEVENT', 'END:VCALENDAR',
   ];
   return body.join('\r\n');
+}
+
+/** The same invite from the Meet server, for the phone app (which can't save files): opening it offers to add the event. */
+export function calendarLink(place, start, minutes = 120) {
+  const q = new URLSearchParams({ name: place.name || '', address: place.address || '', lat: place.lat, lon: place.lon, start: start.toISOString(), minutes });
+  if (place.googleId) q.set('gid', place.googleId);
+  return server(`/api/calendar?${q}`);
 }
 
 export function download(filename, content, type = 'text/calendar') {

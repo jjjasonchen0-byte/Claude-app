@@ -121,3 +121,37 @@ test('text is sent compressed to browsers that take it', async () => {
   assert.equal(config.headers['content-encoding'], undefined);
   assert.equal(JSON.parse(config.text).google, false);
 });
+
+test('the phone app (its own origin) may ask the server; other sites may not', async () => {
+  for (const origin of ['capacitor://localhost', 'https://localhost']) {
+    const r = await request('/api/config', { headers: { Origin: origin } });
+    assert.equal(r.status, 200);
+    assert.equal(r.headers['access-control-allow-origin'], origin);
+    assert.match(r.headers.vary, /Origin/);
+    const pre = await request('/api/places/ratings', { method: 'OPTIONS', headers: { Origin: origin, 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'content-type' } });
+    assert.equal(pre.status, 204);
+    assert.equal(pre.headers['access-control-allow-origin'], origin);
+    assert.match(pre.headers['access-control-allow-methods'], /POST/);
+    assert.match(pre.headers['access-control-allow-headers'], /Content-Type/i);
+  }
+  const other = await request('/api/config', { headers: { Origin: 'https://example.com' } });
+  assert.equal(other.status, 200);
+  assert.equal(other.headers['access-control-allow-origin'], undefined);
+  const otherPre = await request('/api/config', { method: 'OPTIONS', headers: { Origin: 'https://example.com' } });
+  assert.equal(otherPre.status, 404);
+});
+
+test('a calendar invite for the phone app, from the place and time in the address', async () => {
+  const q = new URLSearchParams({ name: 'Handcraft', address: '367 3rd Avenue, Manhattan', lat: '40.7397', lon: '-73.9822', start: '2026-12-04T20:00:00.000Z', minutes: '90' });
+  const r = await request(`/api/calendar?${q}`);
+  assert.equal(r.status, 200);
+  assert.match(r.headers['content-type'], /^text\/calendar/);
+  assert.match(r.text, /BEGIN:VCALENDAR/);
+  assert.match(r.text, /SUMMARY:Meet up at Handcraft/);
+  assert.match(r.text, /DTSTART:20261204T200000Z/);
+  assert.match(r.text, /DTEND:20261204T213000Z/);
+  assert.match(r.text, /LOCATION:367 3rd Avenue\\, Manhattan/);
+  for (const bad of ['lat=91&lon=0&start=2026-12-04T20:00:00Z', 'lat=1&lon=1&start=never', 'lat=x&lon=1&start=2026-12-04T20:00:00Z']) {
+    assert.equal((await request(`/api/calendar?${bad}`)).status, 400);
+  }
+});

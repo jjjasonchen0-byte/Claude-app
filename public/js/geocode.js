@@ -1,5 +1,6 @@
 // Address search & reverse geocoding.
 // Photon (komoot) is built for type-ahead; Nominatim is the fallback.
+import { nativePosition } from './native.js';
 
 const PHOTON = 'https://photon.komoot.io';
 const NOMINATIM = 'https://nominatim.openstreetmap.org';
@@ -86,8 +87,10 @@ export async function reverseGeocode(lat, lon, { signal } = {}) {
   return fallback;
 }
 
-/** Browser geolocation as a promise. */
-export function currentPosition() {
+/** Where you are: from the phone in the app, from the browser on the website. */
+export async function currentPosition() {
+  const here = await nativePosition();
+  if (here) return here;
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) return reject(new Error('This browser can’t share your location. Type your address instead.'));
     navigator.geolocation.getCurrentPosition(

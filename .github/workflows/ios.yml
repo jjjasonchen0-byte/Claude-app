@@ -1,0 +1,119 @@
+# The iPhone app (Capacitor: capacitor.config.json, ios/), built on GitHub's Macs,
+# so no Mac of your own is needed.
+#
+#  • On every change to the app's native side: a build for the iPhone simulator,
+#    unsigned, to show that it still builds.
+#  • Run by hand (Actions → iPhone app → Run workflow, "Send to TestFlight" ticked):
+#    an App Store build, signed by Apple's cloud signing and sent to App Store
+#    Connect, where it shows up in TestFlight. It needs these repository secrets
+#    (Settings → Secrets and variables → Actions), from App Store Connect:
+#      APPLE_TEAM_ID       your Team ID (developer.apple.com → Account → Membership details)
+#      ASC_KEY_ID          an App Store Connect API key's Key ID (Users and Access → Integrations, Admin access)
+#      ASC_ISSUER_ID       the Issuer ID shown above that list of keys
+#      ASC_KEY             the whole text of the key's .p8 file
+#    The build number is this workflow's run number, so each upload is new to Apple.
+name: iPhone app
+
+on:
+  workflow_dispatch:
+    inputs:
+      testflight:
+        description: Send to TestFlight (needs the App Store Connect secrets)
+        type: boolean
+        default: true
+  push:
+    paths:
+      - ios/**
+      - capacitor.config.json
+      - scripts/build-app.mjs
+      - package.json
+      - package-lock.json
+      - .github/workflows/ios.yml
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Pack the web app into the iPhone project
+        run: node scripts/build-app.mjs && npx cap sync ios
+
+      - name: Xcode
+        run: xcodebuild -version
+
+      - name: Build for the simulator (unsigned)
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.testflight) }}
+        run: >
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release
+          -sdk iphonesimulator -destination 'generic/platform=iOS Simulator'
+          -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO build
+
+      - name: App Store Connect key
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.testflight }}
+        env:
+          ASC_KEY: ${{ secrets.ASC_KEY }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          for v in ASC_KEY ASC_KEY_ID ASC_ISSUER_ID APPLE_TEAM_ID; do
+            if [ -z "${!v}" ]; then echo "::error::The repository secret $v is missing (Settings → Secrets and variables → Actions)."; exit 1; fi
+          done
+          mkdir -p "$RUNNER_TEMP/keys"
+          printf '%s\n' "$ASC_KEY" > "$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8"
+
+      - name: Build for the App Store (archive)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.testflight }}
+        # Archived unsigned: the export below signs it with Apple's cloud-managed certificate.
+        run: >
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release
+          -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Meet.xcarchive"
+          -derivedDataPath "$RUNNER_TEMP/dd"
+          CURRENT_PROJECT_VERSION=${{ github.run_number }}
+          CODE_SIGNING_ALLOWED=NO archive
+
+      - name: Sign and send to App Store Connect
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.testflight }}
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          cat > "$RUNNER_TEMP/export.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>${APPLE_TEAM_ID}</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Meet.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+          echo "Sent build ${{ github.run_number }} to App Store Connect. It shows in TestFlight once Apple has processed it (usually 5–30 minutes)."
+
+      - name: Remove the key
+        if: ${{ always() }}
+        run: rm -rf "$RUNNER_TEMP/keys"

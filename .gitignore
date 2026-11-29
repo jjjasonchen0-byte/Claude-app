@@ -3,3 +3,6 @@ data/
 .cache/
 *.log
 .DS_Store
+
+# The phone apps: the web app as packed for them (scripts/build-app.mjs)
+/www/

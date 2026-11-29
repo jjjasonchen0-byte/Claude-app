@@ -14,7 +14,8 @@ import { haversine } from './geo.js';
 import { usesMiles, fmtDist as fmtDistIn, fmtRadius as fmtRadiusIn } from './units.js';
 import { pickAnchor } from './anchor.js';
 import { loadPlacesKit, placeIdFor, rowPhoto, placeCard, samePlace } from './placeskit.js';
-import { mapLinks, shareText, messagingLinks, nativeShare, copyText, calendarInvite, download } from './share.js';
+import { mapLinks, shareText, messagingLinks, nativeShare, copyText, calendarInvite, calendarLink, download } from './share.js';
+import { NATIVE, server, openPage, feel, statusBar } from './native.js';
 import { MODES, ATTRIBUTION, getDirections, getTravelTimes, getCheckTimes, getTransitReach, useGoogle, usingGoogle, navLinks, vehicleName, isWalkLeg } from './directions.js';
 
 // ---------------------------------------------------------------- constants
@@ -532,7 +533,7 @@ function addGoogleBasemap(want) {
   const id = `google|${style}`;
   if (baseLayer?.meetId === id) return;
   baseLayer?.remove();
-  const layer = baseLayer = L.tileLayer(`/api/gmap/${style}/{z}/{x}/{y}`, { maxZoom: 21 });
+  const layer = baseLayer = L.tileLayer(server(`/api/gmap/${style}/{z}/{x}/{y}`), { maxZoom: 21 });
   baseLayer.meetId = id;
   // Tiles that keep failing (the day's allowance used up, or Google unreachable)
   // would leave a blank map: the free map takes over instead.
@@ -555,7 +556,7 @@ function addGoogleBasemap(want) {
         if (!googleCredit || !String(baseLayer?.meetId).startsWith('google|')) return;
         const b = map.getBounds();
         const q = new URLSearchParams({ zoom: Math.round(map.getZoom()), north: b.getNorth().toFixed(3), south: b.getSouth().toFixed(3), east: b.getEast().toFixed(3), west: b.getWest().toFixed(3) });
-        const url = `/api/gmap/${baseLayer.meetId.split('|')[1]}/viewport?${q}`;
+        const url = server(`/api/gmap/${baseLayer.meetId.split('|')[1]}/viewport?${q}`);
         if (url === last) return;
         last = url;
         try {
@@ -3567,7 +3568,9 @@ function initPanel() {
       case 'calendar': {
         const p = shareContext();
         const start = state.shareWhen ? new Date(state.shareWhen) : nextHalfHour();
-        download(`meet-${p.name.replace(/[^\w]+/g, '-').toLowerCase()}.ics`, calendarInvite(p, start));
+        // (The phone app can't save files: it opens the invite from the Meet server, and the phone offers to add it.)
+        if (NATIVE) openPage(calendarLink(p, start));
+        else download(`meet-${p.name.replace(/[^\w]+/g, '-').toLowerCase()}.ics`, calendarInvite(p, start));
         if (!state.shareWhen) toast('Invite set for the next half hour. Change it in your calendar.');
         break;
       }
@@ -3638,6 +3641,7 @@ function applyTheme() {
   else document.documentElement.setAttribute('data-theme', t);
   // The phone's status bar (and the browser's own bars) in the app's colours.
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', ANDROID ? (isDark() ? '#131314' : '#f8fafd') : isDark() ? '#000000' : '#f2f2f7');
+  statusBar(isDark());
   if (map) addBasemap();
   anim?.setTheme(isDark() ? 'dark' : 'light');
 }
@@ -3882,6 +3886,16 @@ function initRipples() {
   }, { passive: true, capture: true });
 }
 
+// In the phone app: a light tap felt on the main buttons, and a click as a switch flips or a choice in a row changes.
+function initHaptics() {
+  if (!NATIVE) return;
+  document.addEventListener('click', (e) => {
+    const el = e.target.closest('.btn-primary, .segmented .seg, .pills .pill, .leave-row .leave-opt');
+    if (el && !el.disabled) feel(el.matches('.btn-primary') ? 'light' : 'select');
+  }, { capture: true });
+  document.addEventListener('change', (e) => { if (e.target.matches('.switch input')) feel('select'); }, { capture: true });
+}
+
 async function boot() {
   document.addEventListener('touchstart', () => {}, { passive: true }); // (iOS shows a button as pressed only where touches are listened for)
   noZoomForTyping();
@@ -3892,6 +3906,7 @@ async function boot() {
   initDrawer();
   initBack();
   initRipples();
+  initHaptics();
   // A turned phone or a resized window: the map takes its new size, and when the
   // width changed (not just the height, as when a keyboard opens) what the page
   // is about is brought back into sight beside or above the panel.
@@ -3910,7 +3925,8 @@ async function boot() {
   ratingsSource().then((src) => { ratingsOn = !!src; ratingsName = src === 'tripadvisor' ? 'Tripadvisor' : src || ''; });
   getConfig().then((c) => {
     if (c.version) { $('#app-version').hidden = false; $('#app-version').textContent = `Version ${c.version}`; }
-    placesKitKey = c.placesKit || null;
+    // (Not in the phone app: Google's place card answers only on the website, its key's one address.)
+    placesKitKey = NATIVE ? null : c.placesKit || null;
   });
   onUser(await api.start());
 }

@@ -85,6 +85,7 @@ const css = `${read('node_modules/leaflet/dist/leaflet.css')}\n${read('public/cs
 
 // ---- scripts
 const modules = [
+  ['native', 'public/js/native.js'],
   ['geo', 'public/js/geo.js'],
   ['units', 'public/js/units.js'],
   ['graph', 'public/js/graph.js'],

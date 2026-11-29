@@ -1,7 +1,7 @@
 {
   "name": "meet",
   "version": "1.0.0",
-  "description": "Find a meeting place that is fair for every friend — the streets flood out from each address and meet in the middle.",
+  "description": "Find a meeting place that is fair for every friend \u2014 the streets flood out from each address and meet in the middle.",
   "main": "server.js",
   "type": "module",
   "private": true,
@@ -10,7 +10,8 @@
     "dev": "node --watch server.js",
     "test": "node --test test/unit/*.test.js",
     "test:e2e": "node test/e2e.mjs",
-    "test:build": "node scripts/build-test.mjs && node test/test-build.mjs"
+    "test:build": "node scripts/build-test.mjs && node test/test-build.mjs",
+    "app": "node scripts/build-app.mjs && npx cap sync"
   },
   "engines": {
     "node": ">=20.3"
@@ -22,6 +23,16 @@
   },
   "license": "MIT",
   "devDependencies": {
+    "@capacitor/browser": "8.0.5",
+    "@capacitor/cli": "8.6.3",
+    "@capacitor/clipboard": "8.0.1",
+    "@capacitor/core": "8.6.3",
+    "@capacitor/geolocation": "8.2.6",
+    "@capacitor/haptics": "8.0.2",
+    "@capacitor/ios": "8.6.3",
+    "@capacitor/share": "8.0.3",
+    "@capacitor/splash-screen": "8.0.2",
+    "@capacitor/status-bar": "8.0.4",
     "@mapbox/vector-tile": "3.0.0",
     "pbf": "5.1.2"
   }
