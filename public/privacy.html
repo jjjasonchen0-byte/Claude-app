@@ -107,6 +107,7 @@
       <p>These are kept in your browser's storage for this site. Meet doesn't set cookies or receive a copy, and they don't move between your devices. They stay until you delete them: remove people and forget addresses in the app, use the button below, or clear this site's data in your browser.</p>
       <button class="danger" type="button" id="forget-all">Delete everything Meet saved on this device</button>
       <p class="done" id="forget-done" hidden>Done. Meet has nothing saved on this device.</p>
+      <p id="in-app" hidden>In the Meet app, all of this is kept inside the app: remove people and forget addresses in the app, or delete the app to remove everything.</p>
     </section>
 
     <section>
@@ -191,6 +192,11 @@
   </main>
 
   <script>
+    // Opened from the phone app (?in=app): its data is inside the app, out of this page's reach.
+    if (new URLSearchParams(location.search).get('in') === 'app') {
+      document.getElementById('forget-all').hidden = true;
+      document.getElementById('in-app').hidden = false;
+    }
     // Delete what Meet keeps in this browser (one entry: everything the app saves).
     const forget = document.getElementById('forget-all');
     forget.addEventListener('click', () => {

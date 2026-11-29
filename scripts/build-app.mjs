@@ -31,7 +31,7 @@ const head = '<meta charset="utf-8">';
 if (!html.includes(head)) throw new Error('build-app: no <meta charset> to put the server address after');
 html = html.replace(head, `${head}\n  <meta name="meet-server" content="${SITE}">`);
 if (html.split('href="/privacy"').length !== 3) throw new Error('build-app: expected two links to /privacy');
-html = html.replaceAll(' target="_blank" rel="noopener">Privacy', '>Privacy').replaceAll('href="/privacy"', `href="${SITE}/privacy"`);
+html = html.replaceAll(' target="_blank" rel="noopener">Privacy', '>Privacy').replaceAll('href="/privacy"', `href="${SITE}/privacy?in=app"`);
 fs.writeFileSync(indexFile, html);
 // (The website's own pages, which the app opens from the website instead.)
 for (const f of ['privacy.html', 'support.html']) fs.rmSync(path.join(out, f), { force: true });

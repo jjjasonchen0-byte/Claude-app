@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Help · Meet</title>
+  <meta name="description" content="How to use Meet, answers to common questions, and how to reach us.">
+  <meta name="theme-color" content="#f2f2f7">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <script>
+    // The look chosen in Meet's menu (Auto, Light or Dark), if one was.
+    try {
+      const t = JSON.parse(localStorage.getItem('meet-guest-v1') || '{}').settings?.theme;
+      if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+    } catch { /* the system's look */ }
+  </script>
+  <style>
+    :root {
+      --bg: #f2f2f7; --card: #ffffff; --text: #000000; --text-2: rgba(60, 60, 67, 0.64); --sep: rgba(60, 60, 67, 0.16);
+      --accent: #007aff; --red: #ff3b30; --fill: rgba(118, 118, 128, 0.12);
+      --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, "Segoe UI", Roboto, sans-serif;
+      color-scheme: light;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #000000; --card: #1c1c1e; --text: #ffffff; --text-2: rgba(235, 235, 245, 0.64); --sep: rgba(84, 84, 88, 0.6);
+        --accent: #0a84ff; --red: #ff453a; --fill: rgba(118, 118, 128, 0.24); color-scheme: dark;
+      }
+    }
+    :root[data-theme="dark"] {
+      --bg: #000000; --card: #1c1c1e; --text: #ffffff; --text-2: rgba(235, 235, 245, 0.64); --sep: rgba(84, 84, 88, 0.6);
+      --accent: #0a84ff; --red: #ff453a; --fill: rgba(118, 118, 128, 0.24); color-scheme: dark;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html { scroll-padding-top: 76px; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 var(--font); letter-spacing: -0.01em;
+      -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    a:active, button:active { filter: grayscale(0.3) brightness(0.94); }
+    .top {
+      position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: calc(12px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 12px max(16px, env(safe-area-inset-left));
+      background: color-mix(in srgb, var(--bg) 82%, transparent); -webkit-backdrop-filter: saturate(1.8) blur(20px); backdrop-filter: saturate(1.8) blur(20px);
+      border-bottom: 0.5px solid var(--sep);
+    }
+    .wordmark { font: 800 24px/1 var(--font-display); letter-spacing: -0.04em; color: var(--text); }
+    .wordmark i { display: inline-block; width: 0.26em; height: 0.26em; margin-left: 0.05em; border-radius: 50%; background: var(--accent); }
+    .back { font-size: 16px; font-weight: 500; white-space: nowrap; }
+    main { max-width: 680px; margin: 0 auto; padding: 8px max(16px, env(safe-area-inset-right)) calc(40px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+    h1 { font: 700 34px/1.12 var(--font-display); letter-spacing: -0.025em; margin: 28px 4px 6px; }
+    .updated { margin: 0 4px 18px; color: var(--text-2); font-size: 14px; }
+    nav.jump { display: flex; gap: 8px; margin: 0 0 22px; }
+    nav.jump a { padding: 8px 16px; border-radius: 999px; background: var(--fill); font-weight: 600; font-size: 15px; }
+    section { background: var(--card); border-radius: 22px; padding: 6px 20px 18px; margin: 0 0 14px; }
+    h2 { font: 700 22px/1.25 var(--font-display); letter-spacing: -0.02em; margin: 34px 4px 12px; }
+    h3 { font: 600 17px/1.3 var(--font-display); margin: 16px 0 6px; }
+    p, li { color: var(--text); }
+    p { margin: 8px 0; }
+    ul { margin: 8px 0; padding-left: 20px; }
+    li { margin: 6px 0; }
+    li::marker { color: var(--text-2); }
+    .lead { font-size: 17px; }
+    .muted { color: var(--text-2); font-size: 14px; }
+    dl { margin: 6px 0 0; }
+    dt { font-weight: 600; margin-top: 14px; }
+    dd { margin: 2px 0 0; color: var(--text-2); }
+    .danger {
+      margin-top: 10px; border: 0; border-radius: 999px; padding: 11px 18px; background: var(--fill); color: var(--red);
+      font: 600 16px/1.2 var(--font); cursor: pointer;
+    }
+    .done { color: var(--text-2); font-size: 14px; }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <a class="wordmark" href="/" aria-label="Meet">meet<i></i></a>
+    <a class="back" href="/">Back to Meet</a>
+  </header>
+
+  <main>
+    <h1>Help</h1>
+    <p class="updated">Meet finds a place to meet that's fair for everyone: the streets flood out from each address and meet in the middle.</p>
+
+    <h2>Getting started</h2>
+    <section>
+      <ul>
+        <li><b>Your starting point.</b> Type your address, or tap the arrow to use where you are.</li>
+        <li><b>Add people.</b> Type a friend's address (and a name if you like), or tap the map to drop a pin. Tap the heart to keep an address for next time; kept ones are under Add saved.</li>
+        <li><b>How everyone travels.</b> Tap a person's travel mode to switch between public transport, walking, cycling and driving.</li>
+        <li><b>Let's meet.</b> Meet works out the spot where travel times are closest, then lists cafés, restaurants, bars and more around it.</li>
+        <li><b>Send it.</b> Open a place and tap Send invite to share it with your group, add it to your calendar, or open it in your maps app.</li>
+      </ul>
+    </section>
+
+    <h2>Questions</h2>
+    <section>
+      <h3>Why does Meet ask for my location?</h3>
+      <p>Only to fill in your starting address when you tap the arrow. It's used once and Meet never follows your location. You can always type an address instead.</p>
+      <h3>Where are my addresses kept?</h3>
+      <p>On your phone only. Meet has no accounts and its server keeps nothing about you. See <a href="/privacy">Privacy &amp; Terms</a>.</p>
+      <h3>How do I delete everything?</h3>
+      <p>Remove people and forget kept addresses in the app. On the website, Privacy &amp; Terms has a button that deletes everything; in the iPhone or Android app, deleting the app removes it all.</p>
+      <h3>Public transport isn't showing up</h3>
+      <p>Timetables come from Transitous, which covers most large cities but not everywhere. Where there's none, choose walking, cycling or driving for that person.</p>
+      <h3>A travel time looks wrong</h3>
+      <p>Times are estimates from routing services and can differ from what you see elsewhere, especially at busy times. Check the route before you set off.</p>
+    </section>
+
+    <h2>Contact</h2>
+    <section>
+      <p id="contact" hidden>Questions, problems or ideas: <a id="contact-link" href="#"></a></p>
+      <p id="no-contact" class="muted">Questions or problems: see <a href="/privacy#privacy">Privacy &amp; Terms</a>.</p>
+    </section>
+  </main>
+
+  <script>
+    // Who to contact, as the server is set up (MEET_CONTACT: an email address or a website).
+    fetch('/api/config').then((r) => (r.ok ? r.json() : null)).then((c) => {
+      const v = String(c?.contact || '').trim();
+      if (!v) return;
+      const link = document.getElementById('contact-link');
+      const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+      link.textContent = v.replace(/^mailto:/, '');
+      link.href = email ? `mailto:${v}` : /^https?:\/\//.test(v) ? v : `https://${v}`;
+      document.getElementById('contact').hidden = false;
+      document.getElementById('no-contact').hidden = true;
+    }).catch(() => {});
+  </script>
+</body>
+</html>
