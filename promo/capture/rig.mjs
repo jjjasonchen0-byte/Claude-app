@@ -37,8 +37,11 @@ export async function openRig({ scale = 3, start = '2026-12-04T18:30:00-05:00', 
   // Inter, as the site asks Google Fonts for it (that host isn't reachable from here): the same font files, served locally
   const INTER = path.join(REPO, 'promo/node_modules/@fontsource/inter/files');
   const interCss = [400, 500, 600, 700].map((w) => `@font-face{font-family:'Inter';font-style:normal;font-weight:${w};font-display:block;src:url(https://fonts.gstatic.com/local/inter-${w}.woff2) format('woff2')}`).join('\n');
-  await ctx.route('https://fonts.googleapis.com/**', (r) => r.fulfill({ body: interCss, contentType: 'text/css' }));
+  // (and Google Sans Flex, which the app asks for on Android: promo/public/fonts)
+  const gsfCss = "@font-face{font-family:'Google Sans Flex';font-style:normal;font-weight:400 800;font-display:block;src:url(https://fonts.gstatic.com/local/google-sans-flex.woff2) format('woff2')}";
+  await ctx.route('https://fonts.googleapis.com/**', (r) => r.fulfill({ body: /Google\+Sans\+Flex/.test(r.request().url()) ? gsfCss : interCss, contentType: 'text/css' }));
   await ctx.route('https://fonts.gstatic.com/local/**', (r) => {
+    if (r.request().url().includes('google-sans-flex')) return r.fulfill({ path: path.join(REPO, 'promo/public/fonts/google-sans-flex-latin.woff2'), contentType: 'font/woff2' });
     const w = r.request().url().match(/inter-(\d+)/)[1];
     r.fulfill({ path: path.join(INTER, `inter-latin-${w}-normal.woff2`), contentType: 'font/woff2' });
   });

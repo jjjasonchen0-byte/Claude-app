@@ -1,23 +1,31 @@
 // Meet's own tokens (public/css/styles.css) and the advert's motion tokens (SPEC.md §1).
-import { Easing, getInputProps } from 'remotion';
+import { Easing, continueRender, delayRender, getInputProps, staticFile } from 'remotion';
 import '@fontsource/inter/400.css';
 import '@fontsource/inter/500.css';
 import '@fontsource/inter/600.css';
 import '@fontsource/inter/700.css';
 import '@fontsource/inter/800.css';
 
-export const FONT = 'Inter, system-ui, sans-serif';
-
 /** The dark version (rendered with --props='{"dark":true}'): the phone in dark mode, with its own footage. */
 export const DARK = !!(getInputProps() as { dark?: boolean }).dark;
+/** The Android version (--props='{"android":true}'): a Pixel, its own screens, the app in its Android look. */
+export const ANDROID = !!(getInputProps() as { android?: boolean }).android;
 /** Where that version's captured footage is (public/…). */
-export const CAPDIR = DARK ? 'captures-dark' : 'captures';
+export const CAPDIR = `captures${ANDROID ? '-android' : ''}${DARK ? '-dark' : ''}`;
+
+/** The type: Inter on the iPhone's version; on Android's, Google Sans Flex (Android's own: public/fonts). */
+export const FONT = ANDROID ? '"Google Sans Flex", Inter, system-ui, sans-serif' : 'Inter, system-ui, sans-serif';
+if (ANDROID && typeof document !== 'undefined') {
+  const wait = delayRender('Google Sans Flex', { timeoutInMilliseconds: 90000, retries: 1 });
+  new FontFace('Google Sans Flex', `url(${staticFile('fonts/google-sans-flex-latin.woff2')}) format('woff2')`, { weight: '400 800' })
+    .load().then((f) => { document.fonts.add(f); continueRender(wait); }, () => continueRender(wait));
+}
 
 export const C = {
   black: '#000000',
   white: '#ffffff',
   accent: '#007aff', // the app (light)
-  accentOnBlack: '#0a84ff', // type on the black stage
+  accentOnBlack: ANDROID ? '#7cacf8' : '#0a84ff', // type on the black stage (Android: Google's blue, as on its dark surfaces)
   text2: 'rgba(235,235,245,0.68)',
   ink: '#000000',
   inkSoft: 'rgba(60,60,67,0.6)',

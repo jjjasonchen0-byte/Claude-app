@@ -8,7 +8,7 @@ import React from 'react';
 import { AbsoluteFill, Easing, Img, interpolate, staticFile, useCurrentFrame } from 'remotion';
 import { Finger, Footage, Phone, Stage } from '../kit';
 import { C, CAPDIR, FONT, H, K, PHONE_X, PHONE_Y, BEZEL, W, clamp } from '../theme';
-import { CH, ChatScreen, type Msg } from '../screens/Chat';
+import { CH, ChatScreen, type Msg } from '../screens/phone';
 import { CAP } from '../captures';
 import { shot } from '../timeline';
 

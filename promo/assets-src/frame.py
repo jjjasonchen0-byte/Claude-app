@@ -6,6 +6,7 @@ import numpy as np
 from PIL import Image, ImageFilter
 
 SRC = sys.argv[1] if len(sys.argv) > 1 else 'assets-src/hf/iphone-a.png'
+NAME = sys.argv[2] if len(sys.argv) > 2 else 'frame'  # public/phone/<NAME>.png and .json (the Pixel: pixel-frame)
 SCREEN_W = 760
 SCREEN_H = round(844 * 760 / 390)
 im = Image.open(SRC).convert('RGBA')
@@ -38,7 +39,8 @@ def scan(row=None, col=None, step=1):
 L = int(np.median([scan(row=y, step=-1) for y in range(cy - 300, cy + 300, 20)]))
 R = int(np.median([scan(row=y, step=1) for y in range(cy - 300, cy + 300, 20)]))
 # (well clear of the camera at the top: a punch hole, or the wider island)
-T = int(np.median([scan(col=x, step=-1) for x in list(range(cx - 620, cx - 340, 20)) + list(range(cx + 340, cx + 620, 20))]))
+_w = R - L  # (columns a sixth to a third of the way in from each side)
+T = int(np.median([scan(col=x, step=-1) for x in list(range(L + _w // 6, L + _w // 3, 12)) + list(range(R - _w // 3, R - _w // 6, 12))]))
 B = int(np.median([scan(col=x, step=1) for x in range(cx - 300, cx + 300, 25)]))
 # the corner radius: the inner edge along rows near the top-left corner
 pts = []
@@ -100,6 +102,6 @@ geo = {
 }
 import os
 os.makedirs('public/phone', exist_ok=True)
-crop.save('public/phone/frame.png', optimize=True)
-json.dump(geo, open('public/phone/frame.json', 'w'), indent=2)
+crop.save(f'public/phone/{NAME}.png', optimize=True)
+json.dump(geo, open(f'public/phone/{NAME}.json', 'w'), indent=2)
 print(geo)

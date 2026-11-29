@@ -1,10 +1,11 @@
 // Shared pieces: the stage, the phone, the camera, captured footage, a finger, captions.
 import React from 'react';
 import { AbsoluteFill, Img, interpolate, staticFile, useCurrentFrame, Easing } from 'remotion';
-import { BEZEL, C, CAPDIR, DARK, EASE, FONT, GLOWS, H, K, PHONE_H, PHONE_W, PHONE_X, PHONE_Y, SCREEN_H, SCREEN_W, W, clamp } from './theme';
+import { ANDROID, BEZEL, C, CAPDIR, DARK, EASE, FONT, GLOWS, H, K, PHONE_H, PHONE_W, PHONE_X, PHONE_Y, SCREEN_H, SCREEN_W, W, clamp } from './theme';
 import { CAP } from './captures';
-import frameGeo from '../public/phone/frame.json';
-import { StatusBar } from './screens/Chat';
+import iphoneGeo from '../public/phone/frame.json';
+import pixelGeo from '../public/phone/pixel-frame.json';
+import { FootBar, StatusBar } from './screens/phone';
 import handGeo from '../public/phone/hand.json';
 import thumbGeo from '../public/phone/thumb.json';
 
@@ -78,12 +79,18 @@ export const FastCtx = React.createContext(1);
 
 export const CamCtx = React.createContext<Cam>({ x: W / 2, y: H / 2, zoom: 1, rx: 0, ry: 0, rz: 0 });
 
-/** The photographed phone (public/phone/frame.png): a modern titanium iPhone's body and bezel, the display cut out. */
-const FRAME = frameGeo as { w: number; h: number; screenX: number; screenY: number; screenW: number; screenH: number; radius: number };
+/** The photographed phone: a modern titanium iPhone's body and bezel (public/phone/frame.png), or a Pixel's in
+ * polished aluminium (pixel-frame.png); the display cut out of either. */
+const FRAME = (ANDROID ? pixelGeo : iphoneGeo) as { w: number; h: number; screenX: number; screenY: number; screenW: number; screenH: number; radius: number };
+const FRAME_PNG = ANDROID ? 'phone/pixel-frame.png' : 'phone/frame.png';
 const OUTER_R = FRAME.radius + FRAME.screenX * 0.98; // the body's own corners
-const DEPTH = 92; // ~8.3 mm at this scale (the phone is ~71 mm across)
+const DEPTH = ANDROID ? 88 : 92; // ~8.3 mm at this scale (the phone is ~71 mm across)
+/** The display's corner radius (app px): an app's window has these corners while it fills the screen. */
+export const SCREEN_RADIUS = FRAME.radius / K;
 /** The Dynamic Island (app px): 122 × 36, 11 from the top of the display. */
 export const ISLAND = { w: 122, h: 36, y: 11 };
+/** A Pixel's punch-hole camera (app px): its centre and diameter. */
+export const PUNCH = { x: 195, y: 23, d: 13 };
 
 /** Fingers among a phone's children (at any depth of arrays and fragments): drawn above the glass. */
 const splitFingers = (children: React.ReactNode) => {
@@ -135,7 +142,7 @@ export const Phone: React.FC<{ x?: number; y?: number; screenBg?: string; glow?:
         return (
           <div key={i} style={{
             position: 'absolute', left: fx + ex * d, top: fy + ey * d, width: FRAME.w, height: FRAME.h, borderRadius: OUTER_R,
-            background: `rgb(${l + 4},${l + 1},${l - 5})`, boxShadow: i === N ? '0 0 0 1px rgba(0,0,0,.6)' : undefined,
+            background: ANDROID ? `rgb(${l - 2},${l + 1},${l + 5})` : `rgb(${l + 4},${l + 1},${l - 5})`, boxShadow: i === N ? '0 0 0 1px rgba(0,0,0,.6)' : undefined,
           }} />
         );
       })}
@@ -145,13 +152,18 @@ export const Phone: React.FC<{ x?: number; y?: number; screenBg?: string; glow?:
       <div style={{ position: 'absolute', left: BEZEL, top: BEZEL, width: SCREEN_W, height: SCREEN_H, borderRadius: FRAME.radius, overflow: 'hidden', background: screenBg, isolation: 'isolate' }}>
         {screen}
         {fingers.map((el, i) => React.cloneElement(el as React.ReactElement<FingerProps>, { key: `s${i}`, part: 'shadow' }))}
-        {/* the Dynamic Island (the front camera behind its right end) */}
-        <div style={{ position: 'absolute', top: ISLAND.y * K, left: (195 - ISLAND.w / 2) * K, width: ISLAND.w * K, height: ISLAND.h * K, borderRadius: (ISLAND.h / 2) * K, background: '#000', zIndex: 50 }}>
+        {/* the front camera: a Pixel's punch hole, or the iPhone's Dynamic Island (the camera behind its right end) */}
+        {ANDROID ? (
+          <div style={{
+            position: 'absolute', left: (PUNCH.x - PUNCH.d / 2) * K, top: (PUNCH.y - PUNCH.d / 2) * K, width: PUNCH.d * K, height: PUNCH.d * K, borderRadius: '50%', zIndex: 50,
+            background: 'radial-gradient(circle at 46% 42%, #20243a 0 16%, #0a0a12 24% 56%, #040406 62%)', boxShadow: 'inset 1px -1px 4px rgba(90,100,170,.35), 0 0 0 1.5px #000',
+          }} />
+        ) : <div style={{ position: 'absolute', top: ISLAND.y * K, left: (195 - ISLAND.w / 2) * K, width: ISLAND.w * K, height: ISLAND.h * K, borderRadius: (ISLAND.h / 2) * K, background: '#000', zIndex: 50 }}>
           <div style={{
             position: 'absolute', right: 13 * K, top: (ISLAND.h / 2 - 6) * K, width: 12 * K, height: 12 * K, borderRadius: '50%',
             background: 'radial-gradient(circle at 46% 42%, #20243a 0 18%, #0a0a12 26% 58%, #050507 64%)', boxShadow: 'inset 1px -1px 4px rgba(90,100,170,.35)',
           }} />
-        </div>
+        </div>}
         {/* the glass: a softbox's reflection sliding over it, and a faint sheen */}
         <div style={{
           position: 'absolute', inset: 0, zIndex: 55, pointerEvents: 'none',
@@ -160,7 +172,7 @@ export const Phone: React.FC<{ x?: number; y?: number; screenBg?: string; glow?:
         }} />
       </div>
       {/* the body */}
-      <Img src={staticFile('phone/frame.png')} style={{ position: 'absolute', left: fx, top: fy, width: FRAME.w, height: FRAME.h, zIndex: 2 }} />
+      <Img src={staticFile(FRAME_PNG)} style={{ position: 'absolute', left: fx, top: fy, width: FRAME.w, height: FRAME.h, zIndex: 2 }} />
       {/* fingers, over the glass */}
       <div style={{ position: 'absolute', left: BEZEL, top: BEZEL, width: SCREEN_W, height: SCREEN_H, zIndex: 3, pointerEvents: 'none' }}>
         {fingers.map((el, i) => React.cloneElement(el as React.ReactElement<FingerProps>, { key: `h${i}`, part: 'hand' }))}
@@ -188,7 +200,7 @@ export const Footage: React.FC<{ clip: string; n: number; style?: React.CSSPrope
       {/* the phone's own status bar and home indicator over the app (it was filmed leaving room for them) */}
       <AppPx style={{ pointerEvents: 'none' }}>
         <StatusBar time={time} />
-        <div style={{ position: 'absolute', bottom: 8, left: 195 - 67, width: 134, height: 5, borderRadius: 3, background: DARK ? '#fff' : '#000', zIndex: 20 }} />
+        <FootBar />
       </AppPx>
     </>
   );

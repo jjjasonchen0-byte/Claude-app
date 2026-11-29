@@ -15,3 +15,7 @@ public/audio/tap*.mp3
 public/live/
 public/captures-dark/raw/
 public/captures-dark/*.mp4
+public/captures-android/raw/
+public/captures-android/*.mp4
+public/captures-android-dark/raw/
+public/captures-android-dark/*.mp4

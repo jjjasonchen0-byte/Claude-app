@@ -1,0 +1,159 @@
+{
+  "group": {
+    "home": {
+      "address": "McCarren Park, Brooklyn",
+      "lat": 40.72,
+      "lon": -73.951
+    },
+    "friends": [
+      {
+        "address": "Broadway & West 86th Street, New York",
+        "lat": 40.7885,
+        "lon": -73.977,
+        "nickname": "Jake"
+      },
+      {
+        "address": "Transmitter Park, Greenpoint, Brooklyn",
+        "lat": 40.7296,
+        "lon": -73.9603,
+        "nickname": "Emily"
+      },
+      {
+        "address": "Hoboken Terminal, 1 Hudson Pl, Hoboken",
+        "lat": 40.7349,
+        "lon": -74.0279,
+        "nickname": "Ryan"
+      }
+    ]
+  },
+  "crew": {
+    "tapMap": {
+      "x": 225,
+      "y": 300,
+      "frame": 15
+    },
+    "tapUse": {
+      "x": 224.5,
+      "y": 250,
+      "frame": 38
+    },
+    "typeFrom": 62,
+    "tapAdd": {
+      "x": 293.8515625,
+      "y": 203.5,
+      "frame": 96
+    }
+  },
+  "frames": {
+    "crew": 171,
+    "modes": 78,
+    "go": 369,
+    "places": 302
+  },
+  "modes": {
+    "tapPill": {
+      "x": 164.109375,
+      "y": 621.5390625,
+      "frame": 12
+    },
+    "tapBike": {
+      "x": 222.734375,
+      "y": 764.734375,
+      "frame": 38
+    }
+  },
+  "go": {
+    "drag": {
+      "x": 195,
+      "y": 451,
+      "frame": 10,
+      "to": 971
+    },
+    "tapPlay": {
+      "x": 346,
+      "y": 656,
+      "frame": 48
+    },
+    "resultsAt": 289
+  },
+  "spot": {
+    "x": 200,
+    "y": 407
+  },
+  "places": {
+    "pull": {
+      "x": 195,
+      "y": 720,
+      "frame": 16,
+      "to": 110
+    },
+    "scroll": {
+      "by": 24.9375,
+      "frame": 74
+    },
+    "tabs": [
+      {
+        "text": "Food49",
+        "x": 70.484375,
+        "y": 579.9375
+      },
+      {
+        "text": "Drinks50",
+        "x": 192.4296875,
+        "y": 579.9375
+      },
+      {
+        "text": "Fun8",
+        "x": 305.3203125,
+        "y": 579.9375
+      },
+      {
+        "text": "Culture17",
+        "x": 419.53125,
+        "y": 579.9375
+      },
+      {
+        "text": "Outdoors15",
+        "x": 556.9609375,
+        "y": 579.9375
+      },
+      {
+        "text": "Shopping33",
+        "x": 703.25,
+        "y": 579.9375
+      }
+    ],
+    "tapTab1": {
+      "text": "Fun8",
+      "x": 305.3203125,
+      "y": 579.9375,
+      "frame": 106
+    },
+    "tapTab2": {
+      "text": "Drinks50",
+      "x": 192.4296875,
+      "y": 604.9375,
+      "frame": 142
+    },
+    "tapGroup": {
+      "x": 195,
+      "y": 732.9375,
+      "frame": 178
+    },
+    "tapPlace": {
+      "x": 195,
+      "y": 325.078125,
+      "frame": 212
+    },
+    "tapSend": {
+      "x": 103.5,
+      "y": 265.4765625,
+      "frame": 258
+    },
+    "shareBtn": {
+      "x": 195,
+      "y": 555.65625
+    }
+  },
+  "shareText": "Let's meet at Handcraft\n367 3rd Avenue, Manhattan\nFri, Dec 4, 8:00 PM\nhttps://www.google.com/maps/search/?api=1&query=40.7410246,-73.9813006\nSent with Meet"
+}

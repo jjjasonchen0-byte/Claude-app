@@ -3,12 +3,16 @@
 # then the two soundtracks (with and without the music), muxed into the two deliverables.
 #   ./render.sh               the light version, all of it      → out/meet-ad.mp4, out/meet-ad-nobgm.mp4
 #   ./render.sh dark          the dark version (captures-dark/) → out/meet-ad-dark.mp4, out/meet-ad-dark-nobgm.mp4
-#   ./render.sh [dark] 0 3    redo only chunks 0 and 3 (then the soundtracks and the mux)
+#   ./render.sh android [dark] the Android version (a Pixel; captures-android[-dark]/) → out/meet-ad-android[-dark].mp4 (and -nobgm)
+#   ./render.sh [android] [dark] 0 3    redo only chunks 0 and 3 (then the soundtracks and the mux)
 # The project is bundled once at the start, so editing the source while it renders changes nothing.
 set -e
 cd "$(dirname "$0")"
-SUF=; PROPS='{}'; PROPS_NOBGM='{"bgm":false}'
-if [ "$1" = dark ]; then SUF=-dark; PROPS='{"dark":true}'; PROPS_NOBGM='{"dark":true,"bgm":false}'; shift; fi
+# (android and dark, in either order, before any chunk numbers)
+ANDROID=false; DARK=false
+while [ "$1" = android ] || [ "$1" = dark ]; do [ "$1" = android ] && ANDROID=true; [ "$1" = dark ] && DARK=true; shift; done
+SUF=; $ANDROID && SUF=-android; $DARK && SUF=$SUF-dark
+PROPS="{\"android\":$ANDROID,\"dark\":$DARK}"; PROPS_NOBGM="{\"android\":$ANDROID,\"dark\":$DARK,\"bgm\":false}"
 CHUNKS=out/chunks$SUF
 BUNDLE=out/bundle$SUF
 mkdir -p "$CHUNKS"

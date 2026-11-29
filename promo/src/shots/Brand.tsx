@@ -7,7 +7,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { continueRender, delayRender, Easing, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
 import { Stage } from '../kit';
 import { shot } from '../timeline';
-import { C, FONT, clamp } from '../theme';
+import { ANDROID, C, FONT, clamp } from '../theme';
 
 export const BRAND_DUR = 156;
 const FLIP_START = 34, FLIP_MID = 46, WORD_START = 66;
@@ -29,6 +29,19 @@ const PlayGlass: React.FC<{ size: number }> = ({ size }) => (
     </svg>
   </div>
 );
+
+/** Meet's play button on Android: a Material action button, a rounded square in Google's pale blue. */
+const PlayFab: React.FC<{ size: number }> = ({ size }) => (
+  <div style={{
+    width: size, height: size, borderRadius: size * 0.29, display: 'grid', placeItems: 'center', background: '#d3e3fd',
+    boxShadow: '0 30px 80px rgba(0,0,0,.5), 0 0 120px rgba(26,115,232,.35)',
+  }}>
+    <svg width={size * 0.46} height={size * 0.46} viewBox="0 0 24 24" style={{ marginLeft: size * 0.03 }}>
+      <path d="M7.2 5.8v12.4l10.8-6.2z" fill="#0b57d0" stroke="#0b57d0" strokeWidth="2.6" strokeLinejoin="round" />
+    </svg>
+  </div>
+);
+const PlayButton = ANDROID ? PlayFab : PlayGlass;
 
 export const Brand: React.FC = () => {
   const frame = useCurrentFrame();
@@ -72,16 +85,16 @@ export const Brand: React.FC = () => {
         {showIcon ? (
           <>
             {ghosts.map((g, i) => (
-              <div key={i} style={{ position: 'absolute', left: '50%', top: '50%', transform: `translate(-50%, -50%) scaleX(${Math.min(1, iconScaleX + g)})`, opacity: 0.22 - i * 0.08, filter: 'blur(6px)' }}><PlayGlass size={BTN} /></div>
+              <div key={i} style={{ position: 'absolute', left: '50%', top: '50%', transform: `translate(-50%, -50%) scaleX(${Math.min(1, iconScaleX + g)})`, opacity: 0.22 - i * 0.08, filter: 'blur(6px)' }}><PlayButton size={BTN} /></div>
             ))}
             <div style={{ transform: `scale(${inT}) rotate(${wobble}deg) scaleX(${iconScaleX})`, transformOrigin: 'center 78%', filter: flipIn > 0.3 ? `blur(${flipIn * 5}px)` : undefined, opacity: inT }}>
-              <PlayGlass size={BTN} />
+              <PlayButton size={BTN} />
             </div>
           </>
         ) : (
           <div style={{
             width: markSize, height: markSize, borderRadius: '50%', transform: `scaleX(${interpolate(bloom, [0, 1], [0.04, 1])})`,
-            background: `radial-gradient(circle at 35% 30%, #5db2ff, ${C.accentOnBlack} 60%)`,
+            background: `radial-gradient(circle at 35% 30%, ${ANDROID ? '#a8c7fa' : '#5db2ff'}, ${C.accentOnBlack} 60%)`,
             boxShadow: `0 0 ${interpolate(glide, [0, 1], [90, 30])}px rgba(10,132,255,${interpolate(glide, [0, 1], [0.7, 0.45])})`,
           }} />
         )}

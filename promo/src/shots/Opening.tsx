@@ -1,12 +1,12 @@
 // Shots 1–2 (one continuous take on one phone): the group chat → "But where?" (crash zoom) → you type
 // and send (the tilted frame rolls level) → swipe up: the chat shrinks into its icon → swipe to page 2
-// → tap Meet → its icon grows into Meet's start screen while the camera dives into the wordmark.
+// (on Android: swipe up into the app drawer) → tap Meet → its icon grows into Meet's start screen while
+// the camera dives into the wordmark.
 import React from 'react';
 import { AbsoluteFill, Easing, Img, interpolate, staticFile, useCurrentFrame } from 'remotion';
-import { Camera, Finger, Lens, Phone, Stage, camAt, type Cam } from '../kit';
-import { CAPDIR, DARK, EASE, H, K, SCREEN_H, SCREEN_W, W, clamp, onScreen } from '../theme';
-import { ChatScreen, FIELD_AT as CHAT_FIELD, SEND_UP, StatusBar, keyPoint, type Msg } from '../screens/Chat';
-import { AppIcon, HomeScreen, MEET_SLOT, MESSAGES_DOCK, dockBox, iconBox, iconRadius } from '../screens/Home';
+import { Camera, Finger, Lens, Phone, SCREEN_RADIUS, Stage, camAt, type Cam } from '../kit';
+import { ANDROID, CAPDIR, DARK, EASE, H, K, SCREEN_H, SCREEN_W, W, clamp, onScreen } from '../theme';
+import { AppIcon, ChatScreen, FIELD_AT as CHAT_FIELD, HomeScreen, MEET_SLOT, MESSAGES_DOCK, SEND_UP, StatusBar, WHERE, dockBox, iconBox, iconRadius, keyPoint, type Msg } from '../screens/phone';
 
 // ---- the beats (local frames) ----
 export const O = {
@@ -90,16 +90,16 @@ const thumbsAt = (g: number) => {
 const trackL = (g: number) => thumbsAt(g).L, trackR = (g: number) => thumbsAt(g).R;
 
 /** The dive's target on Meet's start screen (app px): the end of the wordmark, its blue dot. */
-const WORD = { x: 262, y: 336 };
+const WORD = ANDROID ? { x: 265, y: 336 } : { x: 262, y: 336 };
 
 // "But where?": the 4th incoming bubble's centre (app px), and the field.
-const WHERE_AT = onScreen(106, 366);
+const WHERE_AT = onScreen(WHERE.x, WHERE.y);
 const FIELD_AT = onScreen(190, 803);
 const WORD_AT = onScreen(WORD.x, WORD.y); // Meet's wordmark on its start screen
 const MEET_BOX = iconBox(MEET_SLOT.col, MEET_SLOT.row);
 const MEET_AT = onScreen(MEET_BOX.x + MEET_BOX.w / 2, MEET_BOX.y + MEET_BOX.h / 2); // Meet's icon on page 2
 /** The corners of the display (app px), which an app's window has while it fills it. */
-const SCREEN_R = 55;
+const SCREEN_R = SCREEN_RADIUS;
 
 /** The shared-element curve (card transition-travel A): 25f to 1.03, then 10f back to 1. */
 const morphP = (f: number, start: number) =>
@@ -223,8 +223,14 @@ export const Opening: React.FC = () => {
             <Finger digit="thumbL" x={TAPS_L[0].x} y={TAPS_L[0].y} at={O.fieldTap + 2} taps={TAPS_L} track={trackL} leave={O.sendTap + 10} />
             <Finger x={195} y={830} at={O.swipeUp - 6} down={O.swipeUp} up={O.morphIn + 2} leave={O.morphIn + 11}
               path={(fr) => (fr < O.swipeUp ? null : { x: 195, y: interpolate(fr, [O.swipeUp, O.morphIn + 2], [830, 560], { ...clamp, easing: Easing.in(Easing.quad) }) })} />
-            <Finger x={320} y={420} at={O.swipeLeft - 6} down={O.swipeLeft} up={O.release} leave={O.release + 10}
-              path={(fr) => (fr < O.swipeLeft ? null : { x: interpolate(fr, [O.swipeLeft, O.release], [320, 78], { ...clamp, easing: Easing.inOut(Easing.sin) }), y: 420 - (fr - O.swipeLeft) * 0.6 })} />
+            {ANDROID ? (
+              // (Android: a swipe up from the home screen opens the app drawer)
+              <Finger x={210} y={690} at={O.swipeLeft - 6} down={O.swipeLeft} up={O.release} leave={O.release + 10}
+                path={(fr) => (fr < O.swipeLeft ? null : { x: 210 - (fr - O.swipeLeft) * 0.8, y: interpolate(fr, [O.swipeLeft, O.release], [690, 330], { ...clamp, easing: Easing.inOut(Easing.sin) }) })} />
+            ) : (
+              <Finger x={320} y={420} at={O.swipeLeft - 6} down={O.swipeLeft} up={O.release} leave={O.release + 10}
+                path={(fr) => (fr < O.swipeLeft ? null : { x: interpolate(fr, [O.swipeLeft, O.release], [320, 78], { ...clamp, easing: Easing.inOut(Easing.sin) }), y: 420 - (fr - O.swipeLeft) * 0.6 })} />
+            )}
             <Finger x={meet.x + meet.w / 2} y={meet.y + meet.h / 2} at={O.tapMeet} down={O.tapMeet + 7} up={O.launch - 1} leave={O.launch + 9} />
           </Phone>
         </Camera>

@@ -1,9 +1,11 @@
 // What the capture session recorded (public/captures/meta.json, or captures-dark/ for the dark
-// version): tap positions (app px), frame numbers within each clip, and what the share page said.
+// version, captures-android[-dark]/ for Android's): tap positions (app px), frame numbers within each clip, and what the share page said.
 import lightMeta from '../public/captures/meta.json';
 import darkMeta from '../public/captures-dark/meta.json';
-import { DARK } from './theme';
-const meta = DARK ? darkMeta : lightMeta;
+import androidMeta from '../public/captures-android/meta.json';
+import androidDarkMeta from '../public/captures-android-dark/meta.json';
+import { ANDROID, DARK } from './theme';
+const meta = ANDROID ? (DARK ? androidDarkMeta : androidMeta) : DARK ? darkMeta : lightMeta;
 
 type P = { x: number; y: number; frame?: number };
 const m = meta as unknown as {

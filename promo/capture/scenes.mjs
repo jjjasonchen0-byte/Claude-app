@@ -1,15 +1,17 @@
 // The advert's app footage, captured in one session of the live site (its real
 // map, routing and places), with a fictional group in New York on a US phone (miles, Eastern time).
-// Usage: node scenes.mjs [--dark] [--until <clip>]   (--dark: the phone in dark mode, into captures-dark/)
+// Usage: node scenes.mjs [--android] [--dark] [--until <clip>]   (--dark: the phone in dark mode, into captures-dark/;
+// --android: the app's Android look (?look=android), into captures-android[-dark]/)
 import fs from 'node:fs';
 import path from 'node:path';
 import { openRig, LIVE } from './rig.mjs';
 
 const until = process.argv.includes('--until') ? process.argv[process.argv.indexOf('--until') + 1] : null;
 const DARK = process.argv.includes('--dark');
-const OUT = path.resolve(`/home/user/Claude-app/promo/public/captures${DARK ? '-dark' : ''}`);
+const ANDROID = process.argv.includes('--android');
+const OUT = path.resolve(`/home/user/Claude-app/promo/public/captures${ANDROID ? '-android' : ''}${DARK ? '-dark' : ''}`);
 fs.mkdirSync(OUT, { recursive: true });
-const rig = await openRig({ out: OUT, url: LIVE, dark: DARK });
+const rig = await openRig({ out: OUT, url: ANDROID ? `${LIVE}?look=android` : LIVE, dark: DARK });
 const { page } = rig;
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 const meta = {};
@@ -54,17 +56,18 @@ await page.evaluate(() => {
   document.head.appendChild(Object.assign(document.createElement('style'), { textContent: 'gmp-place-details { display: none !important; }' }));
 });
 
-// The date and time fields as an iPhone shows them ("Dec 4, 2026 at 8:00 PM"), not as the desktop
+// The date and time fields as the phone shows them (an iPhone: "Dec 4, 2026 at 8:00 PM"; Android's Chrome:
+// "Dec 4, 2026, 8:00 PM"), not as the desktop
 // field the capture browser draws ("12/04/2026, 08:00 PM" and a calendar button): the field's own text
 // hidden, the phone's wording drawn in its place in the field's own font, kept in step every frame.
-await page.evaluate(() => {
+await page.evaluate((android) => {
   document.head.appendChild(Object.assign(document.createElement('style'), { textContent:
     'input[type=datetime-local]::-webkit-datetime-edit{opacity:0}input[type=datetime-local]::-webkit-calendar-picker-indicator{opacity:0}' +
     '.ios-when{position:absolute;display:flex;align-items:center;pointer-events:none;white-space:nowrap;overflow:hidden}' }));
   const say = (v) => {
     const d = new Date(v);
     if (!v || Number.isNaN(d.getTime())) return '';
-    return `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} at ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
+    return `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}${android ? ',' : ' at'} ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
   };
   const tick = () => {
     for (const el of document.querySelectorAll('input[type=datetime-local]')) {
@@ -85,7 +88,7 @@ await page.evaluate(() => {
     requestAnimationFrame(tick);
   };
   tick();
-});
+}, ANDROID);
 
 // ---------------------------------------------------------------- the start screen (still)
 await rig.idle(1500);
