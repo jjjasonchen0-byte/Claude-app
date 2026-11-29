@@ -197,3 +197,13 @@ Where this differs from §7 (the phone, the capture's city and locale, the live 
 | Thumbs never overlap | Both thumbs are planned together, frame by frame: each presses its own keys, waits on its own side, and their pads are never nearer each other than 125 app px across the keyboard (the one further from its next key gives way, sideways) |
 | 0:43 | The glide's last 30 frames: the strip turns square to the camera and the last screen (the invite page) lands exactly where the invite shot opens, so the cut is invisible; the caption leaves before the turn |
 
+### A more realistic ending, a smooth 0:39, no address (after: "remove the meet render address at the end", "redo the end people clip, use a more realistic engine, search online for the most realistic one", "at 0:39 make the transition smooth")
+
+| Decision | What |
+|---|---|
+| The engine | Searched the boards on 29 Nov 2026: Arena image-to-video (Gemini Omni 1.2 Flash 1503, Seedance 2.5 1494, MiniMax H3 1493), Artificial Analysis image-to-video (MAGI-2 1163, Seedance 2.5 1158, Kling 4.0 1139), Runway's own tests (Seedance 2.5 first, for holding the first frame exactly). Seedance 2.5 is first or second on all of them; Gemini Omni isn't on Higgsfield. Seedance 2.5 and MAGI-2 were both run on the same frames and compared by eye |
+| The clip | Seedance 2.5, 1080p, high bitrate, from the start frame alone. With the old end frame too, both models copied its flaw: the man in front toasting with an empty hand. From the start frame, each friend picks up their own drink (his is the short whisky glass) and all four glasses meet. Seedance's version framed the toast better than MAGI-2's (whose man in front hid a face) |
+| Its timing | The glasses touch 4.35 s into the clip; the shot keeps its length and its clink frame (90), so it opens 0.6 s in, in the hug |
+| 0:39 | The tabs shot ends on a close-up of the tab row; the glide now opens on that exact frame (same frame of the app, same size and place, flat, with its depth of field) and in its first second pulls back and swings out to the steep angle as the strip starts to slide (the screen's corner and size travel in frame space, the size on a log scale). No dark tilted strip cut in; the caption arrives as the swing ends |
+| The end card | "meet•" and "Plan your next catch-up.", without the web address |
+

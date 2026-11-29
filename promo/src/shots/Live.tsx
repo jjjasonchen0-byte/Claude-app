@@ -1,17 +1,18 @@
 // The payoff, in real life: the friends meet at a brick-walled cocktail kitchen on 3rd Avenue on a
-// December night, where Meet sent them (live action, Higgsfield: a GPT Image start and end frame,
-// Kling 3.0 between them): the end of a hug, then everyone's cocktail up and the glasses meeting. A slow
-// push-in, as if handheld; it ends on the clink.
+// December night, where Meet sent them (live action, Higgsfield: a GPT Image start frame, Seedance 2.5
+// from it, the image-to-video model at or near the top of every realism board in Nov 2026): the end of
+// a hug, then each picks up their own drink and the four glasses meet. A slow push-in, as if handheld;
+// it ends on the clink.
 import React from 'react';
 import { AbsoluteFill, interpolate, OffthreadVideo, staticFile, useCurrentFrame } from 'remotion';
 import { clamp } from '../theme';
 
-export const LIVE_FROM = 1.05; // seconds into the clip: the hug ending, laughing
+export const LIVE_FROM = 0.6; // seconds into the clip: the hug, laughing
 /** The clip is 24 fps: played 1.25× each of its frames shows exactly once (no judder), a touch brisk. */
 const RATE = 1.25;
-/** Cut as the glasses meet (4.9 s into the clip). */
+/** Cut just after the glasses meet (4.4 s into the clip). */
 export const LIVE_DUR = 92;
-/** The clink (frames into this shot): as the glasses touch (4.8 s into the clip), just before the cut. */
+/** The clink (frames into this shot): as the glasses touch (4.35 s into the clip), just before the cut. */
 export const LIVE_CLINK = 90;
 
 export const Live: React.FC = () => {
