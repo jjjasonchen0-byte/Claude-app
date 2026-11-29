@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { AbsoluteFill, Composition, Sequence, continueRender, delayRender, staticFile, useCurrentFrame } from 'remotion';
+import { AbsoluteFill, Composition, Sequence, Still, continueRender, delayRender, staticFile, useCurrentFrame } from 'remotion';
 import { CameraMotionBlur } from '@remotion/motion-blur';
 import { ANDROID, FPS, H, W } from './theme';
 import { FastCtx, ShotFromCtx } from './kit';
@@ -9,6 +9,7 @@ import { RACE_BEATS } from './shots/Race';
 import { TABS_BEATS } from './shots/Places';
 import { INVITE_BEATS } from './shots/Invite';
 import { BRAND_BEATS } from './shots/Brand';
+import { Thumbnail } from './Thumbnail';
 
 const LATE = lateSfx({ race: RACE_BEATS, tabs: TABS_BEATS, glide: { peak: 48 }, invite: INVITE_BEATS, brand: BRAND_BEATS });
 
@@ -77,8 +78,12 @@ export const MeetAd: React.FC<{ bgm?: boolean }> = ({ bgm = true }) => {
 /** The soundtrack alone (rendering audio needs no pictures): render.sh mixes it to WAV and muxes it. */
 export const MeetAdSound: React.FC<{ bgm?: boolean }> = ({ bgm = true }) => <Sound bgm={bgm} extra={LATE} />;
 
+/** The cover image for posting the film. */
+const Cover: React.FC = () => { useFonts(); return <Thumbnail />; };
+
 export const Root: React.FC = () => (
   <>
+    <Still id="Thumbnail" component={Cover} width={W} height={H} />
     <Composition id="MeetAd" component={MeetAd} durationInFrames={TOTAL} fps={FPS} width={W} height={H} defaultProps={{ bgm: true }} />
     <Composition id="MeetAdSound" component={MeetAdSound} durationInFrames={TOTAL} fps={FPS} width={W} height={H} defaultProps={{ bgm: true }} />
     {SHOTS.map((s) => (
