@@ -53,7 +53,7 @@ export const PEOPLE = {
 
 /** Motion tokens. */
 export const EASE = {
-  camera: Easing.bezier(0.16, 1, 0.3, 1), // fast in, long settle
+  camera: Easing.bezier(0.45, 0, 0.15, 1), // a gentle start (never a jolt from a standstill), a long settle
   cameraInOut: Easing.bezier(0.65, 0, 0.35, 1),
   spring: Easing.bezier(0.3, 1.22, 0.45, 1), // the app's own highlight slide
   out: Easing.out(Easing.cubic),

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AbsoluteFill, Composition, Sequence, continueRender, delayRender, staticFile, useCurrentFrame } from 'remotion';
 import { CameraMotionBlur } from '@remotion/motion-blur';
 import { ANDROID, FPS, H, W } from './theme';
-import { FastCtx } from './kit';
+import { FastCtx, ShotFromCtx } from './kit';
 import { SHOTS, TOTAL, type Shot } from './timeline';
 import { Sound, lateSfx } from './sound';
 import { RACE_BEATS } from './shots/Race';
@@ -35,9 +35,11 @@ const ShotView: React.FC<{ shot: Shot }> = ({ shot }) => {
   const lensK = fast ? 0 : Math.min(1, ...(shot.blur ?? []).map(([a, b]) => Math.min(1, Math.max(a - f, f - b) / 6)));
   return (
     <AbsoluteFill>
-      <FastCtx.Provider value={lensK}>
-        {fast ? <CameraMotionBlur shutterAngle={200} samples={20}><C /></CameraMotionBlur> : <C />}
-      </FastCtx.Provider>
+      <ShotFromCtx.Provider value={shot.from}>
+        <FastCtx.Provider value={lensK}>
+          {fast ? <CameraMotionBlur shutterAngle={200} samples={20}><C /></CameraMotionBlur> : <C />}
+        </FastCtx.Provider>
+      </ShotFromCtx.Provider>
       <Film />
     </AbsoluteFill>
   );

@@ -86,9 +86,10 @@ export const Headline: React.FC = () => {
   const frame = useCurrentFrame();
   const lift = interpolate(frame, LIFT, [0, 1], { ...clamp, easing: Easing.out(Easing.cubic) });
   const crash = interpolate(frame, [HEADLINE_DUR - CRASH_FRAMES, HEADLINE_DUR - 1], [0, 1], { ...clamp, easing: Easing.in(Easing.quad) });
+  // (the words fly past and are gone by the last frame: the next shot opens on the same empty, lit stage)
   return (
-    <Stage glow={interpolate(frame, [0, 24], [0.2, 0.9], clamp)}>
-      <AbsoluteFill style={{ transform: `scale(${1 + crash * 0.2})`, filter: crash > 0.01 ? `blur(${crash * 9}px)` : undefined, opacity: 1 - crash * 0.55 }}>
+    <Stage glow={interpolate(frame, [0, 24, HEADLINE_DUR - CRASH_FRAMES, HEADLINE_DUR - 1], [0.2, 0.9, 0.9, 1], clamp)}>
+      <AbsoluteFill style={{ transform: `scale(${1 + crash * 0.2})`, filter: crash > 0.01 ? `blur(${crash * 9}px)` : undefined, opacity: 1 - crash }}>
         <AbsoluteFill style={{ transform: `translateY(${lift * LIFT_DISTANCE}px)` }}><Line /></AbsoluteFill>
         <div style={{
           position: 'absolute', left: 0, right: 0, top: '50%', marginTop: 40, textAlign: 'center', fontFamily: FONT, fontSize: 44, fontWeight: 600,

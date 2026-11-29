@@ -9,6 +9,8 @@ import { AbsoluteFill, Easing, interpolate, useCurrentFrame } from 'remotion';
 import { Camera, Caption, Finger, Footage, Lens, Phone, Stage, camAt, type Key } from '../kit';
 import { clamp, onScreen } from '../theme';
 import { CAP } from '../captures';
+import { shot } from '../timeline';
+import { RACE_A0, RACE_CAM0, TABS_C0, TABS_CAM0, TABS_HAND } from '../handoff';
 
 const G = CAP.go;
 const drag = G.drag.frame ?? 10;
@@ -28,7 +30,7 @@ export const RACE = {
 const SPOT = CAP.raceSpot ?? { x: 218, y: 450 }; // (measured on the clip: Handcraft, 3rd Avenue)
 
 // ---- the edit, as [output frame, clip frame] knots (linear between knots) ----
-const A0 = drag - 4;
+const A0 = RACE_A0; // (drag − 4: where the modes shot hands over)
 const A_LEN = tap + 4 - A0; // real time from just before the drag to just after the press
 const FLOODS = A_LEN + 8 + 54; // (output frame the stare starts)
 const STARE = FLOODS + 34;
@@ -57,17 +59,18 @@ export const RACE_BEATS = { drag: drag - A0, press: PRESS, crash: CRASH, dur: GO
 
 export const Race: React.FC = () => {
   const f = useCurrentFrame();
+  const dur = shot('race').dur;
   const n = clipFrame(f);
   const btn = onScreen(G.tapPlay.x, G.tapPlay.y);
   const spot = onScreen(SPOT.x, SPOT.y);
   // the whole phone, low in the frame: room for a line above it
   const whole = { x: 540, y: 900, zoom: 0.72 };
   const keys: Key[] = [
-    { f: 0, cam: { x: 545, y: 1080, zoom: 0.9, ry: -9, rx: 0 } },
+    { f: 0, cam: RACE_CAM0 }, // (where the modes shot's pull back ends)
     { f: PRESS - 12, cam: { x: 600, y: 1150, zoom: 1.04, ry: 0 }, ease: Easing.inOut(Easing.sin) },
     { f: PRESS, cam: { x: 600, y: 1150, zoom: 1.04 } },
     // punch in on the press (out-cubic), a beat, then back out (cursor-performance)
-    { f: PRESS + 12, cam: { x: btn.x - 40, y: btn.y - 80, zoom: 1.46 }, ease: Easing.out(Easing.cubic) },
+    { f: PRESS + 12, cam: { x: btn.x - 40, y: btn.y - 80, zoom: 1.46 }, ease: Easing.bezier(0.35, 0, 0.1, 1) },
     { f: PRESS + 22, cam: { x: btn.x - 40, y: btn.y - 80, zoom: 1.46 } },
     { f: PRESS + 38, cam: { ...whole, rx: 5, ry: 6 }, ease: Easing.inOut(Easing.cubic) },
     // the floods: the whole phone turning slowly, its line above it (held until the line has gone)
@@ -80,7 +83,9 @@ export const Race: React.FC = () => {
     { f: HOLD, cam: { x: spot.x - 35, y: spot.y - 180, zoom: 1.54 } },
     // back out to the whole phone as the app zooms out to its result: the place, and the line above
     { f: HOLD + 22, cam: { ...whole, zoom: 0.74 }, ease: Easing.inOut(Easing.cubic) },
-    { f: GO_DUR, cam: { ...whole, zoom: 0.77 }, ease: Easing.inOut(Easing.sin) },
+    { f: dur - 18, cam: { ...whole, zoom: 0.77 }, ease: Easing.inOut(Easing.sin) },
+    // and in on the sheet as a hand reaches for it: where the tabs shot picks up
+    { f: dur, cam: TABS_CAM0, ease: Easing.inOut(Easing.cubic) },
   ];
   const cam = camAt(f, keys);
   const since = f - (CRASH + 6);
@@ -96,12 +101,15 @@ export const Race: React.FC = () => {
             <Finger x={G.drag.x} y={G.drag.y} at={drag - A0 - 10} down={drag - A0} up={drag - A0 + 14} leave={drag - A0 + 26}
               path={(g) => ({ x: G.drag.x, y: interpolate(g, [drag - A0, drag - A0 + 14], [G.drag.y, (G.drag as { to: number }).to], { ...clamp, easing: Easing.out(Easing.quad) }) })} />
             <Finger x={G.tapPlay.x} y={G.tapPlay.y} at={PRESS - 10} down={PRESS} up={PRESS + 4} leave={PRESS + 14} />
+            {/* the tabs shot's first frame coming up as the camera goes in, and its hand reaching in for the sheet */}
+            {f >= dur - 13 && <Footage clip="places" n={TABS_C0} style={{ opacity: interpolate(f, [dur - 12, dur - 3], [0, 1], { ...clamp, easing: Easing.inOut(Easing.sin) }) }} />}
+            <Finger x={TABS_HAND.x} y={TABS_HAND.y} at={dur + TABS_HAND.at} down={dur + TABS_HAND.down} up={dur + TABS_HAND.up} leave={dur + TABS_HAND.leave} />
           </Phone>
         </Camera>
       </AbsoluteFill>
       {!onSpot && <Lens zoom={cam.zoom} focusY={0.45} />}
       <Caption text={"Everyone's route,\n*racing.*"} at={PRESS + 38} out={FLOODS + 22} top={120} />
-      <Caption text="Fair for *everyone.*" at={HOLD + 14} out={GO_DUR - 12} top={150} />
+      <Caption text="Fair for *everyone.*" at={HOLD + 14} out={dur - 20} top={150} />
     </Stage>
   );
 };

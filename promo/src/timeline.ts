@@ -2,7 +2,7 @@
 import type React from 'react';
 import { Opening, OPENING_DUR, OPENING_BLUR } from './shots/Opening';
 import { Headline, HEADLINE_DUR } from './shots/Headline';
-import { Crew, CREW_DUR, Modes, MODES_DUR } from './shots/Footage';
+import { Crew, CREW_DUR, CREW_BLUR, Modes, MODES_DUR } from './shots/Footage';
 import { Race, GO_DUR, GO_BLUR } from './shots/Race';
 import { Tabs, TABS_DUR, Glide, GLIDE_DUR } from './shots/Places';
 import { Invite, INVITE_DUR } from './shots/Invite';
@@ -23,7 +23,7 @@ const nearestBeat = (fr: number) => Math.round(beatF(Math.round((fr / 30 - T0) /
 const seq: Omit<Shot, 'from'>[] = [
   { id: 'opening', dur: OPENING_DUR, component: Opening, blur: OPENING_BLUR, snap: false }, // (ends on the drop by design)
   { id: 'headline', dur: HEADLINE_DUR, component: Headline },
-  { id: 'crew', dur: CREW_DUR, component: Crew },
+  { id: 'crew', dur: CREW_DUR, component: Crew, blur: CREW_BLUR },
   { id: 'modes', dur: MODES_DUR, component: Modes },
   { id: 'race', dur: GO_DUR, component: Race, blur: GO_BLUR },
   { id: 'tabs', dur: TABS_DUR, component: Tabs },

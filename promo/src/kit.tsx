@@ -16,7 +16,8 @@ import thumbGeo from '../public/phone/thumb.json';
  * black at the edges), with the app's colours only as a faint wash in the air, drifting very slowly.
  */
 export const Stage: React.FC<{ glow?: number; offset?: number; children?: React.ReactNode }> = ({ glow = 1, offset = 0, children }) => {
-  const f = useCurrentFrame() + offset; // (offset: the frames of the shot before, when this one carries its background on)
+  // (on the film's own clock, so the light drifts on unbroken from one shot into the next)
+  const f = useCurrentFrame() + React.useContext(ShotFromCtx) + offset;
   return (
     <AbsoluteFill style={{ background: 'radial-gradient(ellipse 78% 52% at 50% 40%, #232327 0%, #141417 38%, #08080a 70%, #030304 100%)', overflow: 'hidden' }}>
       <AbsoluteFill style={{ background: GLOWS, opacity: 0.45 * glow, filter: 'saturate(0.8)', transform: `translate(${Math.sin(f * 0.006) * 30}px, ${Math.cos(f * 0.005) * 40}px) scale(1.15)` }} />
@@ -24,6 +25,9 @@ export const Stage: React.FC<{ glow?: number; offset?: number; children?: React.
     </AbsoluteFill>
   );
 };
+
+/** The frame of the film where the current shot starts (set by the timeline). */
+export const ShotFromCtx = React.createContext(0);
 
 // ---------------------------------------------------------------- the camera
 

@@ -8,6 +8,7 @@ import { BEZEL, C, H, PHONE_X, PHONE_Y, SCREEN_H, SCREEN_W, W, clamp, onScreen }
 import { shot } from '../timeline';
 import { CAP } from '../captures';
 import { INVITE_OPEN } from './Invite';
+import { TABS_C0, TABS_CAM0, TABS_HAND, TABS_PULL } from '../handoff';
 
 const P = CAP.places as typeof CAP.places & { pull: { x: number; y: number; frame: number; to: number } };
 const fr = (p?: { frame?: number }, d = 0) => p?.frame ?? d;
@@ -16,9 +17,9 @@ const fr = (p?: { frame?: number }, d = 0) => p?.frame ?? d;
 
 // The edit, as [output frame, clip frame] knots: the pull up in real time, a quick skip while the sheet
 // sits still, then the two taps in real time (Fun, then Drinks: the highlight slides out and back).
-const PULL = fr(P.pull, 16), DRINKS = fr(P.tapTab1, 106), FOOD = fr(P.tapTab2, 142);
+const PULL = TABS_PULL, DRINKS = fr(P.tapTab1, 106), FOOD = fr(P.tapTab2, 142);
 const TK: [number, number][] = [
-  [0, PULL - 4],
+  [0, TABS_C0], // (pull − 4: where the race hands over)
   [PULL + 34 - (PULL - 4), PULL + 34], // pulled up, settled: everyone's time
   [PULL + 34 - (PULL - 4) + 22, DRINKS - 10], // (skipping ahead 2×)
   [PULL + 34 - (PULL - 4) + 22 + (FOOD + 32 - (DRINKS - 10)), FOOD + 32],
@@ -39,10 +40,9 @@ export const TABS_BEATS = { pull: outOf(PULL), tab1: outOf(DRINKS), tab2: outOf(
 const tabKeys = (): Key[] => {
   const midX = (P.tapTab1.x + P.tapTab2.x) / 2;
   const t1 = onScreen(midX, P.tapTab1.y), t2 = onScreen(midX, P.tapTab2.y);
-  const pull = onScreen(P.pull?.x ?? 195, P.pull?.y ?? 700);
   const oPull = outOf(PULL), oDrinks = outOf(DRINKS), oFood = outOf(FOOD);
   return [
-    { f: 0, cam: { x: 540, y: pull.y - 260, zoom: 1.0, rz: -2, ry: 6 } },
+    { f: 0, cam: TABS_CAM0 }, // (where the race's push in ends)
     // following the sheet up: everyone's time
     { f: oPull + 26, cam: { x: 540, y: 820, zoom: 1.02, rz: 0, ry: 0 }, ease: Easing.inOut(Easing.sin) },
     { f: oDrinks - 14, cam: { x: 560, y: 900, zoom: 1.1 }, ease: Easing.inOut(Easing.sin) },
@@ -65,7 +65,7 @@ export const Tabs: React.FC = () => {
       <Camera cam={cam}>
         <Phone>
           <Footage clip="places" n={n} />
-          <Finger x={P.pull?.x ?? 195} y={P.pull?.y ?? 700} at={oPull - 10} down={oPull} up={oPull + 18} leave={oPull + 30}
+          <Finger x={TABS_HAND.x} y={TABS_HAND.y} at={TABS_HAND.at} down={TABS_HAND.down} up={TABS_HAND.up} leave={TABS_HAND.leave}
             path={(g) => ({ x: P.pull?.x ?? 195, y: interpolate(g, [oPull, oPull + 18], [P.pull?.y ?? 700, lift], { ...clamp, easing: Easing.bezier(0.3, 0.6, 0.4, 1) }) })} />
           <Finger x={P.tapTab1.x} y={P.tapTab1.y} at={oDrinks - 10} down={oDrinks} up={oDrinks + 3} leave={oDrinks + 11} />
           <Finger x={P.tapTab2.x} y={P.tapTab2.y} at={oFood - 10} down={oFood} up={oFood + 3} leave={oFood + 11} />

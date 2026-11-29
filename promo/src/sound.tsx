@@ -51,9 +51,11 @@ export const SFX: Sfx[] = [
   // ---- the headline lands on the music's first loud bar
   { at: S('headline') + 2, src: 'impact-cine-big', volume: 0.42, dur: 110, fadeOut: 30 },
   // ---- crew
+  { at: S('crew') + 1, src: 'swoosh-quick', volume: 0.2, dur: 24 }, // the dive in out of the dark
   tap(S('crew') + fr(CAP.crew.tapMap, 15), 0.5),
   tap(S('crew') + fr(CAP.crew.tapUse, 37), 0.9),
-  { at: S('crew') + fr(CAP.crew.tapUse, 37) + 13, src: 'transition-soft', volume: 0.3, dur: 40 }, // cut to Ryan in the list
+  { at: S('crew') + fr(CAP.crew.tapUse, 37) + 13, src: 'transition-soft', volume: 0.3, dur: 40 }, // the pull back to Ryan in the list
+  { at: S('modes') - 12, src: 'swoosh-quick', volume: 0.18, dur: 24 }, // the push in onto the rows
   // ---- modes
   tap(S('modes') + fr(CAP.modes.tapPill, 12), 0.9),
   tap(S('modes') + fr(CAP.modes.tapBike, 38), 0.9),
