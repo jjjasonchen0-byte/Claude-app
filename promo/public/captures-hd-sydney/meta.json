@@ -5,29 +5,29 @@
   "dt": 16,
   "group": {
     "home": {
-      "address": "Bondi Beach, Sydney",
-      "lat": -33.8908,
-      "lon": 151.2743
+      "address": "Bondi Junction Station, Bondi Junction",
+      "lat": -33.8916,
+      "lon": 151.2479
     },
     "friends": [
       {
-        "address": "Chatswood Station, Chatswood",
-        "lat": -33.7969,
-        "lon": 151.1806,
+        "address": "Crows Nest, Willoughby Road",
+        "lat": -33.8263,
+        "lon": 151.2038,
         "nickname": "Jake",
         "mode": "bike"
       },
       {
-        "address": "Newtown Station, Newtown",
-        "lat": -33.8978,
-        "lon": 151.1794,
+        "address": "Marrickville Station, Marrickville",
+        "lat": -33.9147,
+        "lon": 151.1549,
         "nickname": "Emily",
         "mode": "transit"
       },
       {
-        "address": "Manly Wharf, Manly",
-        "lat": -33.8001,
-        "lon": 151.2847,
+        "address": "Balmain, Darling Street",
+        "lat": -33.859,
+        "lon": 151.18,
         "nickname": "Ryan",
         "mode": "transit"
       }
@@ -35,25 +35,25 @@
   },
   "pins": {
     "you": {
-      "x": 256,
-      "y": 473
+      "x": 330,
+      "y": 471
     },
     "jake": {
-      "x": 120,
-      "y": 308
+      "x": 202,
+      "y": 242
     },
     "emily": {
-      "x": 118,
-      "y": 485
+      "x": 60,
+      "y": 552
     },
     "ryan": {
-      "x": 271,
-      "y": 314
+      "x": 133,
+      "y": 357
     }
   },
   "view": {
-    "lat": -33.861863294411116,
-    "lon": 151.23229980468753,
-    "zoom": 11
+    "lat": -33.87763766150106,
+    "lon": 151.2014,
+    "zoom": 12
   }
 }
