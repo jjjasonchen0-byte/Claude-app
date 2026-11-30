@@ -24,8 +24,10 @@ export const SAFE = { top: 50, bottom: 34 };
 /** A phone in New York: US English (dates as 12/4/2026, distances in miles), Eastern time. */
 export const PHONE = { locale: 'en-US', lang: 'en_US', timezoneId: 'America/New_York' };
 
-export async function openRig({ scale = 3, start = '2026-12-04T18:30:00-05:00', dark = false, out = path.join(REPO, 'promo/public/captures'), url = null, phone = PHONE } = {}) {
+export async function openRig({ fps = FPS, scale = 3, start = '2026-12-04T18:30:00-05:00', dark = false, out = path.join(REPO, 'promo/public/captures'), url = null, phone = PHONE } = {}) {
   let server = null;
+  // (page time per recorded frame: 1/30 s, or finer for footage meant to play in slow motion)
+  const DT = 1000 / fps;
   if (!url) {
     const html = '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">' + fs.readFileSync(path.join(REPO, 'dist/meet-test.html'), 'utf8');
     server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end(html); }).listen(0);
@@ -141,7 +143,7 @@ export async function openRig({ scale = 3, start = '2026-12-04T18:30:00-05:00', 
   function cut() {
     if (!clip) return null;
     const file = path.join(out, `${clip.name}.mp4`);
-    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', path.join(clip.dir, '%05d.jpg'),
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(fps), '-i', path.join(clip.dir, '%05d.jpg'),
       '-c:v', 'libx264', '-preset', 'slow', '-crf', '12', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', file]);
     clips.push({ name: clip.name, frames: clip.n, file });
     const done = clip;

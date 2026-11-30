@@ -116,8 +116,10 @@ const splitFingers = (children: React.ReactNode) => {
  * at the top of the display, its thickness showing as the camera turns it, light sliding over the
  * glass, and the fingers and thumbs that touch it drawn on top (their shadows fall on the screen).
  */
-export const Phone: React.FC<{ x?: number; y?: number; screenBg?: string; glow?: number; children?: React.ReactNode; style?: React.CSSProperties }> = ({
-  x = PHONE_X, y = PHONE_Y, screenBg = DARK ? '#000' : '#fff', glow = 1, children, style,
+export const Phone: React.FC<{ x?: number; y?: number; screenBg?: string; glow?: number; children?: React.ReactNode; style?: React.CSSProperties;
+  /** How much of the phone shows around its screen (0: the screen alone, floating), and of its camera cut-out and glass. */
+  body?: number; chrome?: number }> = ({
+  x = PHONE_X, y = PHONE_Y, screenBg = DARK ? '#000' : '#fff', glow = 1, children, style, body = 1, chrome = 1,
 }) => {
   const f = useCurrentFrame();
   const cam = React.useContext(CamCtx);
@@ -136,22 +138,22 @@ export const Phone: React.FC<{ x?: number; y?: number; screenBg?: string; glow?:
   return (
     <div style={{ position: 'absolute', left: x, top: y, width: PHONE_W, height: PHONE_H, ...style }}>
       {/* the soft shadow it throws */}
-      <Img src={staticFile('phone/shadow.png')} style={{ position: 'absolute', left: fx - 180, top: fy - 180 + 20, width: FRAME.w + 360, height: FRAME.h + 360, opacity: 0.9 }} />
-      {glow > 0 && <div style={{ position: 'absolute', left: fx - 40, top: fy - 40, width: FRAME.w + 80, height: FRAME.h + 80, borderRadius: OUTER_R + 40, boxShadow: `0 0 160px rgba(0,122,255,${0.12 * glow})` }} />}
+      <Img src={staticFile('phone/shadow.png')} style={{ position: 'absolute', left: fx - 180, top: fy - 180 + 20, width: FRAME.w + 360, height: FRAME.h + 360, opacity: 0.9 * body }} />
+      {glow > 0 && body > 0 && <div style={{ position: 'absolute', opacity: body, left: fx - 40, top: fy - 40, width: FRAME.w + 80, height: FRAME.h + 80, borderRadius: OUTER_R + 40, boxShadow: `0 0 160px rgba(0,122,255,${0.12 * glow})` }} />}
       {/* the edge (brushed natural titanium: warm grey, a bright streak along its middle) */}
-      {layers.map((i) => {
+      {body > 0 && layers.map((i) => {
         const d = (i / N) * DEPTH;
         const mid = Math.exp(-((((i / N) - 0.45) / 0.22) ** 2));
         const l = Math.round(62 + 118 * mid);
         return (
           <div key={i} style={{
-            position: 'absolute', left: fx + ex * d, top: fy + ey * d, width: FRAME.w, height: FRAME.h, borderRadius: OUTER_R,
+            position: 'absolute', left: fx + ex * d, top: fy + ey * d, width: FRAME.w, height: FRAME.h, borderRadius: OUTER_R, opacity: body,
             background: ANDROID ? `rgb(${l - 2},${l + 1},${l + 5})` : `rgb(${l + 4},${l + 1},${l - 5})`, boxShadow: i === N ? '0 0 0 1px rgba(0,0,0,.6)' : undefined,
           }} />
         );
       })}
       {/* the body under the glass (no light gets past the bezel) */}
-      <div style={{ position: 'absolute', left: fx + 6, top: fy + 6, width: FRAME.w - 12, height: FRAME.h - 12, borderRadius: OUTER_R - 6, background: '#030303' }} />
+      <div style={{ position: 'absolute', left: fx + 6, top: fy + 6, width: FRAME.w - 12, height: FRAME.h - 12, borderRadius: OUTER_R - 6, background: '#030303', opacity: body }} />
       {/* the screen */}
       <div style={{ position: 'absolute', left: BEZEL, top: BEZEL, width: SCREEN_W, height: SCREEN_H, borderRadius: FRAME.radius, overflow: 'hidden', background: screenBg, isolation: 'isolate' }}>
         {screen}
@@ -162,7 +164,7 @@ export const Phone: React.FC<{ x?: number; y?: number; screenBg?: string; glow?:
             position: 'absolute', left: (PUNCH.x - PUNCH.d / 2) * K, top: (PUNCH.y - PUNCH.d / 2) * K, width: PUNCH.d * K, height: PUNCH.d * K, borderRadius: '50%', zIndex: 50,
             background: 'radial-gradient(circle at 46% 42%, #20243a 0 16%, #0a0a12 24% 56%, #040406 62%)', boxShadow: 'inset 1px -1px 4px rgba(90,100,170,.35), 0 0 0 1.5px #000',
           }} />
-        ) : <div style={{ position: 'absolute', top: ISLAND.y * K, left: (195 - ISLAND.w / 2) * K, width: ISLAND.w * K, height: ISLAND.h * K, borderRadius: (ISLAND.h / 2) * K, background: '#000', zIndex: 50 }}>
+        ) : <div style={{ position: 'absolute', top: ISLAND.y * K, left: (195 - ISLAND.w / 2) * K, width: ISLAND.w * K, height: ISLAND.h * K, borderRadius: (ISLAND.h / 2) * K, background: '#000', zIndex: 50, opacity: chrome }}>
           <div style={{
             position: 'absolute', right: 13 * K, top: (ISLAND.h / 2 - 6) * K, width: 12 * K, height: 12 * K, borderRadius: '50%',
             background: 'radial-gradient(circle at 46% 42%, #20243a 0 18%, #0a0a12 26% 58%, #050507 64%)', boxShadow: 'inset 1px -1px 4px rgba(90,100,170,.35)',
@@ -170,13 +172,13 @@ export const Phone: React.FC<{ x?: number; y?: number; screenBg?: string; glow?:
         </div>}
         {/* the glass: a softbox's reflection sliding over it, and a faint sheen */}
         <div style={{
-          position: 'absolute', inset: 0, zIndex: 55, pointerEvents: 'none',
+          position: 'absolute', inset: 0, zIndex: 55, pointerEvents: 'none', opacity: chrome,
           background: `linear-gradient(118deg, rgba(255,255,255,0) ${lx - 14}%, rgba(255,255,255,.055) ${lx - 4}%, rgba(255,255,255,.085) ${lx}%, rgba(255,255,255,.03) ${lx + 7}%, rgba(255,255,255,0) ${lx + 20}%),
             radial-gradient(120% 60% at ${50 + (cam.ry ?? 0) * 3}% ${ly - 25}%, rgba(255,255,255,.05), rgba(255,255,255,0) 60%)`,
         }} />
       </div>
       {/* the body */}
-      <Img src={staticFile(FRAME_PNG)} style={{ position: 'absolute', left: fx, top: fy, width: FRAME.w, height: FRAME.h, zIndex: 2 }} />
+      {body > 0 && <Img src={staticFile(FRAME_PNG)} style={{ position: 'absolute', left: fx, top: fy, width: FRAME.w, height: FRAME.h, zIndex: 2, opacity: body }} />}
       {/* fingers, over the glass */}
       <div style={{ position: 'absolute', left: BEZEL, top: BEZEL, width: SCREEN_W, height: SCREEN_H, zIndex: 3, pointerEvents: 'none' }}>
         {fingers.map((el, i) => React.cloneElement(el as React.ReactElement<FingerProps>, { key: `h${i}`, part: 'hand' }))}

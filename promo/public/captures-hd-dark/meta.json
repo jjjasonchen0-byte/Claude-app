@@ -1,0 +1,97 @@
+{
+  "fps": 60,
+  "scale": 5,
+  "group": {
+    "home": {
+      "address": "McCarren Park, Brooklyn",
+      "lat": 40.72,
+      "lon": -73.951
+    },
+    "friends": [
+      {
+        "address": "Broadway & West 86th Street, New York",
+        "lat": 40.7885,
+        "lon": -73.977,
+        "nickname": "Jake",
+        "mode": "bike"
+      },
+      {
+        "address": "Transmitter Park, Greenpoint, Brooklyn",
+        "lat": 40.7296,
+        "lon": -73.9603,
+        "nickname": "Emily",
+        "mode": "transit"
+      },
+      {
+        "address": "Hoboken Terminal, 1 Hudson Pl, Hoboken",
+        "lat": 40.7349,
+        "lon": -74.0279,
+        "nickname": "Ryan",
+        "mode": "transit"
+      }
+    ]
+  },
+  "pins": {
+    "you": {
+      "x": 307,
+      "y": 529
+    },
+    "jake": {
+      "x": 231,
+      "y": 265
+    },
+    "emily": {
+      "x": 280,
+      "y": 492
+    },
+    "ryan": {
+      "x": 83,
+      "y": 472
+    }
+  },
+  "view": {
+    "lat": 40.747777160820704,
+    "lon": -73.98948669433595,
+    "zoom": 12
+  },
+  "race": {
+    "tap": {
+      "x": 344,
+      "y": 658,
+      "frame": 12
+    },
+    "resultsAt": 494,
+    "spot": {
+      "x": 200,
+      "y": 407
+    }
+  },
+  "frames": {
+    "race": 644,
+    "send": 102
+  },
+  "send": {
+    "pull": {
+      "x": 195,
+      "y": 712,
+      "frame": 10,
+      "to": 250
+    },
+    "tapSend": {
+      "x": 287.5,
+      "y": 528.75,
+      "frame": 56
+    },
+    "text": {
+      "x": 24,
+      "y": 380.734375,
+      "w": 392.421875,
+      "h": 120
+    },
+    "shareBtn": {
+      "x": 195,
+      "y": 556.734375
+    }
+  },
+  "shareText": "Let's meet at Handcraft\nHandcraft, 367 3rd Avenue, Manhattan, New York, United States\nFri, Dec 4, 8:00 PM\nhttps://www.google.com/maps/search/?api=1&query=40.7410246,-73.9813006\nSent with Meet"
+}

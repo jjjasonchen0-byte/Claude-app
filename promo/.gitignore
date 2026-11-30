@@ -19,3 +19,8 @@ public/captures-android/raw/
 public/captures-android/*.mp4
 public/captures-android-dark/raw/
 public/captures-android-dark/*.mp4
+# advert 2's high-resolution footage (the film reads the raw frames; ~750 MB) and its encoded copies
+public/captures-hd-dark/raw/
+public/captures-hd-dark/*.mp4
+# advert 2's rope sounds: licensed from Epidemic Sound via Higgsfield for that video, not redistributed
+public/audio/rope-*.mp3

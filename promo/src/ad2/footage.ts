@@ -1,0 +1,30 @@
+// Advert 2's footage clocks: film frame → frame of the race (60 fps) and of the invite (30 fps).
+import { beatF, DROP } from './grid';
+import { retime } from './retime';
+
+// ---------------------------------------------------------------- the footage's clock
+/** The race (60 fps footage): film frame → race frame. The floods start on the drop; slow as they close in,
+ * slowest as the meeting point lands (race 232, on beat 36), quick through the routes drawing, held on the times. */
+export const RACE_AT: [number, number][] = [
+  [DROP, 48], [beatF(28), 128], [beatF(32), 190], [beatF(35), 228], [beatF(36), 233], [beatF(38), 262],
+  [beatF(41), 420], [beatF(44), 465], [beatF(48), 494], [beatF(53.5), 644],
+];
+export const raceAt = retime(RACE_AT);
+/** The race's last frame before the floods (the sheet gone, everyone's pin on the map): held through the gap. */
+export const RACE_HELD = 46;
+
+export const RACE_LAST = 644;
+/** The invite (30 fps footage, right after the race): the sheet pulled up (everyone's times), Send invite
+ * tapped on beat 56, the invite page with tonight's time. */
+export const SEND_AT: [number, number][] = [
+  [beatF(53.5), 1], [beatF(54), 8], [beatF(55.1), 26], [beatF(56), 56], [beatF(57), 71], [beatF(58), 86], [beatF(59.2), 102],
+];
+export const sendAt = retime(SEND_AT);
+export const SEND_LAST = 102;
+const film = (sendFrame: number) => { // the film frame where the invite footage shows a frame (for the finger)
+  let lo = SEND_AT[0][0], hi = SEND_AT[SEND_AT.length - 1][0];
+  for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (sendAt(m) < sendFrame) lo = m; else hi = m; }
+  return hi;
+};
+export const PULL = { down: film(10), up: film(26) };
+export const TAP = film(56);
