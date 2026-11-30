@@ -40,7 +40,8 @@ const BLUR: [number, number][] = [[DROP, DROP + 5]];
 /** The pull back out of the screen: the city was a phone all along; it turns a little to us; in towards
  * the sheet for the tap on Send invite. */
 const REVEAL_KEYS: Key[] = [
-  { f: beatF(48), cam: { x: 540, y: 905, zoom: 1.6, rx: 8, ry: 0, rz: 0 } },
+  // (from wherever the race's camera ends: the city's own last key)
+  { f: beatF(48), cam: { ry: 0, rz: 0, ...RACE_KEYS[RACE_KEYS.length - 1].cam } },
   { f: beatF(50.5), cam: { x: 540, y: 960, zoom: 0.95, rx: 4, ry: -16, rz: -2 }, ease: EASE.cameraInOut },
   { f: beatF(52.5), cam: { x: 550, y: 975, zoom: 0.74, rx: 6, ry: -22, rz: -3 } },
   { f: beatF(54.5), cam: { x: 545, y: 975, zoom: 0.76, rx: 2, ry: -10, rz: -1 } },
