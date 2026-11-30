@@ -45,7 +45,8 @@ const RACE_KEYS: Key[] = [
   { f: beatF(48), cam: { x: 540, y: 905, zoom: 1.6, rx: 8, rz: 0 } },
 ];
 /** Frames drawn with motion blur (local smear on the fastest moves). */
-const BLUR: [number, number][] = [[DROP, DROP + 5], [beatF(32.6), beatF(33.9)]];
+const BLUR: [number, number][] = [[DROP, DROP + 5]];
+// (not on the swing across the river: it is not fast enough to smear, and blur switching on mid-move reads as a jump)
 
 /** The pull back out of the screen: the city was a phone all along; it turns a little to us; in towards
  * the sheet for the tap on Send invite. */
@@ -177,7 +178,7 @@ const World: React.FC = () => {
       <Camera cam={cam}>
         {f < SHRINK[1] && (
           <div style={{ position: 'absolute', left: 0, top: 0, width: 1080, height: 1920, transformOrigin: '540px 960px', transform: `scale(${phoneScale(f)})` }}>
-            <Phone body={f < DROP ? 0 : 1} chrome={chrome} glow={chrome * 0.8} screenBg={f < GLIDE[0] ? 'transparent' : '#000'}>
+            <Phone body={f < DROP ? 0 : 1} chrome={chrome} glow={chrome * 0.8} screenBg={f < DROP ? 'transparent' : '#000'}>
               <Screen />
               {chrome > 0 && <AppPx style={{ opacity: chrome, pointerEvents: 'none' }}><StatusBar color="#fff" time="6:32" /><FootBar color="#fff" /></AppPx>}
               <Finger x={195} y={712} at={PULL.down - 12} down={PULL.down} up={PULL.up} leave={PULL.up + 12}
