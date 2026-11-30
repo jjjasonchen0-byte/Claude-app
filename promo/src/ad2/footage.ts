@@ -7,7 +7,8 @@ import { retime } from './retime';
  * slowest as the meeting point lands (race 232, on beat 36), quick through the routes drawing, held on the times. */
 export const RACE_AT: [number, number][] = [
   [DROP, 48], [beatF(28), 128], [beatF(32), 190], [beatF(35), 228], [beatF(36), 233], [beatF(38), 262],
-  [beatF(41), 420], [beatF(44), 465], [beatF(48), 494], [beatF(53.5), 644],
+  [beatF(41), 420], [beatF(43.4), 460], [beatF(44), 461], [beatF(48), 494], [beatF(53.5), 644],
+  // (race 460→461 is where the app swaps everyone's labels at once: spread over 9 frames, it dissolves)
 ];
 export const raceAt = retime(RACE_AT);
 /** The race's last frame before the floods (the sheet gone, everyone's pin on the map): held through the gap. */
@@ -17,7 +18,8 @@ export const RACE_LAST = 644;
 /** The invite (30 fps footage, right after the race): the sheet pulled up (everyone's times), Send invite
  * tapped on beat 56, the invite page with tonight's time. */
 export const SEND_AT: [number, number][] = [
-  [beatF(53.5), 1], [beatF(54), 8], [beatF(55.1), 26], [beatF(56), 56], [beatF(57), 71], [beatF(58), 86], [beatF(59.2), 102],
+  [beatF(53.5), 1], [beatF(54), 8], [beatF(55.1), 26], [beatF(56), 56], [beatF(57.1), 67], [beatF(58), 86], [beatF(59.2), 102],
+  // (the app's page slide, send 56–67, a little slower than life so its first big steps dissolve)
 ];
 export const sendAt = retime(SEND_AT);
 export const SEND_LAST = 102;

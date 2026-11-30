@@ -16,7 +16,8 @@ const lerp = (a: Pt, b: Pt, t: number): Pt => ({ x: a.x + (b.x - a.x) * t, y: a.
 const unit = (v: Pt): Pt => { const n = Math.hypot(v.x, v.y) || 1; return { x: v.x / n, y: v.y / n }; };
 
 /** Each friend pops in on a beat. */
-export const POP: Record<Who, number> = { jake: beatF(0), ryan: beatF(1), emily: beatF(2), you: beatF(3) };
+export const POP: Record<Who, number> = { jake: beatF(0) - 5, ryan: beatF(1), emily: beatF(2), you: beatF(3) };
+// (Jake's already popping on the first frame: the film never opens on black)
 /** The ropes shoot out to the knot, and snap taut on beat 4. */
 export const TIE = beatF(3.35);
 export const TAUT = beatF(4);

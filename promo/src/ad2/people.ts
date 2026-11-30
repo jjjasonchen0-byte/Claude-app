@@ -21,7 +21,7 @@ export const PIN_R = 19 * (760 / 390);
 export const REAL: Record<Who, Pt> = Object.fromEntries(WHO.map((w) => [w, onScreen(M.pins[w].x, M.pins[w].y - HEAD_UP)])) as Record<Who, Pt>;
 /** Where the tug of war stands them (world px): spread out round the knot, each on their side of town. */
 export const TUG: Record<Who, Pt> = {
-  jake: { x: 600, y: 720 },
+  jake: { x: 600, y: 790 },
   ryan: { x: 250, y: 1080 },
   emily: { x: 880, y: 1000 },
   you: { x: 780, y: 1390 },

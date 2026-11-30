@@ -23,7 +23,7 @@ const fromOf = (s: Sfx) => Math.round(s.at - (PEAK[s.src] ?? 0));
 
 export const SFX2: Sfx[] = [
   // ---- four friends pop in, one a beat; the ropes swing out and crack taut
-  ...(['jake', 'ryan', 'emily', 'you'] as const).map((w, i) => ({ at: POP[w], src: 'pop', volume: 0.5 - i * 0.04, dur: 14 })),
+  ...(['jake', 'ryan', 'emily', 'you'] as const).map((w, i) => ({ at: Math.max(1, POP[w]), src: 'pop', volume: 0.5 - i * 0.04, dur: 14 })),
   { at: TAUT, src: 'rope-swish', volume: 0.32, dur: 66, fadeIn: 24 },
   // ---- each yank: the rope creaks tight into it, a short swish of the pull
   ...YANKS.map((y, i) => ({ at: y.f + 1, src: 'rope-creak', volume: 0.36 - (i % 2) * 0.06, dur: 40 })),
@@ -41,7 +41,7 @@ export const SFX2: Sfx[] = [
   { at: beatF(33.3), src: 'whoosh-fast', volume: 0.3, dur: 45 },
   { at: beatF(36), src: 'sparkle-poof-hit', volume: 0.26, dur: 80, fadeOut: 30 },
   // ---- everyone's time, one a beat
-  ...TIME_BEATS.map((at, i) => ({ at, src: i % 2 ? 'pop' : 'ui-message-pop', volume: (i % 2 ? 0.34 : 0.46) - i * 0.02, dur: 24 })),
+  ...TIME_BEATS.map((at, i) => ({ at, src: 'pop', volume: 0.44 - i * 0.035, dur: 16 })),
   // ---- out of the screen: it was a phone
   { at: beatF(49.4), src: 'air-woosh-deep', volume: 0.26, dur: 80 },
   { at: PULL.down, src: 'switch-tap', volume: 0.16, dur: 10 },
@@ -50,13 +50,13 @@ export const SFX2: Sfx[] = [
   { at: LIFT + 5, src: 'paper-slide', volume: 0.36, dur: 30 },
   { at: FOLD[1] - 2, src: 'paper-crumple-quick', volume: 0.26, dur: 34 },
   { at: FLY[0] + 6, src: 'wind-swoosh-short', volume: 0.26, dur: 40 },
-  { at: FLY[0] + 12, src: 'wing-flutter', volume: 0.22, dur: 56, fadeOut: 22 },
+  { at: FLY[0] + 12, src: 'wing-flutter', volume: 0.42, dur: 56, fadeOut: 22 },
   { at: FLY[1], src: 'swoosh-quick', volume: 0.2, dur: 20 },
   // ---- their answers
-  ...(['jake', 'emily', 'ryan'] as const).map((w, i) => ({ at: LAND[w] + 3, src: i % 2 ? 'pop' : 'ui-message-pop', volume: (i % 2 ? 0.36 : 0.48) - i * 0.03, dur: 26 })),
+  ...(['jake', 'emily', 'ryan'] as const).map((w, i) => ({ at: LAND[w] + 3, src: 'ui-message-pop', volume: 0.9 - i * 0.07, dur: 26 })),
   // ---- you shrink to a dot; everyone swirls in; one dot: meet
   { at: SHRINK[0] + 12, src: 'air-zoom-vacuum', volume: 0.24, dur: 40 },
-  { at: MERGE, src: 'whoosh-swirl', volume: 0.3, dur: 66 },
+  { at: MERGE, src: 'whoosh-swirl', volume: 0.5, dur: 66 },
   { at: MERGE, src: 'impact-cine-big', volume: 0.3, dur: 150, fadeOut: 40 },
   { at: MERGE + 1, src: 'sparkle-poof-hit', volume: 0.2, dur: 70, fadeOut: 30 },
   { at: SIGNOFF_BEATS.coming + 6, src: 'sparkle-touch', volume: 0.2, dur: 60, fadeOut: 20 },
