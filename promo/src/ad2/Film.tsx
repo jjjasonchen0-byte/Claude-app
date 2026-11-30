@@ -11,7 +11,7 @@ import { beatF, DROP, TOTAL2 } from './grid';
 import { FLY, Friends, Invite, MERGE, MID, SignOff, SHRINK, Times, phoneScale, planeAt } from './Finale';
 import { Tug, knotAt, STOP, GLIDE } from './Tug';
 import { FRIEND, REAL, WHO } from './people';
-import { PULL, RACE_HELD, RACE_LAST, SEND_AT, SEND_LAST, TAP, raceAt, sendAt } from './footage';
+import { PULL, RACE_HELD, RACE_LAST, SEND_AT, SEND_LAST, TAP, raceAt, raceFrames, sendAt } from './footage';
 import { onScreenOnly } from './inside';
 import { Sound2 } from './Sound2';
 
@@ -97,12 +97,13 @@ export const camAt2 = (f: number): Cam => {
 // ---------------------------------------------------------------- the screen
 const hdSrc = (clip: string, n: number) => staticFile(`captures-hd-dark/raw/${clip}/${String(n).padStart(5, '0')}.jpg`);
 /** A frame of the high-resolution footage filling the screen; between two frames, the two blended (slow motion). */
-const Hd: React.FC<{ clip: string; t: number; last: number; speed?: number }> = ({ clip, t, last, speed = 0 }) => {
+const Hd: React.FC<{ clip: string; t: number; last: number; speed?: number; pick?: { a: number; b: number; w: number } }> = ({ clip, t, last, speed = 0, pick }) => {
   // (at 0.8× or quicker, the nearest frame: blending two frames far apart would show double)
   if (speed >= 0.8) t = Math.round(t);
-  const a = Math.max(1, Math.min(last, Math.floor(t)));
-  const b = Math.min(last, a + 1);
-  const w = Math.min(1, Math.max(0, t - a));
+  // (or, for the race, the frames either side by when they were really drawn: see raceFrames)
+  const a = pick ? pick.a : Math.max(1, Math.min(last, Math.floor(t)));
+  const b = pick ? Math.min(last, pick.b) : Math.min(last, a + 1);
+  const w = pick ? pick.w : Math.min(1, Math.max(0, t - a));
   const st: React.CSSProperties = { position: 'absolute', left: 0, top: 0, width: SCREEN_W, height: SCREEN_H };
   return (
     <>
@@ -126,8 +127,9 @@ const Screen: React.FC = () => {
       </div>
     );
   }
-  // (the race is 60 fps footage: real time is 2 of its frames a film frame)
-  if (f < SEND_AT[0][0]) return <Hd clip="race" t={raceAt(f)} last={RACE_LAST} speed={(raceAt(f + 0.5) - raceAt(f - 0.5)) / 2} />;
+  // (the race: by when each frame was really drawn, the two either side blended: an even clock, no stutter;
+  // its frames are 16 ms apart, so blending them never shows double)
+  if (f < SEND_AT[0][0]) return <Hd clip="race" t={raceAt(f)} last={RACE_LAST} pick={raceFrames(raceAt(f))} />;
   return <Hd clip="send" t={sendAt(f)} last={SEND_LAST} speed={sendAt(f + 0.5) - sendAt(f - 0.5)} />;
 };
 
