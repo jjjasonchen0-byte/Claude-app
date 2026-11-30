@@ -81,13 +81,14 @@ await page.evaluate((au) => {
 // The same fictional New York group as the first advert (scenes.mjs), in the same order (their colours
 // come from it), each already on their way of travelling: You, Emily and Ryan by train, Jake by bike.
 const g = SYDNEY ? {
-  // Sydney: fictional people at public places in four corners round the harbour: You at Bondi Beach (bus),
-  // Jake at Chatswood (bike), Emily at Newtown (train), Ryan at Manly Wharf (ferry)
-  home: { address: 'Bondi Beach, Sydney', lat: -33.8908, lon: 151.2743 },
+  // Sydney: fictional people at public places round the city, chosen (capture/probe-group.mjs) so their
+  // trips come out about even, as in New York: You at Bondi Junction (train), Jake in Crows Nest (bike),
+  // Emily in Marrickville (train), Ryan in Balmain
+  home: { address: 'Bondi Junction Station, Bondi Junction', lat: -33.8916, lon: 151.2479 },
   friends: [
-    { address: 'Chatswood Station, Chatswood', lat: -33.7969, lon: 151.1806, nickname: 'Jake', mode: 'bike' },
-    { address: 'Newtown Station, Newtown', lat: -33.8978, lon: 151.1794, nickname: 'Emily', mode: 'transit' },
-    { address: 'Manly Wharf, Manly', lat: -33.8001, lon: 151.2847, nickname: 'Ryan', mode: 'transit' },
+    { address: 'Crows Nest, Willoughby Road', lat: -33.8263, lon: 151.2038, nickname: 'Jake', mode: 'bike' },
+    { address: 'Marrickville Station, Marrickville', lat: -33.9147, lon: 151.1549, nickname: 'Emily', mode: 'transit' },
+    { address: 'Balmain, Darling Street', lat: -33.8590, lon: 151.1800, nickname: 'Ryan', mode: 'transit' },
   ],
 } : {
   home: { address: 'McCarren Park, Brooklyn', lat: 40.7200, lon: -73.9510 },
