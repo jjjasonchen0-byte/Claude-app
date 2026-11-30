@@ -114,8 +114,9 @@ const SYD: City = {
   // through the routes drawing; race 488→489, the label swap, spread into a dissolve; the result at 524
   raceAt: [
     [DROP, 57], [beatF(28), 137], [beatF(32), 200], [beatF(35), 240], [beatF(36), 246], [beatF(38), 276],
-    [beatF(41), 443], [beatF(43.4), 487.5], [beatF(44), 489.5], [beatF(48), 524], [beatF(53.5), 674],
+    [beatF(41), 443], [beatF(43.4), 487.5], [beatF(44), 489.5], [beatF(48), 524], [beatF(50), 558], [beatF(53.5), 674],
   ],
+  // (race 524–558: the app's quick zoom onto the result, slowed to half speed so it blends, not jumps)
   raceHeld: 50,
   raceLast: 674,
   // (filmed 16 ms a frame: every frame exactly one animation frame on)
