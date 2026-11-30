@@ -72,19 +72,19 @@ and the kick agree within 10 ms). The film starts on the track's beat 104 (51.21
 fading out, a clap build rises (track beats 106–123), two empty bars, then **the drop on the track's
 beat 128 = film beat 24 = 11.80 s (frame 354)**. Film beat b falls on frame `beatF(b) = b · 14.754`.
 
-## 4. Storyboard (film beats; 1 bar = 4 beats = 59 frames)
+## 4. Storyboard (as built: film beats, 1 beat = 14.75 frames; 1151 frames = 38.4 s)
 
-| Beats | Time | Picture | Words | Sound |
+| Beats | Time | Picture | Words (top left) | Sound |
 |---|---|---|---|---|
-| 0–3 | 0.0–2.0 | Black. Four dots pop in, one per beat, in the four corners of a big cross: You, Jake, Emily, Ryan (names under them). A knot appears at the centre; four ropes shoot out to it and snap taut on beat 3. | "Where are we meeting?" (beat 1) | pops on the beats, a rope's twang |
-| 4–15 | 2.0–7.9 | The tug of war: on each clap (beats 2 and 4) someone yanks: the knot lurches towards them, their rope tightens, the others stretch; the camera leans with it. Escalates with the build: faster, bigger. | "Everyone pulls their way." (beat 6) then, as Jake wins a pull: "Jake's place?" … Ryan: "Hoboken!" (small, beside them) | rope creaks, whooshes on the yanks |
-| 16–19 | 7.9–9.8 | Build peak: all four pull at once, the ropes quiver, the knot shakes on the spot. | "Someone always gets the long trip." | riser |
-| 20–23 | 9.8–11.8 | The gap: everything stops. The ropes go slack. A blue glow: the knot glides to the point where every pull is equal; the night map fades up under them; the dots are on their real addresses. | "Not anymore." (beat 21) | the music drops out; a soft swell |
-| **24** | **11.8** | **DROP.** The ropes flash and become the floods: the app's race bursts out from all four at once. The camera crashes in (the one big slam). | | impact, deep whoosh |
-| 24–39 | 11.8–19.7 | The race, full-bleed, real footage: the camera rides Jake's orange flood down Manhattan's grid, swings across to Emily's green crossing into Brooklyn, pulls back as all four close in. Where they meet: slow motion for a beat, the blue meeting point lands. | "It races everyone's real routes." (beat 26) "Train, bike, on foot." (beat 30) | whooshes on the follows; a shimmer at the meeting |
-| 40–47 | 19.7–23.6 | The fair spot: the four times pop beside their routes on the beats (29 · 30 · 31 · 34 min), and the place's name. | "Fair for everyone." (beat 44) | four ticks on the beats, a soft hit |
-| 48–55 | 23.6–27.5 | Pull back, and back: the city shrinks into a phone screen in the dark: it was the app all along. The phone turns to us; its result sheet rises; a finger taps Send invite; the invite opens with tonight's time. | "Then send it to the group." (beat 50) | air whoosh on the pull-back; a tap |
-| 56–63 | 27.5–31.5 | The invite lifts off the screen, folds into a paper plane and flies out; the camera follows it across the dark to the four dots, which light up one by one: "In!" "omw" "Yes!!" "See you there". | | paper fold, flutter-whoosh, four soft pops |
-| 64–75 | 31.5–37.4 | The four dots swing together into one: the blue dot of the "meet•" wordmark (a soft impact). "Meet in the middle." Then "Coming to an App Store near you", "Play Store as well!". Hold. | | impact, sparkle, fade out |
-
-Total: 76 beats + a 1 s hold ≈ 1150 frames (38.3 s).
+| 0–4 | 0.0–2.0 | Black stage. Jake, Ryan, Emily and You pop in one a beat, named; the knot appears; four ropes shoot out to it and crack taut on beat 4. | "Where are we *meeting?*" | pops; a rope swish cracking taut |
+| 5–15.5 | 2.4–7.6 | The tug of war on the claps: each yanks the knot their way (shouting their neighbourhood: "Uptown!", "Hoboken!", "Greenpoint!", "Williamsburg!"), quicker as the build rises; the camera leans after the knot. | "Everyone pulls their way." / "Someone always gets the *long trip.*" | a rope creak into each yank, a swish on it |
+| 16–20 | 7.9–9.8 | All four at once: the knot shakes, the ropes quiver. | | rope strain building |
+| 20–23.4 | 9.8–11.5 | The music stops; so does everything. The ropes go slack, the knot turns Meet blue and glides to the fair point (Handcraft) as the night map comes up under them from the middle out; everyone steps onto their real address. | "Meet finds the *middle.*" | a soft swell |
+| **24** | **11.8** | **The drop.** A ring bursts from each pin, the dots give way to the app's pins, the floods start; the camera punches in (motion blur). | | impact, whoosh |
+| 24–36 | 11.8–17.7 | The race (real footage, 5×, 60 fps, slowed as it closes in): the map tilts away, the camera flies down Manhattan with Jake's orange flood, swings across the East River to Emily's and yours (motion blur), and lands on the blue meeting point on beat 36. Never off the edge of the screen (a guard zooms in just enough). | "Every route, all at *once.*" / "Until they *meet.*" | air whoosh, whip, a sparkle as the point lands |
+| 36–48 | 17.7–23.6 | Quick through the floods drawing back into the routes; everyone's time on the map; four chips pop one a beat (Jake 29, You 30, Ryan 31, Emily 34 min). | "Fair for *everyone.*" | four pops |
+| 48–57.6 | 23.6–28.3 | Pull back out of the screen: the city was a phone. The result settles, a finger pulls the sheet up (everyone's times) and taps Send invite on beat 56; the invite opens with Fri, Dec 4, 8:00 PM. | "Send it to the *group.*" | air whoosh, two taps |
+| 58–61.6 | 28.5–30.3 | The invite lifts off the screen as a blue card, folds into a paper plane, flies off the phone with a trail; the camera follows. | | paper slide, fold, swoosh, flutter |
+| 61.6–65 | 30.3–32 | Over the friends it splits in three, one in each colour: Jake "I'm in!", Emily "omw at 8", Ryan "See you there" light up one a half-beat. | | message pops |
+| 65–68 | 32–33.4 | Pull back: the phone shrinks into your blue dot; the four swirl into the middle with comet tails as the camera pushes in. | | suction, swirl |
+| 68–78 | 33.4–38.4 | They meet in a flash: one blue dot, which glides into place as the dot of "meet•" as the letters land. "Meet in the *middle.*" (beat 70), "Coming to an App Store near you" (72), "Play Store as well!" (74); held as the music fades. | | impact, sparkle, a pop |
