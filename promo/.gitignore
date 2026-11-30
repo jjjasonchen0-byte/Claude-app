@@ -24,3 +24,5 @@ public/captures-hd-dark/raw/
 public/captures-hd-dark/*.mp4
 # advert 2's rope sounds: licensed from Epidemic Sound via Higgsfield for that video, not redistributed
 public/audio/rope-*.mp3
+public/captures-hd-sydney/raw/
+public/captures-hd-sydney/*.mp4

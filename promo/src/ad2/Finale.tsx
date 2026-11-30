@@ -7,7 +7,7 @@ import { continueRender, delayRender, Easing, interpolate, spring, useCurrentFra
 import { beatF } from './grid';
 import { FRIEND, type Who } from './people';
 import { C, EASE, FONT, clamp, onScreen } from '../theme';
-import meta from '../../public/captures-hd-dark/meta.json';
+import { CITY } from './city';
 
 type Pt = { x: number; y: number };
 const lerp = (a: Pt, b: Pt, t: number): Pt => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
@@ -22,9 +22,7 @@ const bez2 = (p0: Pt, p1: Pt, p2: Pt, t: number): Pt => {
 
 // ---------------------------------------------------------------- the times (screen px)
 /** Everyone's time, quickest first, one a beat (the app's own answer for this group). */
-const TIMES: { who: Who; min: number; b: number }[] = [
-  { who: 'jake', min: 29, b: 40 }, { who: 'you', min: 30, b: 41 }, { who: 'ryan', min: 31, b: 42 }, { who: 'emily', min: 34, b: 43 },
-];
+const TIMES: { who: Who; min: number; b: number }[] = CITY.times.map((t, i) => ({ ...t, b: 40 + i }));
 export const TIME_BEATS = TIMES.map((t) => beatF(t.b));
 const CHIPS_OUT = beatF(48.2);
 
@@ -58,7 +56,7 @@ export const Times: React.FC = () => {
 };
 
 // ---------------------------------------------------------------- the invite and the plane (world px)
-const SEND = (meta as unknown as { send: { text: { x: number; y: number; w: number; h: number } } }).send;
+const SEND = CITY.meta.send;
 /** The invite card: where the invite's text sits on the screen. */
 const CARD0 = (() => {
   const a = onScreen(SEND.text.x, SEND.text.y);
@@ -111,9 +109,9 @@ export const Invite: React.FC = () => {
       opacity: interpolate(f, [LIFT, LIFT + 4], [0, 1], clamp), boxShadow: `0 ${20 + 40 * lift}px ${40 + 60 * lift}px rgba(0,0,0,.55), 0 0 ${60 * lift}px rgba(10,132,255,.6)`,
       filter: fold > 0.5 ? `blur(${(fold - 0.5) * 6}px)` : undefined,
     }}>
-      <div style={{ fontWeight: 800, fontSize: 50, letterSpacing: '-0.02em', lineHeight: 1.1 }}>Let’s meet at Handcraft</div>
-      <div style={{ fontWeight: 500, fontSize: 34, opacity: 0.9, marginTop: 8 }}>367 3rd Avenue, Manhattan</div>
-      <div style={{ fontWeight: 700, fontSize: 40, marginTop: 4 }}>Fri, Dec 4 · 8:00 PM</div>
+      <div style={{ fontWeight: 800, fontSize: 50, letterSpacing: '-0.02em', lineHeight: 1.1 }}>{CITY.invite.title}</div>
+      <div style={{ fontWeight: 500, fontSize: 34, opacity: 0.9, marginTop: 8 }}>{CITY.invite.address}</div>
+      <div style={{ fontWeight: 700, fontSize: 40, marginTop: 4 }}>{CITY.invite.when}</div>
     </div>
   );
   // the plane: springs out of the fold, flies the arc, and over the friends splits in three, one each

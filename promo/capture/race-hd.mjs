@@ -4,18 +4,24 @@
 //         the counter above the map hidden: the film sets its own type), then the result's sheet rising
 //   send  (30 fps) the result's sheet pulled up, "Send invite", the invite with tonight's time
 // Plus start.png: the map with everyone's pins before the race.
-// Usage: node race-hd.mjs   → public/captures-hd-dark/
+// Usage: node race-hd.mjs              → public/captures-hd-dark/ (New York; stepped 17 ms a frame: see rig.mjs)
+//        node race-hd.mjs --city sydney → public/captures-hd-sydney/ (Sydney, an Australian iPhone; 16 ms a frame)
 import fs from 'node:fs';
 import path from 'node:path';
-import { openRig, LIVE } from './rig.mjs';
+import { openRig, LIVE, PHONE } from './rig.mjs';
 
-const OUT = path.resolve('/home/user/Claude-app/promo/public/captures-hd-dark');
+const CITY = process.argv.includes('--city') ? process.argv[process.argv.indexOf('--city') + 1] : 'nyc';
+const SYDNEY = CITY === 'sydney';
+const OUT = path.resolve(`/home/user/Claude-app/promo/public/captures-hd-${SYDNEY ? 'sydney' : 'dark'}`);
 fs.mkdirSync(OUT, { recursive: true });
 const FPS = 60;
-const rig = await openRig({ out: OUT, url: LIVE, dark: true, scale: 5, fps: FPS });
+// Sydney: Friday 4 December 2026, 6:30 pm in Sydney; the phone Australian (dates as 4/12/2026, kilometres)
+const rig = SYDNEY
+  ? await openRig({ out: OUT, url: LIVE, dark: true, scale: 5, fps: FPS, dt: 16, start: '2026-12-04T18:30:00+11:00', phone: { locale: 'en-AU', lang: 'en_AU', timezoneId: 'Australia/Sydney' } })
+  : await openRig({ out: OUT, url: LIVE, dark: true, scale: 5, fps: FPS });
 const { page } = rig;
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
-const meta = { fps: FPS, scale: 5 };
+const meta = { city: CITY, fps: FPS, scale: 5, dt: SYDNEY ? 16 : 1000 / FPS };
 const box = async (sel) => { const b = await page.locator(sel).first().boundingBox(); return b && { x: b.x + b.width / 2, y: b.y + b.height / 2, b }; };
 const writeMeta = () => fs.writeFileSync(path.join(OUT, 'meta.json'), JSON.stringify(meta, null, 2));
 async function tilesDrawn(label) {
@@ -39,14 +45,16 @@ await page.evaluate(() => {
   new MutationObserver(hide).observe(document.body, { childList: true, subtree: true });
 });
 // The invite's date field as an iPhone words it ("Dec 4, 2026 at 8:00 PM"), as in scenes.mjs.
-await page.evaluate(() => {
+await page.evaluate((au) => {
   document.head.appendChild(Object.assign(document.createElement('style'), { textContent:
     'input[type=datetime-local]::-webkit-datetime-edit{opacity:0}input[type=datetime-local]::-webkit-calendar-picker-indicator{opacity:0}' +
     '.ios-when{position:absolute;display:flex;align-items:center;pointer-events:none;white-space:nowrap;overflow:hidden}' }));
   const say = (v) => {
     const d = new Date(v);
     if (!v || Number.isNaN(d.getTime())) return '';
-    return `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} at ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
+    // (an iPhone's wording: "Dec 4, 2026 at 8:00 PM" in the US, "4 Dec 2026 at 8:00 pm" in Australia)
+    const loc = au ? 'en-AU' : 'en-US';
+    return `${d.toLocaleDateString(loc, { month: 'short', day: 'numeric', year: 'numeric' })} at ${d.toLocaleTimeString(loc, { hour: 'numeric', minute: '2-digit' })}`;
   };
   const tick = () => {
     for (const el of document.querySelectorAll('input[type=datetime-local]')) {
@@ -67,12 +75,21 @@ await page.evaluate(() => {
     requestAnimationFrame(tick);
   };
   tick();
-});
+}, SYDNEY);
 
 // ---------------------------------------------------------------- off camera: the group
 // The same fictional New York group as the first advert (scenes.mjs), in the same order (their colours
 // come from it), each already on their way of travelling: You, Emily and Ryan by train, Jake by bike.
-const g = {
+const g = SYDNEY ? {
+  // Sydney: fictional people at public places in four corners round the harbour: You at Bondi Beach (bus),
+  // Jake at Chatswood (bike), Emily at Newtown (train), Ryan at Manly Wharf (ferry)
+  home: { address: 'Bondi Beach, Sydney', lat: -33.8908, lon: 151.2743 },
+  friends: [
+    { address: 'Chatswood Station, Chatswood', lat: -33.7969, lon: 151.1806, nickname: 'Jake', mode: 'bike' },
+    { address: 'Newtown Station, Newtown', lat: -33.8978, lon: 151.1794, nickname: 'Emily', mode: 'transit' },
+    { address: 'Manly Wharf, Manly', lat: -33.8001, lon: 151.2847, nickname: 'Ryan', mode: 'transit' },
+  ],
+} : {
   home: { address: 'McCarren Park, Brooklyn', lat: 40.7200, lon: -73.9510 },
   friends: [
     { address: 'Broadway & West 86th Street, New York', lat: 40.7885, lon: -73.9770, nickname: 'Jake', mode: 'bike' },
@@ -168,7 +185,7 @@ if (!(await page.$('#share-when'))) throw new Error('the invite page did not ope
 await step30(6);
 await page.evaluate(() => {
   const w = document.querySelector('#share-when');
-  w.value = '2026-12-04T20:00';
+  w.value = '2026-12-04T20:00'; // (8 pm where the phone is)
   w.dispatchEvent(new Event('change', { bubbles: true }));
 });
 await step30(40);

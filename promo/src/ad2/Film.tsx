@@ -13,12 +13,13 @@ import { Tug, knotAt, STOP, GLIDE } from './Tug';
 import { FRIEND, REAL, WHO } from './people';
 import { PULL, RACE_HELD, RACE_LAST, SEND_AT, SEND_LAST, TAP, raceAt, raceFrames, sendAt } from './footage';
 import { onScreenOnly } from './inside';
+import { CITY, FILL } from './city';
+export { FILL };
+const SEND = CITY.meta.send;
 import { Sound2 } from './Sound2';
 
-/** The camera that fills the frame with the phone's screen (the map edge to edge). */
-export const FILL = 1080 / SCREEN_W;
 /** Where the camera looks once the map is up (world y): the city's middle a little high, the words clear of Jake. */
-const GAP_Y = 860;
+const GAP_Y = CITY.gapY;
 
 // ---------------------------------------------------------------- the camera
 const opening = (f: number): Cam => {
@@ -30,20 +31,8 @@ const opening = (f: number): Cam => {
   const base = { x: 560 + (540 - 560) * g, y: 1040 + (GAP_Y - 1040) * g };
   return { x: base.x + (k.x - base.x) * follow, y: base.y + (k.y - base.y) * follow, zoom, rx: 0, ry: 0, rz: 0 };
 };
-/** Over the race: the drop's punch in, down Manhattan with Jake's flood (the map tilted away, its avenues
- * upright), a swing across the river to Emily's and yours, back to where they meet, up over the routes. */
-const RACE_KEYS: Key[] = [
-  { f: DROP, cam: { x: 540, y: GAP_Y, zoom: FILL, rx: 0, ry: 0, rz: 0 } },
-  { f: DROP + 5, cam: { x: 548, y: 850, zoom: 1.56 }, ease: EASE.out },
-  { f: beatF(26), cam: { x: 575, y: 720, zoom: 2.2, rx: 18, rz: -6 }, ease: EASE.cameraInOut },
-  { f: beatF(29), cam: { x: 600, y: 700, zoom: 2.95, rx: 29, rz: -9 } },
-  { f: beatF(32.4), cam: { x: 610, y: 900, zoom: 3.15, rx: 30, rz: -10 }, ease: EASE.cameraInOut },
-  { f: beatF(34), cam: { x: 690, y: 1060, zoom: 2.65, rx: 28, rz: 5 }, ease: EASE.cameraInOut },
-  { f: beatF(36), cam: { x: 600, y: 780, zoom: 2.15, rx: 26, rz: 0 }, ease: EASE.camera },
-  { f: beatF(38), cam: { x: 590, y: 800, zoom: 1.98, rx: 20, rz: 0 } },
-  { f: beatF(41), cam: { x: 545, y: 900, zoom: 1.68, rx: 12, rz: 0 }, ease: EASE.cameraInOut },
-  { f: beatF(48), cam: { x: 540, y: 905, zoom: 1.6, rx: 8, rz: 0 } },
-];
+/** Over the race (city.ts). */
+const RACE_KEYS: Key[] = CITY.raceKeys(GAP_Y);
 /** Frames drawn with motion blur (local smear on the fastest moves). */
 const BLUR: [number, number][] = [[DROP, DROP + 5]];
 // (not on the swing across the river: it is not fast enough to smear, and blur switching on mid-move reads as a jump)
@@ -95,7 +84,7 @@ export const camAt2 = (f: number): Cam => {
 };
 
 // ---------------------------------------------------------------- the screen
-const hdSrc = (clip: string, n: number) => staticFile(`captures-hd-dark/raw/${clip}/${String(n).padStart(5, '0')}.jpg`);
+const hdSrc = (clip: string, n: number) => staticFile(`${CITY.dir}/raw/${clip}/${String(n).padStart(5, '0')}.jpg`);
 /** A frame of the high-resolution footage filling the screen; between two frames, the two blended (slow motion). */
 const Hd: React.FC<{ clip: string; t: number; last: number; speed?: number; pick?: { a: number; b: number; w: number } }> = ({ clip, t, last, speed = 0, pick }) => {
   // (at 0.8× or quicker, the nearest frame: blending two frames far apart would show double)
@@ -190,9 +179,9 @@ const World: React.FC = () => {
             <Phone body={f < DROP ? 0 : 1} chrome={chrome} glow={chrome * 0.8} screenBg={f < DROP ? 'transparent' : '#000'}>
               <Screen />
               {chrome > 0 && <AppPx style={{ opacity: chrome, pointerEvents: 'none' }}><StatusBar color="#fff" time="6:32" /><FootBar color="#fff" /></AppPx>}
-              <Finger x={195} y={712} at={PULL.down - 12} down={PULL.down} up={PULL.up} leave={PULL.up + 12}
-                path={(g) => ({ x: 195, y: 712 - 462 * (1 - Math.pow(1 - Math.min(1, Math.max(0, (g - PULL.down) / (PULL.up - PULL.down))), 2.2)) })} />
-              <Finger x={287.5} y={528.75} at={TAP - 10} down={TAP} up={TAP + 3} leave={TAP + 14} />
+              <Finger x={SEND.pull.x} y={SEND.pull.y} at={PULL.down - 12} down={PULL.down} up={PULL.up} leave={PULL.up + 12}
+                path={(g) => ({ x: SEND.pull.x, y: SEND.pull.y - (SEND.pull.y - SEND.pull.to) * (1 - Math.pow(1 - Math.min(1, Math.max(0, (g - PULL.down) / (PULL.up - PULL.down))), 2.2)) })} />
+              <Finger x={SEND.tapSend.x} y={SEND.tapSend.y} at={TAP - 10} down={TAP} up={TAP + 3} leave={TAP + 14} />
             </Phone>
           </div>
         )}

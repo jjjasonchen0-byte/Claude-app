@@ -24,10 +24,13 @@ export const SAFE = { top: 50, bottom: 34 };
 /** A phone in New York: US English (dates as 12/4/2026, distances in miles), Eastern time. */
 export const PHONE = { locale: 'en-US', lang: 'en_US', timezoneId: 'America/New_York' };
 
-export async function openRig({ fps = FPS, scale = 3, start = '2026-12-04T18:30:00-05:00', dark = false, out = path.join(REPO, 'promo/public/captures'), url = null, phone = PHONE } = {}) {
+export async function openRig({ fps = FPS, dt = null, scale = 3, start = '2026-12-04T18:30:00-05:00', dark = false, out = path.join(REPO, 'promo/public/captures'), url = null, phone = PHONE } = {}) {
   let server = null;
   // (page time per recorded frame: 1/30 s, or finer for footage meant to play in slow motion)
-  const DT = 1000 / fps;
+  // (Playwright's clock rounds each step up to whole ms, and fires animation frames on a 16 ms grid: a step
+  // of 1000/60 ms is really 17 ms, and every 16th step then shows two animation frames' worth: a stutter.
+  // A step of exactly 16 ms (dt: 16) moves the page one animation frame each time.)
+  const DT = dt ?? 1000 / fps;
   if (!url) {
     const html = '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">' + fs.readFileSync(path.join(REPO, 'dist/meet-test.html'), 'utf8');
     server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end(html); }).listen(0);

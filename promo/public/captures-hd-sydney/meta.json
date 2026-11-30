@@ -1,0 +1,59 @@
+{
+  "city": "sydney",
+  "fps": 60,
+  "scale": 5,
+  "dt": 16,
+  "group": {
+    "home": {
+      "address": "Bondi Beach, Sydney",
+      "lat": -33.8908,
+      "lon": 151.2743
+    },
+    "friends": [
+      {
+        "address": "Chatswood Station, Chatswood",
+        "lat": -33.7969,
+        "lon": 151.1806,
+        "nickname": "Jake",
+        "mode": "bike"
+      },
+      {
+        "address": "Newtown Station, Newtown",
+        "lat": -33.8978,
+        "lon": 151.1794,
+        "nickname": "Emily",
+        "mode": "transit"
+      },
+      {
+        "address": "Manly Wharf, Manly",
+        "lat": -33.8001,
+        "lon": 151.2847,
+        "nickname": "Ryan",
+        "mode": "transit"
+      }
+    ]
+  },
+  "pins": {
+    "you": {
+      "x": 256,
+      "y": 473
+    },
+    "jake": {
+      "x": 120,
+      "y": 308
+    },
+    "emily": {
+      "x": 118,
+      "y": 485
+    },
+    "ryan": {
+      "x": 271,
+      "y": 314
+    }
+  },
+  "view": {
+    "lat": -33.861863294411116,
+    "lon": 151.23229980468753,
+    "zoom": 11
+  }
+}

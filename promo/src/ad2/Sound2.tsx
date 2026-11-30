@@ -9,6 +9,7 @@ import { GLIDE, POP, STOP, TAUT, YANKS } from './Tug';
 import { FLY, FOLD, LAND, LIFT, MERGE, SHRINK, SIGNOFF_BEATS, TIME_BEATS } from './Finale';
 import { PULL, TAP } from './footage';
 import { clamp } from '../theme';
+import { SYDNEY } from './city';
 
 /** Where each file is loudest (frames from its start). */
 const PEAK: Record<string, number> = {
@@ -20,6 +21,8 @@ const PEAK: Record<string, number> = {
 };
 type Sfx = { at: number; src: string; volume: number; dur?: number; fadeIn?: number; fadeOut?: number };
 const fromOf = (s: Sfx) => Math.round(s.at - (PEAK[s.src] ?? 0));
+/** The rope sounds are downloaded afresh for each video (their licence): Sydney's are its own copies. */
+const fileOf = (src: string) => (SYDNEY && src.startsWith('rope-') ? `${src}-syd` : src);
 
 export const SFX2: Sfx[] = [
   // ---- four friends pop in, one a beat; the ropes swing out and crack taut
@@ -77,7 +80,7 @@ export const Sound2: React.FC<{ bgm?: boolean }> = ({ bgm = true }) => (
       const dur = s.dur ?? 90;
       return (
         <Sequence key={i} from={from} durationInFrames={dur} layout="none" name={`sfx ${s.src}`}>
-          <Audio src={staticFile(`audio/${s.src}.mp3`)} volume={(f) => s.volume
+          <Audio src={staticFile(`audio/${fileOf(s.src)}.mp3`)} volume={(f) => s.volume
             * (s.fadeIn ? interpolate(f, [0, s.fadeIn], [0, 1], clamp) : 1)
             * (s.fadeOut ? interpolate(f, [dur - s.fadeOut, dur], [1, 0], clamp) : 1)} />
         </Sequence>
