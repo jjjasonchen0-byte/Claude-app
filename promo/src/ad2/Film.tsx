@@ -150,10 +150,10 @@ const Words: React.FC = () => (
     <Caption text={'Where are we\n*meeting?*'} at={-8} out={beatF(4.6)} size={104} {...L} />
     <Caption text={'Everyone pulls\ntheir way.'} at={beatF(5.2)} out={beatF(12.6)} size={100} {...L} />
     <Caption text={'Someone always gets\nthe *long trip.*'} at={beatF(13.2)} out={beatF(19.1)} size={88} {...L} />
-    <Caption text={'Meet finds\nthe *middle.*'} at={beatF(20)} out={DROP + 8} size={104} {...L} />
+    <Caption text={CITY.oneLine ? 'Meet finds the *middle.*' : 'Meet finds\nthe *middle.*'} at={beatF(20)} out={DROP + 8} size={CITY.oneLine ? 96 : 104} {...L} />
     <Caption text={'Every route,\nall at *once.*'} at={beatF(25.4)} out={beatF(31.4)} size={104} {...L} />
-    <Caption text={'Until they\n*meet.*'} at={beatF(35.6)} out={beatF(40.2)} size={104} {...L} />
-    <Caption text={'Fair for\n*everyone.*'} at={beatF(44)} out={beatF(48.3)} size={104} {...L} />
+    <Caption text={CITY.oneLine ? 'Until they *meet.*' : 'Until they\n*meet.*'} at={beatF(35.6)} out={beatF(40.2)} size={104} {...L} />
+    <Caption text={CITY.oneLine ? 'Fair for *everyone.*' : 'Fair for\n*everyone.*'} at={beatF(44)} out={beatF(48.3)} size={CITY.oneLine ? 96 : 104} {...L} />
     <Caption text={'Send it to the *group.*'} at={beatF(51)} out={beatF(57.4)} size={92} {...L} top={196} />
   </>
 );

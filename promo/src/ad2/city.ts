@@ -47,6 +47,10 @@ type City = {
   times: { who: Who; min: number }[];
   /** The invite as it lifts off the phone. */
   invite: { title: string; address: string; when: string };
+  /** The words over the map on one line (where a pin sits close under them), and the time chips small,
+   * bottom right (where a pin sits at the bottom left). */
+  oneLine?: boolean;
+  compactChips?: boolean;
 };
 
 const NYC: City = {
@@ -93,19 +97,51 @@ const NYC: City = {
   invite: { title: 'Let’s meet at Handcraft', address: '367 3rd Avenue, Manhattan', when: 'Fri, Dec 4 · 8:00 PM' },
 };
 
-/** Sydney: Jake in Chatswood (bike), Ryan at Manly Wharf (ferry), Emily in Newtown (train), You at Bondi (bus). */
+/** Sydney (capture/race-hd.mjs --city sydney): Jake in Crows Nest (bike), Ryan in Balmain, Emily in
+ * Marrickville and You at Bondi Junction (by train or bus); they meet at Zushi, Barangaroo, on the harbour. */
 const SYD: City = {
-  ...NYC,
   dir: 'captures-hd-sydney',
   meta: sydMeta as unknown as Meta,
-  shout: { jake: 'Chatswood!', ryan: 'Manly!', emily: 'Newtown!', you: 'Bondi!' },
-  // (as the map has them: Jake north-west, Ryan north-east, Emily south-west, you south-east)
-  tug: { jake: { x: 270, y: 780 }, ryan: { x: 830, y: 800 }, emily: { x: 250, y: 1320 }, you: { x: 830, y: 1340 } },
-  knot: { x: 550, y: 1060 },
-  shoutAt: { jake: { x: 40, y: 96 }, ryan: { x: -40, y: 96 }, emily: { x: 40, y: 96 }, you: { x: -40, y: 96 } },
-  // (16 ms a frame: every frame one animation frame on)
+  shout: { jake: 'Crows Nest!', ryan: 'Balmain!', emily: 'Marrickville!', you: 'Bondi Junction!' },
+  shoutAt: { jake: { x: 185, y: -6 }, ryan: { x: 30, y: 92 }, emily: { x: 70, y: 92 }, you: { x: -60, y: 92 } },
+  // (as the map has them: Jake north, Ryan west, Emily south-west, you east)
+  tug: { jake: { x: 580, y: 760 }, ryan: { x: 250, y: 1000 }, emily: { x: 300, y: 1380 }, you: { x: 870, y: 1240 } },
+  knot: { x: 570, y: 1080 },
+  spot: { x: 195.9, y: 379.9 },
+  // (the screen's top edge stays out of frame: at least 137.5 + 675.6)
+  gapY: 815,
+  // the floods start on the drop (race 57); slowest as the meeting point lands (race 246, on beat 36); quick
+  // through the routes drawing; race 488→489, the label swap, spread into a dissolve; the result at 524
+  raceAt: [
+    [DROP, 57], [beatF(28), 137], [beatF(32), 200], [beatF(35), 240], [beatF(36), 246], [beatF(38), 276],
+    [beatF(41), 443], [beatF(43.4), 487.5], [beatF(44), 489.5], [beatF(48), 524], [beatF(53.5), 674],
+  ],
+  raceHeld: 50,
+  raceLast: 674,
+  // (filmed 16 ms a frame: every frame exactly one animation frame on)
   drawnAt: (k) => 16 * k,
   ideal: (t) => 16 * t,
+  sendAt: [[beatF(53.5), 1], [beatF(54), 8], [beatF(55.1), 26], [beatF(56), 56], [beatF(57.1), 68], [beatF(58), 86], [beatF(59.2), 102]],
+  sendLast: 102,
+  // the drop's punch in; down from Crows Nest with Jake's flood to the harbour (the map tilted away); a swing
+  // east to yours coming in from Bondi Junction; back to Barangaroo as they meet (low in the frame, Jake
+  // clear of the words); up over the routes
+  raceKeys: (gapY) => [
+    { f: DROP, cam: { x: 540, y: gapY, zoom: FILL, rx: 0, ry: 0, rz: 0 } },
+    { f: DROP + 5, cam: { x: 545, y: 805, zoom: 1.56 }, ease: EASE.out },
+    { f: beatF(26), cam: { x: 555, y: 700, zoom: 2.2, rx: 18, rz: -4 }, ease: EASE.cameraInOut },
+    { f: beatF(29), cam: { x: 560, y: 690, zoom: 2.6, rx: 28, rz: -6 } },
+    { f: beatF(32.4), cam: { x: 555, y: 770, zoom: 2.45, rx: 30, rz: -4 }, ease: EASE.cameraInOut },
+    { f: beatF(34), cam: { x: 690, y: 950, zoom: 2.5, rx: 28, rz: 6 }, ease: EASE.cameraInOut },
+    { f: beatF(36), cam: { x: 560, y: 680, zoom: 2.46, rx: 26, rz: 0 }, ease: EASE.camera },
+    { f: beatF(38), cam: { x: 555, y: 700, zoom: 2.15, rx: 20, rz: 0 } },
+    { f: beatF(41), cam: { x: 545, y: 830, zoom: 1.62, rx: 12, rz: 0 }, ease: EASE.cameraInOut },
+    { f: beatF(48), cam: { x: 540, y: 840, zoom: 1.55, rx: 8, rz: 0 } },
+  ],
+  times: [{ who: 'jake', min: 19 }, { who: 'ryan', min: 27 }, { who: 'you', min: 28 }, { who: 'emily', min: 29 }],
+  invite: { title: 'Let’s meet at Zushi', address: 'Wulugul Walk, Barangaroo', when: 'Fri, 4 Dec · 8:00 pm' },
+  oneLine: true,
+  compactChips: true,
 };
 
 export const SYDNEY = (getInputProps() as { city?: string }).city === 'sydney';

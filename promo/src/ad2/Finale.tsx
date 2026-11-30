@@ -37,16 +37,18 @@ export const Times: React.FC = () => {
         const at = beatF(t.b);
         const s = spring({ frame: f - at, fps: 30, config: { damping: 12, stiffness: 190, mass: 0.6 } });
         const o = interpolate(f, [at, at + 5], [0, 1], clamp) * (1 - leave);
-        const x = 64 + (i % 2) * 440, y = 1330 + Math.floor(i / 2) * 112;
+        // (compact: the initial and the time only, bottom right, clear of a pin at the bottom left)
+        const small = !!CITY.compactChips;
+        const x = small ? 340 + (i % 2) * 320 : 64 + (i % 2) * 440, y = 1330 + Math.floor(i / 2) * 112;
         return (
           <div key={t.who} style={{
-            position: 'absolute', left: x, top: y + (1 - s) * 30 - leave * 20, width: 420, height: 96, borderRadius: 48, opacity: o,
+            position: 'absolute', left: x, top: y + (1 - s) * 30 - leave * 20, width: small ? 300 : 420, height: 96, borderRadius: 48, opacity: o,
             transform: `scale(${0.7 + 0.3 * s})`, transformOrigin: '30% 50%', filter: leave > 0 ? `blur(${leave * 8}px)` : undefined,
             background: 'rgba(18,18,22,.84)', border: `3px solid ${F.color}`, boxSizing: 'border-box', boxShadow: `0 16px 40px rgba(0,0,0,.5), 0 0 30px ${F.color}40`,
             display: 'flex', alignItems: 'center', gap: 18, padding: '0 26px 0 14px', fontFamily: FONT, zIndex: 60,
           }}>
             <div style={{ width: 66, height: 66, borderRadius: '50%', background: F.color, display: 'grid', placeItems: 'center', color: '#fff', fontWeight: 700, fontSize: 32, flex: 'none' }}>{F.initial}</div>
-            <div style={{ color: 'rgba(255,255,255,.72)', fontWeight: 600, fontSize: 34, flex: 1, letterSpacing: '-0.01em' }}>{F.name}</div>
+            <div style={{ color: 'rgba(255,255,255,.72)', fontWeight: 600, fontSize: 34, flex: 1, letterSpacing: '-0.01em' }}>{small ? '' : F.name}</div>
             <div style={{ color: '#fff', fontWeight: 800, fontSize: 52, letterSpacing: '-0.03em' }}>{t.min}<span style={{ fontSize: 32, fontWeight: 700, marginLeft: 6, color: 'rgba(255,255,255,.8)' }}>min</span></div>
           </div>
         );

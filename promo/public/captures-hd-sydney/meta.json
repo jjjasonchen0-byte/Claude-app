@@ -55,5 +55,45 @@
     "lat": -33.87763766150106,
     "lon": 151.2014,
     "zoom": 12
-  }
+  },
+  "race": {
+    "tap": {
+      "x": 344,
+      "y": 658,
+      "frame": 12
+    },
+    "resultsAt": 524,
+    "spot": {
+      "x": 200,
+      "y": 407
+    }
+  },
+  "frames": {
+    "race": 674,
+    "send": 102
+  },
+  "send": {
+    "pull": {
+      "x": 195,
+      "y": 712,
+      "frame": 10,
+      "to": 250
+    },
+    "tapSend": {
+      "x": 287.5,
+      "y": 528.75,
+      "frame": 56
+    },
+    "text": {
+      "x": 24,
+      "y": 380.734375,
+      "w": 354.421875,
+      "h": 120
+    },
+    "shareBtn": {
+      "x": 195,
+      "y": 556.734375
+    }
+  },
+  "shareText": "Let's meet at Zushi\nZushi, Wulugul Walk, Barangaroo, Sydney, New South Wales, Australia\nFri, 4 Dec, 8:00 pm\nhttps://www.google.com/maps/search/?api=1&query=-33.8648776,151.2013423\nSent with Meet"
 }
