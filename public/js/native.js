@@ -20,12 +20,28 @@ const IPHONE_CORNERS = {
   '402x874': 62, '440x956': 62, '420x912': 62,
 };
 /**
- * Typing in the app: the app's window shrinks to the part of the screen above the keyboard (Keyboard,
- * "resize": "native" in capacitor.config.json) and iOS is told not to scroll the page as well. Left to
- * itself it slides the whole page up to show the box being typed in, on top of the sheet opening for
- * typing: the sheet shot off the top of the screen, which was left blank. (The app's screens are fixed to
- * the window and scroll inside themselves: the page itself never needs to scroll.)
+ * Typing in the app: the keyboard comes up over the app, which keeps the whole screen (Keyboard, "resize":
+ * "none" in capacitor.config.json: no black showing round the keyboard's rounded corners), and iOS is told
+ * not to scroll the page. Left to itself it slides the whole page up to show the box being typed in, on top
+ * of the sheet opening for typing: the sheet shot off the top of the screen, which was left blank. (The
+ * app's screens are fixed to the window and scroll inside themselves: the page itself never needs to.)
+ * How tall the keyboard is comes from the keyboard plugin (keyboardInset); the page's own measure of what
+ * is in sight doesn't change for it.
  */
+let keyboardHeight = 0;
+/** How much of the bottom of the screen the phone's keyboard covers now (px; 0 on the website). */
+export const keyboardInset = () => keyboardHeight;
+if (NATIVE && globalThis.window) {
+  const set = (h) => {
+    if (h === keyboardHeight) return;
+    keyboardHeight = h;
+    document.documentElement.style.setProperty('--kb', `${h}px`);
+    document.documentElement.classList.toggle('kb-open', h > 0);
+    window.dispatchEvent(new Event('meet:keyboard'));
+  };
+  window.addEventListener('keyboardWillShow', (e) => set(Math.max(0, Math.round(Number(e.keyboardHeight) || 0))));
+  window.addEventListener('keyboardWillHide', () => set(0));
+}
 plugin('Keyboard')?.setScroll?.({ isDisabled: true }).catch?.(() => {});
 // (The page's scrolling is also switched off in the app's own settings: "scrollEnabled": false in
 // capacitor.config.json. And should iOS slide the page up all the same, to show a box tapped low on the

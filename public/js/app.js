@@ -15,7 +15,7 @@ import { usesMiles, fmtDist as fmtDistIn, fmtRadius as fmtRadiusIn } from './uni
 import { pickAnchor } from './anchor.js';
 import { loadPlacesKit, placeIdFor, rowPhoto, placeCard, samePlace } from './placeskit.js';
 import { mapLinks, shareText, messagingLinks, nativeShare, copyText, calendarInvite, calendarLink, download } from './share.js';
-import { NATIVE, server, openPage, feel, statusBar } from './native.js';
+import { NATIVE, server, openPage, feel, statusBar, keyboardInset } from './native.js';
 import { MODES, ATTRIBUTION, getDirections, getTravelTimes, getCheckTimes, getTransitReach, useGoogle, usingGoogle, navLinks, vehicleName, isWalkLeg } from './directions.js';
 
 // ---------------------------------------------------------------- constants
@@ -185,6 +185,24 @@ for (const target of [window, window.visualViewport]) {
  * .screen in styles.css), and the sheet, the box and its suggestions are
  * placed again. A pinch-zoom (which also shows less of the page) is left alone.
  */
+/**
+ * In the phone app the keyboard comes up over the page (see native.js): the box being typed in is brought
+ * up into sight above it, within the sheet (which has room made at its foot meanwhile: .kb-open in
+ * styles.css), and the suggestions are fitted to the part left free.
+ */
+function aboveKeyboard() {
+  const reveal = () => {
+    const el = document.activeElement, kb = keyboardInset();
+    if (!kb || !el || !/^(INPUT|TEXTAREA)$/.test(el.tagName)) return;
+    const body = el.closest('#panel-body');
+    const limit = window.innerHeight - kb - 16;
+    const r = el.getBoundingClientRect();
+    if (body && r.bottom > limit) body.scrollTop += r.bottom - limit;
+  };
+  window.addEventListener('meet:keyboard', () => { reveal(); setTimeout(reveal, 360); fitSuggestions?.(); });
+  document.addEventListener('focusin', () => setTimeout(reveal, 400));
+}
+
 function followKeyboard() {
   const vv = window.visualViewport;
   // (In the phone app the window itself shrinks to above the keyboard and the page doesn't scroll: see native.js.)
@@ -280,6 +298,7 @@ function attachSearch(root, { near, onPick, saved = null, onUnsave = null }) {
     if (list.hidden || !list.isConnected) { if (fitSuggestions === fit) fitSuggestions = null; return; }
     const vv = window.visualViewport;
     let top = vv ? vv.offsetTop : 0, bottom = top + (vv ? vv.height : window.innerHeight);
+    if (keyboardInset()) bottom = Math.min(bottom, window.innerHeight - keyboardInset()); // (the phone app's keyboard, over the page)
     const panelBody = root.closest('#panel-body'); // in the panel, the list is cut off at the panel's edges
     if (panelBody) {
       const c = panelBody.getBoundingClientRect();
@@ -3932,6 +3951,7 @@ async function boot() {
   document.addEventListener('touchstart', () => {}, { passive: true }); // (iOS shows a button as pressed only where touches are listened for)
   noZoomForTyping();
   followKeyboard();
+  if (NATIVE) aboveKeyboard();
   initHome();
   initPanel();
   initSheet();

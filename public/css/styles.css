@@ -360,6 +360,8 @@ input[type=search]::-webkit-search-cancel-button { -webkit-appearance: none; }
   .panel.edge { left: 0; right: 0; bottom: 0; border-radius: 34px 34px 0 0; padding-bottom: env(safe-area-inset-bottom, 0px); }
   /* In the iPhone app the sheet floats 8px in from the screen's own rounded corners: its bottom corners
      follow them (the screen's radius less 8px, set from the phone's size in native.js). */
+  /* The phone app's keyboard over the page (see native.js): room at the sheet's foot for what's being typed in to come up above it. */
+  .kb-open #panel-body::after { content: ''; display: block; height: var(--kb, 0px); }
   .ios-app .panel:not(.edge) { border-bottom-left-radius: max(34px, calc(var(--screen-r) - 8px)); border-bottom-right-radius: max(34px, calc(var(--screen-r) - 8px)); }
   .panel.dragging { transition: none; }
   /* Settling at a size by sliding (see settleSheet): its height changes at once; to and from the screen's edges, its sides and corners still ease. */
