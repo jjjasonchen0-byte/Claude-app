@@ -1,7 +1,7 @@
 // Made with: node docs/app-store/compose-creative.cjs (needs Playwright and the Inter font installed).
-// The App Store's creative assets, in the screenshots' style:
-//   creative/header.jpg          product page header, 3840 × 1646 (21:9)
-//   creative/search-results.jpg  search results, 3840 × 2560 (3:2)
+// The App Store's creative assets, in the screenshots' style (PNG: App Store Connect refused a .jpg header):
+//   creative/header.png          product page header, 3840 × 1646 (21:9)
+//   creative/search-results.png  search results, 3840 × 2560 (3:2)
 // The streets are made up (no real map, so there is nothing to credit: Apple allows no
 // copyright notices on these). As in the app, they flood out from four starting points,
 // and everyone's trip to the meeting spot takes about the same time.
@@ -169,7 +169,7 @@ const person = (id, fx, fy, min, chip) => ({ ...PEOPLE[id], fx, fy, min, chip })
 const ASSETS = [
   {
     // Header: the map fills the banner, one line on top; the meeting spot sits in the middle.
-    file: 'header.jpg',
+    file: 'header.png',
     cfg: {
       W: 3840, H: 1646, seed: 7, pin: 160, chip: 74,
       map: { x: 0, y: 0, w: 3840, h: 1646 },
@@ -186,7 +186,7 @@ const ASSETS = [
   },
   {
     // Search results: a headline that says what the app does, and the map on a card below.
-    file: 'search-results.jpg',
+    file: 'search-results.png',
     cfg: {
       W: 3840, H: 2560, seed: 21, pin: 160, chip: 74,
       map: { x: 200, y: 780, w: 3440, h: 1600, r: 110 },
@@ -210,7 +210,7 @@ const ASSETS = [
     const p = await b.newPage({ viewport: { width: cfg.W, height: cfg.H }, deviceScaleFactor: 1 });
     await p.setContent(page(cfg, body));
     await p.evaluate(() => document.fonts.ready);
-    await p.screenshot({ path: path.join(OUT, file), type: 'jpeg', quality: 92 });
+    await p.screenshot({ path: path.join(OUT, file), type: 'png' });
     await p.close();
     console.log(file, cfg.W, '×', cfg.H);
   }

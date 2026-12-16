@@ -69,8 +69,8 @@ In App Store Connect → your app → the **1.0** version:
 
 - **Screenshots**: drag the five from `docs/app-store/screenshots/` into the 6.9-inch iPhone box (1290 × 2796), in order.
   If the page asks for the 6.1-/6.3-inch box instead, use the same five from `docs/app-store/screenshots-6.3/` (1179 × 2556).
-- **Header and Search Results** (optional, the first tab of Product Page Information): under **Header**, `docs/app-store/creative/header.jpg`
-  (3840 × 1646); under **Search Results**, `docs/app-store/creative/search-results.jpg` (3840 × 2560). Made with
+- **Header and Search Results** (optional, the first tab of Product Page Information): under **Header**, `docs/app-store/creative/header.png`
+  (3840 × 1646); under **Search Results**, `docs/app-store/creative/search-results.png` (3840 × 2560). Made with
   `node docs/app-store/compose-creative.cjs` (made-up streets, so there's no map to credit: Apple allows no copyright notices on these).
 - **Promotional text**, **Description**, **Keywords**, **Support URL**: below.
 - **Build**: pick the build from TestFlight.
