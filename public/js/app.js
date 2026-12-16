@@ -187,7 +187,8 @@ for (const target of [window, window.visualViewport]) {
  */
 function followKeyboard() {
   const vv = window.visualViewport;
-  if (!vv) return;
+  // (In the phone app the window itself shrinks to above the keyboard and the page doesn't scroll: see native.js.)
+  if (!vv || NATIVE) return;
   const root = document.documentElement;
   const NOT_TYPED = ['checkbox', 'radio', 'range', 'button', 'submit', 'color', 'file', 'date', 'time', 'datetime-local'];
   let open = false;

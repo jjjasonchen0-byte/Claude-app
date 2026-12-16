@@ -19,6 +19,15 @@ const IPHONE_CORNERS = {
   '375x812': 41, '414x896': 41, '390x844': 47.33, '428x926': 53.33, '393x852': 55, '430x932': 55,
   '402x874': 62, '440x956': 62, '420x912': 62,
 };
+/**
+ * Typing in the app: the app's window shrinks to the part of the screen above the keyboard (Keyboard,
+ * "resize": "native" in capacitor.config.json) and iOS is told not to scroll the page as well. Left to
+ * itself it slides the whole page up to show the box being typed in, on top of the sheet opening for
+ * typing: the sheet shot off the top of the screen, which was left blank. (The app's screens are fixed to
+ * the window and scroll inside themselves: the page itself never needs to scroll.)
+ */
+plugin('Keyboard')?.setScroll?.({ isDisabled: true }).catch?.(() => {});
+
 if (NATIVE && cap.getPlatform?.() === 'ios' && globalThis.document) {
   const w = Math.min(screen.width, screen.height), h = Math.max(screen.width, screen.height);
   const r = IPHONE_CORNERS[`${w}x${h}`] ?? (h >= 812 ? 47 : 0); // (a newer size: about as round; a home button: square)
