@@ -68,6 +68,7 @@ and emails you.
 In App Store Connect → your app → the **1.0** version:
 
 - **Screenshots**: drag the five from `docs/app-store/screenshots/` into the 6.9-inch iPhone box (1290 × 2796), in order.
+  If the page asks for the 6.1-/6.3-inch box instead, use the same five from `docs/app-store/screenshots-6.3/` (1179 × 2556).
 - **Promotional text**, **Description**, **Keywords**, **Support URL**: below.
 - **Build**: pick the build from TestFlight.
 - **App Review Information**: no sign-in needed; paste the review notes below. Add your
