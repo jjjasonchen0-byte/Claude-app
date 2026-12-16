@@ -56,6 +56,7 @@ const positive = (v) => (Number(v) > 0 ? Number(v) : undefined);
 const googleLimits = Object.fromEntries(Object.entries({
   routes: positive(process.env.GOOGLE_DAILY_ROUTES), elements: positive(process.env.GOOGLE_DAILY_ELEMENTS), tiles: positive(process.env.GOOGLE_DAILY_TILES),
   places: positive(process.env.GOOGLE_DAILY_PLACES), photos: positive(process.env.GOOGLE_DAILY_PHOTOS),
+  thumbs: positive(process.env.GOOGLE_DAILY_THUMBS),
 }).filter(([, v]) => v));
 const google = createGoogle({
   apiKey: process.env.GOOGLE_MAPS_API_KEY,
@@ -470,6 +471,45 @@ route('GET', '/api/gplaces/details', async (req, res) => {
     throw new HttpError(err.google === 403 || err.google === 400 ? 503 : 502, 'Google place details unavailable');
   }
   send(res, 200, { place }, { 'Cache-Control': 'private, max-age=600' });
+});
+
+// A photo for a place's row in a list, for the phone app (on the website the page asks Google itself, with
+// the browser key, which answers only on the website's own address). The place is found by name near its
+// position (free; its Google ID kept, as for its details), checked to be within 250 m, and its first photo
+// handed over as Google's short-lived picture address. Only when the page shows Google's map (g=1).
+route('GET', '/api/gplaces/thumb', async (req, res) => {
+  rateLimit(req);
+  const q = new URL(req.url, 'http://x').searchParams;
+  if (q.get('g') !== '1' || !google.enabled) throw new HttpError(404, 'Not set up on this server');
+  const key = String(q.get('key') || '').slice(0, 80);
+  const name = String(q.get('name') || '').trim().slice(0, 120);
+  const at = parsePoint(q.get('at'));
+  const w = Math.round(Number(q.get('w')) || 240);
+  if (!key || !name) throw new HttpError(400, 'key and name are required');
+  if (w < 100 || w > 800) throw new HttpError(400, 'Invalid size');
+  if (!google.available('thumbs')) throw new HttpError(429, 'Photos for lists are paused until tomorrow');
+  const known = store.data.gIds[key];
+  if (known && typeof known === 'object' && Date.now() - (known.none || 0) < NO_MATCH_DAYS * 864e5) throw new HttpError(404, 'Not on Google');
+  const remember = (v) => {
+    if (Object.keys(store.data.gIds).length > 50000) store.data.gIds = {};
+    store.data.gIds[key] = v;
+    store.save();
+  };
+  let t;
+  try {
+    const id = typeof known === 'string' ? known : (await google.findPlace(name, at.lat, at.lon))[0];
+    if (!id) { remember({ none: Date.now() }); throw new HttpError(404, 'Not on Google'); }
+    t = await google.thumb(id, w);
+    const near = t.location ? haversine(at.lat, at.lon, t.location.latitude, t.location.longitude) : Infinity;
+    if (near > 250) { remember({ none: Date.now() }); throw new HttpError(404, 'Not on Google'); }
+    if (known !== id) remember(id);
+  } catch (err) {
+    if (err instanceof HttpError) throw err;
+    if (err.limit) throw new HttpError(429, 'Photos for lists are paused until tomorrow');
+    warnOnce(`Google list photos: ${err.message}`);
+    throw new HttpError(err.google === 403 || err.google === 400 ? 503 : 502, 'Photo unavailable');
+  }
+  send(res, 200, { url: t.uri, by: t.by, types: t.types }, { 'Cache-Control': 'private, max-age=1800' });
 });
 
 // A place's photo: sends the browser on to Google's short-lived picture address.

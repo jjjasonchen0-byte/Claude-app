@@ -2726,9 +2726,40 @@ function loadThumb(el) {
 let rowPhotoFailures = 0; // times in a row Google could not be asked at all (then it's left alone for the visit)
 const rowPhotosOn = () => !!placesKitKey && usingGoogle() && rowPhotoFailures < 3;
 
+/**
+ * In the phone app, Google's photos for lists come through the Meet server instead (the browser key
+ * answers only on the website's own address): same photo, same credit, with Google's map on the page.
+ */
+let appPhotoFailures = 0;
+const appPhotosOn = () => NATIVE && usingGoogle() && appPhotoFailures < 3;
+
 /** A photo for a place's row: Google's, else Tripadvisor's or a free one from Wikimedia Commons (null if none). */
 async function rowThumb(p) {
   if (p.thumb !== undefined) return p.thumb;
+  if (appPhotosOn() && p.google === undefined) {
+    try {
+      const q = new URLSearchParams({ g: '1', key: p.id, name: p.name, at: `${p.lat.toFixed(6)},${p.lon.toFixed(6)}`, w: '240' });
+      const res = await fetch(server(`/api/gplaces/thumb?${q}`));
+      if (res.ok) {
+        const g = await res.json();
+        appPhotoFailures = 0;
+        p.google = g;
+        if (g?.types?.length) p.gtypes = g.types;
+        if (g?.url) {
+          p.thumbBy = g.by;
+          p.thumbFrom = 'google';
+          return (p.thumb = g.url);
+        }
+      } else if (res.status === 404) {
+        appPhotoFailures = 0; // (not on Google, or no photo: an answer)
+        p.google = null;
+      } else {
+        appPhotoFailures++;
+      }
+    } catch {
+      appPhotoFailures++;
+    }
+  }
   if (rowPhotosOn() && p.google === undefined) {
     try {
       await loadPlacesKit(placesKitKey);
@@ -2839,7 +2870,7 @@ function renderGroup() {
   const anyTa = items.some((x) => x.p.rating?.rating != null);
   const anyFree = items.some((x) => x.p.thumbFrom === 'commons');
   const credits = [
-    rowPhotosOn() && 'Photos from Google Maps',
+    (rowPhotosOn() || items.some((x) => x.p.thumbFrom === 'google')) && 'Photos from Google Maps',
     anyTa && (ratingsName === 'Tripadvisor' ? 'Ratings and photos from Tripadvisor' : ratingsName),
     anyFree && 'Some photos from Wikimedia Commons',
   ].filter(Boolean).join(' · ');

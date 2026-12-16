@@ -1,7 +1,7 @@
 {
   "name": "meet",
   "version": "1.0.0",
-  "description": "Find a meeting place that is fair for every friend \u2014 the streets flood out from each address and meet in the middle.",
+  "description": "Find a meeting place that is fair for every friend — the streets flood out from each address and meet in the middle.",
   "main": "server.js",
   "type": "module",
   "private": true,
@@ -17,6 +17,7 @@
     "node": ">=20.3"
   },
   "dependencies": {
+    "@capacitor/keyboard": "8.0.6",
     "@maplibre/maplibre-gl-leaflet": "0.1.4",
     "leaflet": "1.9.4",
     "maplibre-gl": "6.15.0"

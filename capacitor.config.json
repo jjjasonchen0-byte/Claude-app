@@ -12,6 +12,10 @@
       "launchAutoHide": true,
       "launchFadeOutDuration": 250,
       "showSpinner": false
+    },
+    "Keyboard": {
+      "resize": "native",
+      "resizeOnFullScreen": true
     }
   }
 }

@@ -10,6 +10,24 @@ export const NATIVE = !!cap?.isNativePlatform?.();
 const SERVER = (NATIVE && globalThis.document?.querySelector('meta[name="meet-server"]')?.content) || '';
 const plugin = (name) => (NATIVE ? cap.Plugins?.[name] || null : null);
 
+/**
+ * How round an iPhone's screen corners are (points), from its screen size: the sheet floats 8 points in
+ * from them, so its bottom corners follow them (concentric, as an iPhone's own sheets do). In the app
+ * only: in Safari the page stops above the browser's bar, away from the corners.
+ */
+const IPHONE_CORNERS = {
+  '375x812': 41, '414x896': 41, '390x844': 47.33, '428x926': 53.33, '393x852': 55, '430x932': 55,
+  '402x874': 62, '440x956': 62, '420x912': 62,
+};
+if (NATIVE && cap.getPlatform?.() === 'ios' && globalThis.document) {
+  const w = Math.min(screen.width, screen.height), h = Math.max(screen.width, screen.height);
+  const r = IPHONE_CORNERS[`${w}x${h}`] ?? (h >= 812 ? 47 : 0); // (a newer size: about as round; a home button: square)
+  if (r) {
+    document.documentElement.style.setProperty('--screen-r', `${r}px`);
+    document.documentElement.classList.add('ios-app');
+  }
+}
+
 /** A Meet server address ("/api/…") as this page has to ask for it. Full addresses stay as they are. */
 export const server = (url) => (typeof url === 'string' && url.startsWith('/') ? SERVER + url : url);
 

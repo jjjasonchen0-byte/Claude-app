@@ -60,6 +60,7 @@ Requires Node 20.3+. Dependencies are Leaflet and MapLibre (for the map), served
 | `GOOGLE_DAILY_ROUTES`, `GOOGLE_DAILY_ELEMENTS`, `GOOGLE_DAILY_TILES` | Most Google route requests, travel-time checks and map tiles per day (defaults 320, 320 and 3,200: inside Google's free monthly allowance) |
 | `GOOGLE_MAPS_BROWSER_KEY` | Optional. Google's place card (photos, rating, reviews, hours) on a place's page, drawn by Google in the browser (see below). A separate key, restricted to your site |
 | `GOOGLE_DAILY_PLACES`, `GOOGLE_DAILY_PHOTOS` | Most Google place pages (rating and reviews) and place photos per day (defaults 32 and 32: inside Google's free 1,000 a month each) |
+| `GOOGLE_DAILY_THUMBS` | Most list photos per day for the phone app (default 100), each a Place Details Essentials request (10,000 a month free) and a place photo (1,000 a month free); on the website the page asks Google itself, with the browser key |
 | `GOOGLE_TRAFFIC` | `1` for driving times with live traffic (a pricier Google tier) |
 | `GOOGLE_MAP_REGION` | Two-letter country code for Google's map (borders and names as seen there; default `US`) |
 | `RATE_LIMIT` | Most requests one visitor may make in ten minutes (default 600; a search is 20 to 40). Everyone together may make eight times that |

@@ -273,6 +273,65 @@ test('server: a place is matched on Google (free search), checked, and its photo
   }
 });
 
+test('server: in the phone app, a list photo comes through the Meet server: found (free), checked, Google\'s picture handed on', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const calls = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    const u = String(url);
+    if (u.startsWith('http://localhost')) return realFetch(url, init);
+    calls.push({ url: u, init });
+    if (u.endsWith('places:searchText')) {
+      const body = JSON.parse(init.body);
+      return new Response(JSON.stringify({ places: [{ id: body.textQuery === 'Far Cafe' ? 'ChIJfar' : body.textQuery === 'Plain Cafe' ? 'ChIJplain' : 'ChIJabc' }] }));
+    }
+    if (u.endsWith('/places/ChIJabc')) return new Response(JSON.stringify({ location: { latitude: -33.8724, longitude: 151.2192 }, types: ['cafe', 'food'], photos: [{ name: 'places/ChIJabc/photos/P0', authorAttributions: [{ displayName: 'Snapper' }] }] }));
+    if (u.endsWith('/places/ChIJfar')) return new Response(JSON.stringify({ location: { latitude: -33.86, longitude: 151.2191 }, photos: [{ name: 'places/ChIJfar/photos/P0' }] }));
+    if (u.endsWith('/places/ChIJplain')) return new Response(JSON.stringify({ location: { latitude: -33.8723, longitude: 151.2191 }, types: ['cafe'] }));
+    if (u.includes('/media?')) return new Response(JSON.stringify({ photoUri: 'https://lh3.googleusercontent.com/p/thumb' }));
+    throw new Error(`unexpected request ${u}`);
+  };
+  process.env.DATA_FILE = path.join(os.tmpdir(), `meet-thumbs-test-${Date.now()}.json`);
+  process.env.GOOGLE_MAPS_API_KEY = 'k3y';
+  process.env.GOOGLE_DAILY_THUMBS = '4';
+  const { server } = await import(`../../server.js?thumbs-${Date.now()}`);
+  await new Promise((r) => server.listen(0, r));
+  const base = `http://localhost:${server.address().port}`;
+  const thumb = (name, extra = {}) => realFetch(`${base}/api/gplaces/thumb?${new URLSearchParams({ g: '1', key: `node/${name}`, name, at: '-33.8723,151.2191', w: '240', ...extra })}`);
+  try {
+    const r = await thumb('Flour and Stone');
+    assert.equal(r.status, 200);
+    assert.deepEqual(await r.json(), { url: 'https://lh3.googleusercontent.com/p/thumb', by: 'Snapper', types: ['cafe', 'food'] });
+    const details = calls.find((c) => c.url.endsWith('/places/ChIJabc'));
+    assert.equal(details.init.headers['X-Goog-FieldMask'], 'location,photos,types', 'only what a list needs (Place Details Essentials)');
+    assert.match(calls.find((c) => c.url.includes('/media?')).url, /maxWidthPx=240&maxHeightPx=240/);
+    // Again: the stored ID, no new search.
+    const searches = calls.filter((c) => c.url.endsWith('places:searchText')).length;
+    assert.equal((await thumb('Flour and Stone')).status, 200);
+    assert.equal(calls.filter((c) => c.url.endsWith('places:searchText')).length, searches);
+    // Google's place somewhere else: not taken for it; one without photos: no picture asked for.
+    assert.equal((await thumb('Far Cafe')).status, 404);
+    const media = calls.filter((c) => c.url.includes('/media?')).length;
+    const plain = await thumb('Plain Cafe');
+    assert.equal(plain.status, 200);
+    assert.equal((await plain.json()).url, null);
+    assert.equal(calls.filter((c) => c.url.includes('/media?')).length, media);
+    // Today's allowance (4 here) used up: paused, not billed.
+    assert.equal((await thumb('Flour and Stone')).status, 429);
+    // Not for pages on the free map, nor odd sizes.
+    assert.equal((await realFetch(`${base}/api/gplaces/thumb?key=a&name=b&at=1,1`)).status, 404);
+    assert.equal((await thumb('Flour and Stone', { w: '5000' })).status, 400);
+  } finally {
+    await new Promise((r) => server.close(r));
+    globalThis.fetch = realFetch;
+    delete process.env.GOOGLE_MAPS_API_KEY;
+    delete process.env.GOOGLE_DAILY_THUMBS;
+    fs.rmSync(process.env.DATA_FILE, { force: true });
+  }
+});
+
 test('a request Google refuses outright (an API not switched on, a key not allowed) is not counted against the day, and says what Google said', async () => {
   let ok = false;
   const fetchImpl = async () => (ok
@@ -286,7 +345,7 @@ test('a request Google refuses outright (an API not switched on, a key not allow
   await assert.rejects(g.route('walk', { lat: 1, lon: 2 }, { lat: 1.1, lon: 2.1 }), (err) => err.google === 403);
   await assert.rejects(g.matrix('walk', [{ lat: 1, lon: 2 }], [{ lat: 1.1, lon: 2.1 }, { lat: 1.2, lon: 2.2 }]), (err) => err.google === 403);
   await assert.rejects(g.photo('places/abc/photos/def'), (err) => err.google === 403);
-  assert.deepEqual(g.usage().used, { routes: 0, elements: 0, tiles: 0, places: 0, photos: 0 });
+  assert.deepEqual(g.usage().used, { routes: 0, elements: 0, tiles: 0, places: 0, photos: 0, thumbs: 0 });
   // Once it works, each answer counts, and the cap still holds.
   ok = true;
   await g.place('abc');
