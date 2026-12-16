@@ -27,6 +27,15 @@ const IPHONE_CORNERS = {
  * the window and scroll inside themselves: the page itself never needs to scroll.)
  */
 plugin('Keyboard')?.setScroll?.({ isDisabled: true }).catch?.(() => {});
+// (The page's scrolling is also switched off in the app's own settings: "scrollEnabled": false in
+// capacitor.config.json. And should iOS slide the page up all the same, to show a box tapped low on the
+// screen just as the sheet brings it to the top, it is put straight back.)
+if (NATIVE && globalThis.window) {
+  const back = () => { if (window.scrollY || window.scrollX) window.scrollTo(0, 0); };
+  window.addEventListener('scroll', back, { passive: true });
+  window.visualViewport?.addEventListener('scroll', back);
+  document.addEventListener('focusin', () => { back(); setTimeout(back, 50); setTimeout(back, 400); });
+}
 
 if (NATIVE && cap.getPlatform?.() === 'ios' && globalThis.document) {
   const w = Math.min(screen.width, screen.height), h = Math.max(screen.width, screen.height);
