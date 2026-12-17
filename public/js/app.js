@@ -855,14 +855,15 @@ function setSheet(snap) {
 }
 
 /**
- * Let's meet as a play button of Liquid Glass, just above the sheet while it
- * is pulled all the way down on the people page (with the Let's meet button
- * at the foot of the list out of sight). It rides on the sheet's top and
- * fades away as the sheet is pulled up. `at`: where the sheet is while a
+ * Let's meet as a play button of Liquid Glass, just above the sheet's top right
+ * corner on the people page, at whatever height the sheet is (the Let's meet
+ * button at the foot of the list is often out of sight). It rides on the
+ * sheet's top, and fades away only as the sheet is pulled up close to the
+ * buttons along the top of the screen. `at`: where the sheet is while a
  * finger holds it ({ top, h, peek }: its top, from the top of the screen, how
  * much of it shows and how much at its smallest); otherwise where it is going.
  */
-const GO = { size: 60, gap: 12, fade: 64 };
+const GO = { size: 60, gap: 12, fade: 48 };
 const SHEET_FLOAT = 8; // (how far the sheet floats above the bottom of the screen: .panel's bottom in styles.css)
 function placeGo(at = null) {
   const btn = $('#btn-go');
@@ -877,7 +878,10 @@ function placeGo(at = null) {
     peek = sheetSizes().peek;
   }
   const can = state.view === 'people' && !panel.classList.contains('away') && !panel.classList.contains('typing');
-  const o = can ? Math.min(1, Math.max(0, 1 - (h - peek) / GO.fade)) : 0;
+  // (the room between the top bar's buttons and where it would sit: faded out over the last GO.fade px of it)
+  const bar = $('.topbar', screen)?.getBoundingClientRect().bottom - screen.getBoundingClientRect().top || 0;
+  const room = top - GO.gap - GO.size - (bar + 8);
+  const o = can ? Math.min(1, Math.max(0, room / GO.fade)) : 0;
   btn.style.translate = `0 ${Math.round(top - GO.gap - GO.size)}px`;
   btn.style.transform = `scale(${(0.82 + 0.18 * o).toFixed(3)})`;
   btn.style.opacity = o.toFixed(3);

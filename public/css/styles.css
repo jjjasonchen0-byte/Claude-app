@@ -6,15 +6,15 @@
   --page: #ffffff;                      /* start screen */
   --press: grayscale(0.3) brightness(0.94); /* a link or button while it's pressed: slightly grey */
   --bg: #f2f2f7;                        /* grouped background */
-  --card: rgba(255, 255, 255, 0.66);       /* inset cards, on glass */
+  --card: rgba(255, 255, 255, 0.46);       /* inset cards, on glass (clear enough for the map to show through) */
   --card-solid: #ffffff;
-  --material: rgba(248, 248, 252, 0.52);   /* glass: the panel, the menu */
+  --material: rgba(248, 248, 252, 0.3);    /* glass: the panel, the menu (clear: the map shows through) */
   --material-strong: rgba(252, 252, 255, 0.74); /* thicker glass, for small things over the map */
   --glass-blur: blur(26px) saturate(200%) brightness(1.04);
   /* The rim of light: an inner highlight along the top edge, and (see .rim) a bright edge that fades round the sides. */
   --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.85), inset 0 0 0 0.5px rgba(255, 255, 255, 0.5);
   --glass-edge: linear-gradient(150deg, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.25) 26%, rgba(255, 255, 255, 0.06) 55%, rgba(255, 255, 255, 0.5));
-  --glass-sheen: linear-gradient(172deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0) 42%);
+  --glass-sheen: linear-gradient(172deg, rgba(255, 255, 255, 0.36), rgba(255, 255, 255, 0) 42%);
   --card-rim: inset 0 0.5px 0 rgba(255, 255, 255, 0.95), 0 1px 2px rgba(0, 0, 0, 0.04);
   --glass-floor: rgba(247, 247, 251, 0.94); /* under a button floating at the bottom of the glass: what scrolls under it fades out */
   --wallpaper: radial-gradient(55% 45% at 12% 18%, rgba(0, 122, 255, 0.24), transparent 70%), radial-gradient(50% 42% at 88% 22%, rgba(175, 82, 222, 0.2), transparent 70%),
@@ -41,7 +41,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --page: #000000; --bg: #000000; --card: rgba(255, 255, 255, 0.08); --card-solid: #2c2c2e; --press: grayscale(0.3) brightness(1.15);
-    --material: rgba(30, 30, 34, 0.52); --material-strong: rgba(42, 42, 48, 0.74);
+    --material: rgba(30, 30, 34, 0.4); --material-strong: rgba(42, 42, 48, 0.74);
     --glass-blur: blur(26px) saturate(180%) brightness(0.92);
     --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 0 0 0.5px rgba(255, 255, 255, 0.1);
     --glass-edge: linear-gradient(150deg, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.1) 26%, rgba(255, 255, 255, 0.03) 55%, rgba(255, 255, 255, 0.2));
@@ -59,7 +59,7 @@
 }
 :root[data-theme="dark"] {
   --page: #000000; --bg: #000000; --card: rgba(255, 255, 255, 0.08); --card-solid: #2c2c2e; --press: grayscale(0.3) brightness(1.15);
-  --material: rgba(30, 30, 34, 0.52); --material-strong: rgba(42, 42, 48, 0.74);
+  --material: rgba(30, 30, 34, 0.4); --material-strong: rgba(42, 42, 48, 0.74);
   --glass-blur: blur(26px) saturate(180%) brightness(0.92);
   --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 0 0 0.5px rgba(255, 255, 255, 0.1);
   --glass-edge: linear-gradient(150deg, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.1) 26%, rgba(255, 255, 255, 0.03) 55%, rgba(255, 255, 255, 0.2));
