@@ -339,7 +339,7 @@ const RETRACT = { cell: 2, rim: 0.05, fade: 0.05, rimAlpha: 0.55 };
 // How long the best routes take to draw from everyone's door to the meeting
 // point (at normal speed). Their pace is the same throughout: no easing in
 // or out (each line moves at its person's own speed along their trip).
-const ROUTE_DRAW_MS = 3000;
+const ROUTE_DRAW_MS = 2000;
 export const LINE_STYLE = {
   walk: { dash: [0.001, 2.5], cap: 'round' },   // dots
   bike: { dash: [1.5, 1.3], cap: 'butt' },      // short dashes
@@ -685,7 +685,7 @@ export class FloodAnimation {
 
   /** Stop the floods where they are: the front fades and everything left settles. */
   async settle() {
-    const ok = await this.run(380, (t) => { this.clearTop(); this.drawFronts(1 - t); });
+    const ok = await this.run(300, (t) => { this.clearTop(); this.drawFronts(1 - t); });
     for (const f of this.shown) this.freeze(f);
     this.clearTop();
     if (ok) this.snapshotFloods();
@@ -820,8 +820,8 @@ export class FloodAnimation {
     }))) return false;
     this.drawRetract(1);
     onArrive?.();
-    if (!(await this.run(400, (t) => { this.gather = easeInOut(t); this.drawTop(); }))) return false;
-    return this.run(750);
+    if (!(await this.run(350, (t) => { this.gather = easeInOut(t); this.drawTop(); }))) return false;
+    return this.run(300);
   }
 
   /**
@@ -1012,7 +1012,7 @@ export class FloodAnimation {
     this.lock(false);
     this.baseCanvas.classList.remove('on');
     this.floodCanvas.style.opacity = '0';
-    const ok = await this.run(550, (t) => { this.glow = 1 - t; this.drawTop(); });
+    const ok = await this.run(450, (t) => { this.glow = 1 - t; this.drawTop(); });
     this.baseCanvas.remove();
     this.floodCanvas.remove();
     this.glowCanvas.remove();

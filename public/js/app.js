@@ -22,6 +22,7 @@ import { MODES, ATTRIBUTION, getDirections, getTravelTimes, getCheckTimes, getTr
 
 const COLORS = ['#007aff', '#ff9500', '#34c759', '#af52de', '#ff3b30', '#30b0c7', '#5856d6', '#ff2d55', '#a2845e', '#8e8e93'];
 const PACE = { slow: 1.45, normal: 1, fast: 0.6 }; // how long the search animation takes
+const ROUTES_GRACE = 800; // ms the routes are waited for once the floods have met (see findPlaces)
 // How far around the meeting point to look for places (metres): the slider's ends and steps, and where it starts.
 const RADIUS = { min: 100, max: 1000, step: 10, start: 800 };
 const PRICE = { 'Cheap Eats': '£', 'Mid Range': '££', 'Fine Dining': '£££' };
@@ -2330,7 +2331,8 @@ async function findPlaces({ replay = false } = {}) {
     // to one a group can meet at (see anchor.js), then its name and
     // everyone's route there.
     const poisPromise = prev?.pois ? Promise.resolve() : loadPois(search, ctrl.signal);
-    const anchorP = prev ? Promise.resolve(meet) : withTimeout(poisPromise, 6000).catch(() => {}).then(() => {
+    // (The floods take about 3 seconds: the places are waited for about a second longer, at most.)
+    const anchorP = prev ? Promise.resolve(meet) : withTimeout(poisPromise, 4000).catch(() => {}).then(() => {
       const a = pickAnchor(spot, search.pois);
       if (a) {
         search.anchor = a;
@@ -2354,15 +2356,31 @@ async function findPlaces({ replay = false } = {}) {
     const routeWait = (i) => (road(people[i]) && local?.ok ? 3000 + inTurn
       : (meeting.approx || meeting.real?.[i] === false ? 4000 : 10000) + (road(people[i]) ? inTurn : 0));
     const localRoute = (p, m) => (road(p) && local?.ok ? local.directions(p.mode, p, m).catch(() => null) : null);
+    const came = people.map(() => undefined); // (each route as it comes)
     const routesP = search.routes ? Promise.resolve(search.routes)
-      : anchorP.then((m) => Promise.all(people.map(async (p, i) => (await withTimeout(getDirections(p.mode, p, m, { signal: ctrl.signal, ...at }), routeWait(i)).catch(() => null)) || localRoute(p, m))));
+      : anchorP.then((m) => Promise.all(people.map(async (p, i) => (came[i] = (await withTimeout(getDirections(p.mode, p, m, { signal: ctrl.signal, ...at }), routeWait(i)).catch(() => null)) || await localRoute(p, m)))));
     status('Finding everyone’s routes…');
     const ok2 = await fx.allAtOnce(spot);
     if (!ok2 || !live()) return;
+    // Once the floods meet, the meeting point is shown straight away. Routes
+    // still on their way are waited for only a moment: the animation goes on
+    // with the ones that are here, and for the rest a route along the streets
+    // here (or a straight line); the real ones are kept for the results.
     await anchorP;
-    search.routes = await routesP;
-    // The meeting point's name, if it comes soon.
-    await Promise.race([areaP, new Promise((r) => setTimeout(r, 1200))]);
+    const soon = (ms) => new Promise((r) => setTimeout(() => r(null), ms));
+    const routes = await Promise.race([routesP, soon(ROUTES_GRACE)]);
+    if (!live()) return;
+    if (routes) search.routes = routes;
+    else {
+      search.routes = await Promise.all(people.map(async (p, i) => (came[i] !== undefined ? came[i] : (await localRoute(p, meet)) || null)));
+      routesP.then((all) => {
+        if (state.search !== search) return;
+        search.routes = all;
+        if (state.view === 'results') render({ keepScroll: true });
+      });
+    }
+    // The meeting point's name (a place's, mostly; else the street's, if it comes in a moment).
+    if (!search.anchor) await Promise.race([areaP, soon(600)]);
     if (!live()) return;
 
     // The meeting point, then everyone travels there along their route.
@@ -2372,13 +2390,12 @@ async function findPlaces({ replay = false } = {}) {
       zIndexOffset: 1000,
     }).bindTooltip(esc(name === 'the middle' ? 'Meeting point' : name), { permanent: true, direction: 'bottom', className: 'label meet-label', offset: [0, 14] }).addTo(resultLayer);
     const times = people.map((p, i) => tripSeconds(search.routes[i], meeting.times[i]));
-    setHud(`Longest trip: ${mins(Math.max(...times))}`);
-    status('Searching…');
+    setHud(`Meet near ${name}`);
+    setStatus('Found the fairest spot', { skip: true, spinner: false });
     const tracks = people.map((p, i) => trackFor(p, search.routes[i], meet, meeting.times[i]));
     const ok3 = await fx.reveal(meet, tracks, {
       onArrive: () => {
         pin.getElement()?.classList.add('hop'); // a little hop for joy
-        setHud(`Meet near ${name}`);
         people.forEach((p, i) => setPill(i, pillText(p, mins(times[i]))));
       },
     });
