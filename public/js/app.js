@@ -952,14 +952,31 @@ const held = { on: false, max: 0, h: 0, frame: 0 };
 function sheetAt(y) {
   const t = y ? `translateY(${y}px)` : '';
   $('#panel').style.transform = t;
+  $('#panel').style.clipPath = y ? footClip(y) : '';
   $('#panel-fade').style.transform = y ? `translateY(${-y}px)` : '';
   $('#panel-ride').style.transform = t;
+}
+/**
+ * Moved down by `y` like that, the sheet's own foot is lower than it shows, often off the
+ * bottom of the screen, where its straight sides would run into the screen's rounded
+ * corners. So it is cut off where its foot is when it isn't moving (just above the bottom
+ * of the screen), with the same rounded corners, and looks as if it grows and shrinks.
+ * (Pulled all the way up it meets the screen's edges, and is left as it is.) Above its
+ * top, room for its shadow.
+ */
+function footClip(y) {
+  if ($('#panel').classList.contains('edge')) return 'none';
+  const root = document.documentElement;
+  const screenR = parseFloat(getComputedStyle(root).getPropertyValue('--screen-r')) || 0;
+  const r = root.classList.contains('ios-app') ? Math.max(34, screenR - 8) : 34; // (as .panel's bottom corners in styles.css)
+  return `inset(-80px 0 ${Math.max(0, y)}px 0 round 0 0 ${r}px ${r}px)`;
 }
 /** The same, sliding from `from` to `to` (see settleSheet). */
 function slideSheet(from, to) {
   const k = (y) => ({ transform: y ? `translateY(${y}px)` : 'none' });
+  const cut = (y) => ({ ...k(y), clipPath: footClip(y) });
   return [
-    $('#panel').animate([k(from), k(to)], SETTLE),
+    $('#panel').animate([cut(from), cut(to)], SETTLE),
     $('#panel-fade').animate([k(-from), k(-to)], SETTLE),
     $('#panel-ride').animate([k(from), k(to)], SETTLE),
   ];
