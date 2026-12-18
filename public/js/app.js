@@ -3471,7 +3471,7 @@ function drawDirections() {
 
 const legChip = (l) => (isWalkLeg(l)
   ? `<span class="walk-chip">${glyph('walk', 12)}${Math.max(1, Math.round(l.duration / 60))}</span>`
-  : `<span class="line-badge" style="background:${l.color || '#8e8e93'};color:${l.textColor}">${esc(l.line || vehicleName(l.mode))}</span>`);
+  : `<span class="line-badge" style="background:${l.color || '#8e8e93'};color:${l.textColor}">${esc(l.line || vehicleName(l))}</span>`);
 
 function dirRow(person, i, d) {
   const dir = state.dir;
@@ -3524,7 +3524,7 @@ function itinerary(person, i, r) {
     }
     return `<li class="leg ride" style="--line:${l.color || '#8e8e93'}"><span class="t">${clock(l.from.time)}</span><span class="rail"></span><div class="what">
       <b>${esc(l.from.name)}</b>
-      <div class="ride-line"><span class="line-badge" style="background:${l.color || '#8e8e93'};color:${l.textColor}">${esc(l.line || vehicleName(l.mode))}</span> ${esc(vehicleName(l.mode))}${l.headsign ? ` towards ${esc(l.headsign)}` : ''}</div>
+      <div class="ride-line"><span class="line-badge" style="background:${l.color || '#8e8e93'};color:${l.textColor}">${esc(l.line || vehicleName(l))}</span> ${esc(vehicleName(l))}${l.headsign ? ` towards ${esc(l.headsign)}` : ''}</div>
       <div class="footnote">${l.stops + 1} stop${l.stops ? 's' : ''} · ${mins(l.duration)}${l.realTime ? ' · live times' : ''}${l.agency ? ` · ${esc(l.agency)}` : ''}</div>
       <div class="footnote">Get off at <b>${esc(l.to.name)}</b> · ${clock(l.to.time)}</div></div></li>`;
   }).join('');

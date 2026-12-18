@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  decodePolyline, normalizeOsrm, normalizeOsrmTable, normalizeTransit, transitUrl, osrmTableUrl, osrmRouteUrl, isWalkLeg,
+  decodePolyline, normalizeOsrm, normalizeOsrmTable, normalizeTransit, transitUrl, osrmTableUrl, osrmRouteUrl, isWalkLeg, vehicleName,
 } from '../../public/js/directions.js';
 import { simplify, lineLength } from '../../public/js/geo.js';
 
@@ -76,6 +76,45 @@ test('public transport: options, line names and colours, walking legs, geometry'
   assert.ok(best.legs.some(isWalkLeg), 'includes walking to and from stops');
   assert.ok(best.legs.every((l) => l.geometry.every(inLondon)));
   assert.equal(best.legs[0].from.name, 'Start', 'START becomes a friendly name');
+});
+
+test('a subway ride is called what people there call it', () => {
+  // London (Transitous): "Bakerloo Underground towards Elephant & Castle".
+  const rides = normalizeTransit(fixture('transitous-plan.json')).options.flatMap((o) => o.legs).filter((l) => l.mode === 'SUBWAY');
+  assert.ok(rides.length >= 2);
+  for (const l of rides) assert.equal(vehicleName(l), 'Underground', l.agency);
+
+  const subway = (agency, lat, lon) => vehicleName({ mode: 'SUBWAY', agency, from: { lat, lon } });
+  // The operator's own name says it.
+  assert.equal(subway('London Underground', 51.52, -0.16), 'Underground');
+  assert.equal(subway('SPT Subway', 55.86, -4.25), 'Subway', 'Glasgow');
+  assert.equal(subway('Tyne and Wear Metro', 54.97, -1.61), 'Metro', 'Newcastle');
+  assert.equal(subway('Metro - Los Angeles', 34.05, -118.25), 'Metro', 'LA says Metro');
+  // A few operators by name.
+  assert.equal(subway('Transport for London', 51.52, -0.16), 'Underground');
+  assert.equal(subway('TfL', 51.52, -0.16), 'Underground');
+  assert.equal(subway('Toronto Transit Commission', 43.65, -79.38), 'Subway');
+  assert.equal(subway('Washington Metropolitan Area Transit Authority', 38.9, -77.03), 'Metro', 'DC says Metro');
+  // Then by country: the United States says Subway…
+  assert.equal(subway('MTA New York City Transit', 40.75, -73.99), 'Subway');
+  assert.equal(subway('Metropolitan Transportation Authority', 40.75, -73.99), 'Subway', '"Metropolitan" is not "Metro"');
+  assert.equal(subway('Massachusetts Bay Transportation Authority', 42.36, -71.06), 'Subway');
+  assert.equal(subway('Chicago Transit Authority', 41.88, -87.63), 'Subway');
+  assert.equal(subway('Miami-Dade Transit', 25.77, -80.19), 'Subway');
+  assert.equal(subway('', 40.75, -73.99), 'Subway', 'no operator name: the place decides');
+  // …and everywhere else, Metro.
+  assert.equal(subway('RATP', 48.86, 2.35), 'Metro', 'Paris');
+  assert.equal(subway('Société de transport de Montréal', 45.5, -73.57), 'Metro', 'Montreal');
+  assert.equal(subway('Sistema de Transporte Colectivo', 19.43, -99.13), 'Metro', 'Mexico City');
+  assert.equal(subway('STC', 25.67, -100.31), 'Metro', 'Monterrey');
+  assert.equal(subway('Tokyo Metro', 35.68, 139.77), 'Metro');
+  assert.equal(subway('', null, null), 'Metro', 'nothing to go on');
+
+  // Other rides keep their one word.
+  assert.equal(vehicleName({ mode: 'BUS', agency: 'MTA New York City Transit', from: { lat: 40.75, lon: -73.99 } }), 'Bus');
+  assert.equal(vehicleName({ mode: 'SUBURBAN' }), 'Train');
+  assert.equal(vehicleName({ mode: 'NEW_THING' }), 'Transit');
+  assert.equal(vehicleName(), 'Transit');
 });
 
 test('arrive-by puts the latest departure first', () => {

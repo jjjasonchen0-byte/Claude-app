@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGoogle, normalizeGoogleRoute, normalizeGoogleMatrix, normalizeGooglePlace, routeRequest, routeFields } from '../../lib/google.js';
-import { decodePolyline } from '../../public/js/directions.js';
+import { decodePolyline, vehicleName } from '../../public/js/directions.js';
 
 // "_p~iF~ps|U_ulLnnqC_mqNvxq`@" is Google's example polyline: (38.5,-120.2) (40.7,-120.95) (43.252,-126.453).
 const POLY = { encodedPolyline: '_p~iF~ps|U_ulLnnqC_mqNvxq`@' };
@@ -49,6 +49,18 @@ test('a transit route becomes walking and riding legs with real stops, lines and
   assert.equal(o.duration, 23 * 60);
   assert.equal(o.transfers, 0);
   assert.deepEqual(ride.geometry, decodePolyline(POLY.encodedPolyline));
+});
+
+test('a New York subway ride reads "N Subway towards …", not "Underground"', () => {
+  const route = transitRoute('2026-11-12T13:05:00Z', '2026-11-12T13:31:00Z');
+  const ride = route.legs[0].steps[2].transitDetails;
+  ride.stopDetails.departureStop = { name: '34 St-Herald Sq', location: at(40.7497, -73.9877) };
+  ride.stopDetails.arrivalStop = { name: 'Atlantic Av-Barclays Ctr', location: at(40.6845, -73.9779) };
+  ride.headsign = 'Coney Island-Stillwell Av';
+  ride.transitLine = { name: 'Broadway Express', nameShort: 'N', color: '#fccc0a', textColor: '#000000', agencies: [{ name: 'MTA New York City Transit' }], vehicle: { type: 'SUBWAY', name: { text: 'Subway' } } };
+  const leg = normalizeGoogleRoute({ routes: [route] }, 'transit').options[0].legs[1];
+  // The itinerary row: line badge, vehicle, "towards" the headsign (see itinerary() in app.js).
+  assert.equal(`${leg.line} ${vehicleName(leg)} towards ${leg.headsign}`, 'N Subway towards Coney Island-Stillwell Av');
 });
 
 test('several transit routes: the earliest arrival first (latest departure when arriving by a time)', () => {

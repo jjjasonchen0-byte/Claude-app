@@ -140,11 +140,34 @@ export function normalizeOsrmTable(json) {
 }
 
 const VEHICLE = {
-  BUS: 'Bus', COACH: 'Coach', TRAM: 'Tram', SUBWAY: 'Underground', METRO: 'Metro', FERRY: 'Ferry', AIRPLANE: 'Flight',
+  BUS: 'Bus', COACH: 'Coach', TRAM: 'Tram', METRO: 'Metro', FERRY: 'Ferry', AIRPLANE: 'Flight',
   RAIL: 'Train', HIGHSPEED_RAIL: 'Train', LONG_DISTANCE: 'Train', NIGHT_RAIL: 'Night train', REGIONAL_FAST_RAIL: 'Train',
   REGIONAL_RAIL: 'Train', SUBURBAN: 'Train', FUNICULAR: 'Funicular', AERIAL_LIFT: 'Cable car', ODM: 'On-demand', OTHER: 'Transit',
 };
-export const vehicleName = (mode) => VEHICLE[mode] || 'Transit';
+
+// A subway goes by the word people use where it runs. The operator's own name
+// usually says it ("London Underground", "Glasgow Subway", "LA Metro"); a few
+// operators need naming; past those it goes by country: "Subway" in the
+// United States, "Metro" everywhere else.
+const SUBWAY_OPERATORS = [
+  [/\b(?:TfL|Transport for London)\b/i, 'Underground'],
+  [/\b(?:TTC|Toronto Transit)\b/i, 'Subway'],
+  [/\b(?:WMATA|Washington Metropolitan)\b/i, 'Metro'],
+];
+// The lower 48 states as [south, north, west, east] boxes, leaving out Monterrey, Montreal and Ottawa.
+const USA = [[28, 45, -125, -66.9], [24.5, 31, -88, -79.8], [45, 49, -125, -80]];
+const inUsa = ({ lat, lon } = {}) => USA.some(([s, n, w, e]) => lat >= s && lat <= n && lon >= w && lon <= e);
+
+function subwayWord({ agency = '', from } = {}) {
+  const own = /\b(underground|subway|metro)(?!pol)/i.exec(agency)?.[1]; // not "Metropolitan Transportation Authority"
+  if (own) return own[0].toUpperCase() + own.slice(1).toLowerCase();
+  const named = SUBWAY_OPERATORS.find(([re]) => re.test(agency));
+  if (named) return named[1];
+  return inUsa(from) ? 'Subway' : 'Metro';
+}
+
+/** What a ride is called in the itinerary ("Bus", "Train", "Subway", "Underground"…), from its leg. */
+export const vehicleName = (leg = {}) => (leg.mode === 'SUBWAY' ? subwayWord(leg) : VEHICLE[leg.mode] || 'Transit');
 export const isWalkLeg = (leg) => leg.mode === 'WALK' || leg.mode === 'BIKE' || leg.mode === 'CAR';
 
 const place = (p, fallback) => ({
