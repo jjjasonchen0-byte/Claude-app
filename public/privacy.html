@@ -201,7 +201,7 @@
     const forget = document.getElementById('forget-all');
     forget.addEventListener('click', () => {
       if (!confirm('Delete your starting point, the people you added, kept addresses, past meetups and settings from this device?')) return;
-      try { localStorage.removeItem('meet-guest-v1'); } catch { /* nothing could be saved here either */ }
+      try { localStorage.removeItem('meet-guest-v1'); localStorage.removeItem('meet-tour'); } catch { /* nothing could be saved here either */ }
       forget.hidden = true;
       document.getElementById('forget-done').hidden = false;
     });

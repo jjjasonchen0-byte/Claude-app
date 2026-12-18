@@ -14,6 +14,7 @@ try {
   // The page's only outside files: Leaflet from a CDN (served locally here) and a font.
   await ctx.route('https://cdnjs.cloudflare.com/**', (r) => r.fulfill({ path: path.join(root, 'node_modules/leaflet/dist/leaflet.js'), contentType: 'text/javascript' }));
   await ctx.route('https://fonts.googleapis.com/**', (r) => r.fulfill({ body: '', contentType: 'text/css' }));
+  await ctx.addInitScript(() => { try { localStorage.setItem('meet-tour', 'done'); } catch { /* none */ } }); // (the first-time tour seen)
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));

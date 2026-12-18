@@ -71,6 +71,8 @@ const TILE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAQAAAAEAAQMAAABmvDolAAAAA1BMVE
 // ---- run ---------------------------------------------------------------------
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 820 }, deviceScaleFactor: 1, locale: 'en-AU' });
+// The first-time tour seen already (it has its own check at the end, at /?tourtest).
+await ctx.addInitScript(() => { try { if (!location.search.includes('tourtest')) localStorage.setItem('meet-tour', 'done'); } catch { /* none */ } });
 // The base map: a plain stand-in style for the vector map (and tiles for the no-WebGL fallback).
 // The same tiles give the search animation its streets.
 let streetTiles = 0;
@@ -530,10 +532,10 @@ try {
   assert.notEqual(await page.inputValue('#share-text'), text, 'the message has the time');
   await shot('08-share');
 
-  // The menu button opens out into Settings and Saved. History is in Settings; there's nothing to sign in to.
+  // The menu button opens out into Settings, Saved and the tour again. History is in Settings; there's nothing to sign in to.
   await page.click('#btn-menu');
   await page.waitForSelector('#top-menu:not([hidden]) [data-open=settings]');
-  assert.deepEqual((await page.locator('#top-menu .menu-item > span:first-of-type').allTextContents()), ['Settings', 'Saved']);
+  assert.deepEqual((await page.locator('#top-menu .menu-item > span:first-of-type').allTextContents()), ['Settings', 'Saved', 'How it works']);
   assert.equal(await page.textContent('#saved-count'), '1', 'one address saved');
   await page.click('#top-menu [data-open=settings]');
   await page.waitForSelector('#top-menu', { state: 'hidden' });
@@ -738,6 +740,63 @@ try {
   await legal.waitForSelector('#forget-done:not([hidden])');
   assert.equal(await legal.evaluate(() => localStorage.getItem('meet-guest-v1')), null, 'deleted from this device');
   await legal.close();
+
+  // The tour, the first time only: on the start screen, where to begin (Skip tour, or Got it: the rest once
+  // the map is showing); then round Who's meeting a step at a time, the rest blurred behind a hole cut round
+  // each thing; not again after that. Skip ends it at any step.
+  const tp = await ctx.newPage();
+  tp.on('pageerror', (e) => errors.push(e.message));
+  await tp.setViewportSize({ width: 390, height: 844 });
+  await tp.goto(`http://localhost:${PORT}/privacy`);
+  await tp.evaluate(() => localStorage.clear());
+  await tp.goto(`http://localhost:${PORT}/?tourtest`);
+  await tp.waitForSelector('#screen-home:not([hidden]) ~ .tour.on, .tour.on');
+  assert.equal(await tp.textContent('.tour-title'), 'Welcome to Meet');
+  assert.deepEqual([await tp.textContent('.tour-skip'), await tp.textContent('.tour-next')], ['Skip tour', 'Got it']);
+  assert.match(await tp.evaluate(() => document.querySelector('.tour-veil').style.clipPath), /^path\(evenodd/, 'a hole cut round the address box');
+  await tp.click('.tour-next');
+  await tp.waitForSelector('.tour', { state: 'detached' });
+  await tp.evaluate(async (a) => {
+    const { api, onUser } = window.__meet;
+    await api.updateMe({ home: { address: `${a.home.name}, ${a.home.city}`, lat: a.home.lat, lon: a.home.lon } });
+    await api.addPlace({ address: `${a.sam.name}, ${a.sam.city}`, lat: a.sam.lat, lon: a.sam.lon, nickname: 'Sam' });
+    onUser((await api.me()).user);
+  }, ADDRESSES);
+  await tp.waitForSelector('.tour.on', { timeout: 8000 });
+  const titles = [];
+  for (let n = 0; n < 12; n++) {
+    await tp.waitForFunction((was) => !document.querySelector('.tour.changing') && document.querySelector('.tour-title')?.textContent !== was, titles.at(-1));
+    titles.push(await tp.textContent('.tour-title'));
+    if (await tp.isHidden('.tour-skip')) break;
+    await tp.click('.tour-next');
+  }
+  assert.deepEqual(titles, ['Who’s meeting', 'How they get there', 'Add a friend', 'When you’re leaving', 'Let’s meet', 'Pull it up or down', 'Menu']);
+  assert.equal(await tp.textContent('.tour-next'), 'Done');
+  await tp.click('.tour-next');
+  await tp.waitForSelector('.tour', { state: 'detached' });
+  assert.equal(await tp.evaluate(() => localStorage.getItem('meet-tour')), 'done');
+  await tp.reload();
+  await tp.waitForSelector('#panel-body [data-action=find]');
+  await tp.waitForTimeout(1600);
+  assert.equal(await tp.locator('.tour').count(), 0, 'not again');
+  // Someone who had the app before the tour: it opens with a welcome in the middle of the screen; Skip ends it.
+  await tp.evaluate(() => localStorage.removeItem('meet-tour'));
+  await tp.reload();
+  await tp.waitForSelector('.tour.on', { timeout: 8000 });
+  await tp.waitForTimeout(600);
+  assert.equal(await tp.getAttribute('.tour-bubble', 'data-side'), 'mid');
+  await tp.click('.tour-next');
+  await tp.waitForFunction(() => !document.querySelector('.tour.changing') && document.querySelector('.tour-title')?.textContent === 'Who’s meeting');
+  await tp.click('.tour-skip');
+  await tp.waitForSelector('.tour', { state: 'detached' });
+  assert.equal(await tp.evaluate(() => localStorage.getItem('meet-tour')), 'done', 'skipped: not again either');
+  // And from the menu, whenever wanted.
+  await tp.click('#btn-menu');
+  await tp.click('#top-menu [data-tour]');
+  await tp.waitForSelector('.tour.on');
+  await tp.keyboard.press('Escape');
+  await tp.waitForSelector('.tour', { state: 'detached' });
+  await tp.close();
 
   assert.ok(routingAsked > 0, 'walking, cycling and driving routes came straight from the routing service');
   assert.equal(tablesAsked, 0, 'travel times for finding the spot and for lists of places were worked out over the streets loaded, not asked for');

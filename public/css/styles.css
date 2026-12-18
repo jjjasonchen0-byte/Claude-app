@@ -1157,6 +1157,53 @@ img.broken { display: none; }
 .lb-next { right: 16px; top: 50%; transform: translateY(-50%); }
 @media (max-width: 759px) { .lb-prev, .lb-next { display: none !important; } }
 
+/* ---------------------------------------------------------------- the tour (see tour.js) */
+/* The first time the app is opened: one thing picked out, everything else blurred and dimmed behind it (a hole
+   cut in the veil round it), and a bubble beside it saying what it's for. Over everything, taking every tap. */
+.tour {
+  --tour-dim: rgba(12, 14, 24, 0.3); --tour-bubble: #ffffff; --tour-glow: rgba(0, 122, 255, 0.35);
+  position: fixed; inset: 0; z-index: 1900; touch-action: none; -webkit-user-select: none; user-select: none;
+  padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px); /* (read by tour.js: where the bubble keeps clear of) */
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .tour { --tour-dim: rgba(0, 0, 0, 0.5); --tour-bubble: #2c2c2e; --tour-glow: rgba(10, 132, 255, 0.45); } }
+:root[data-theme="dark"] .tour { --tour-dim: rgba(0, 0, 0, 0.5); --tour-bubble: #2c2c2e; --tour-glow: rgba(10, 132, 255, 0.45); }
+.tour-veil {
+  position: absolute; inset: 0; background: var(--tour-dim); opacity: 0; transition: opacity 0.35s ease;
+  -webkit-backdrop-filter: blur(7px) saturate(110%); backdrop-filter: blur(7px) saturate(110%);
+}
+.tour-ring {
+  position: absolute; left: 0; top: 0; pointer-events: none; opacity: 0; transition: opacity 0.35s ease;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.95), 0 0 0 2px var(--tour-glow); animation: tour-glow 1.8s ease-in-out infinite;
+}
+@keyframes tour-glow { 50% { box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.95), 0 0 0 9px transparent, 0 0 18px 4px var(--tour-glow); } }
+.tour-bubble {
+  position: absolute; left: 0; top: 0; width: min(340px, calc(100vw - 32px)); padding: 18px 18px 12px; border-radius: 24px;
+  background: var(--tour-bubble); color: var(--text); filter: drop-shadow(0 12px 28px rgba(0, 0, 0, 0.2)) drop-shadow(0 2px 6px rgba(0, 0, 0, 0.08));
+  opacity: 0; scale: 0.9; transition: opacity 0.3s ease, scale 0.42s cubic-bezier(0.3, 1.35, 0.5, 1), transform 0.28s cubic-bezier(0.32, 0.72, 0, 1);
+  -webkit-user-select: text; user-select: text; touch-action: manipulation;
+}
+.tour.on .tour-veil, .tour.on .tour-ring { opacity: 1; }
+.tour.on .tour-bubble { opacity: 1; scale: 1; }
+.tour.leaving .tour-veil, .tour.leaving .tour-ring, .tour.leaving .tour-bubble { opacity: 0; transition-duration: 0.25s; }
+.tour.leaving .tour-bubble { scale: 0.96; }
+.tour-tail { position: absolute; top: -11px; fill: var(--tour-bubble); }
+.tour-bubble[data-side="above"] .tour-tail { top: auto; bottom: -11px; transform: rotate(180deg); }
+.tour-bubble[data-side="mid"] .tour-tail, .tour-bubble[data-side^="over"] .tour-tail { display: none; }
+.tour-content, .tour-actions { transition: opacity 0.16s ease; }
+.tour.changing .tour-content, .tour.changing .tour-actions { opacity: 0; }
+.tour-title { margin: 0 0 6px; font: 600 18px/1.25 var(--font-display); letter-spacing: -0.01em; }
+.tour-text { margin: 0; font-size: 15px; line-height: 1.42; color: var(--text-2); }
+.tour-actions { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; margin-top: 14px; }
+.tour-skip { justify-self: start; border: 0; background: none; padding: 10px 6px; margin-left: -6px; font-size: 15px; font-weight: 600; color: var(--text-2); }
+.tour-skip, .tour-next { white-space: nowrap; }
+.tour-next { justify-self: end; min-height: 40px; padding: 8px 20px; }
+.tour-dots { display: flex; gap: 5px; justify-self: center; }
+.tour-dots i { width: 6px; height: 6px; border-radius: 3px; background: var(--text-3); transition: width 0.25s, background-color 0.25s; }
+.tour-dots i.on { width: 16px; background: var(--accent); }
+@media (prefers-reduced-motion: reduce) {
+  .tour-veil, .tour-ring, .tour-bubble, .tour-content, .tour-actions { transition: none; animation: none; }
+}
+
 /* ---------------------------------------------------------------- richer colours */
 /* Each person's colour as a soft gradient or tint, where the browser can mix colours (not Safari before 16.2;
    there the plain colour above is used). Kept last so it wins over the plain rules. */

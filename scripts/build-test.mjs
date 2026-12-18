@@ -101,6 +101,7 @@ const modules = [
   ['directions', 'public/js/directions.js'],
   ['rated', 'public/js/rated.js'],
   ['share', 'public/js/share.js'],
+  ['tour', 'public/js/tour.js'],
   ['sydney-data', 'scripts/sydney/sydney-data.js'],
   ['demo', 'public/js/demo.js'],
 ];

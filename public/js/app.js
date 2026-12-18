@@ -16,6 +16,7 @@ import { pickAnchor } from './anchor.js';
 import { loadPlacesKit, placeIdFor, rowPhoto, placeCard, samePlace } from './placeskit.js';
 import { mapLinks, shareText, messagingLinks, nativeShare, copyText, calendarInvite, calendarLink, download } from './share.js';
 import { NATIVE, server, openPage, feel, statusBar, keyboardInset } from './native.js';
+import { runTour, tourSeen, setTourSeen, touring } from './tour.js';
 import { MODES, ATTRIBUTION, getDirections, getTravelTimes, getCheckTimes, getTransitReach, useGoogle, usingGoogle, navLinks, vehicleName, isWalkLeg } from './directions.js';
 
 // ---------------------------------------------------------------- constants
@@ -414,6 +415,7 @@ function showHomeScreen(cancellable, { focus = true } = {}) {
   // screen it waits for a tap (the on-screen keyboard would cover half the page unasked).
   // (Not when just going back there with the wordmark: the saved addresses it opens would cover Cancel.)
   if (focus && window.matchMedia('(hover: hover) and (pointer: fine)').matches) setTimeout(() => homeSearchCtl.input.focus(), 50);
+  if (!cancellable && !tourSeen()) setTimeout(homeTour, 650);
 }
 
 async function saveHome(loc) {
@@ -1259,7 +1261,122 @@ function enterMain(recentre = false) {
     }
   }, 0);
   setView('people');
+  if (tourSeen() !== 'done') setTimeout(() => { if (tourSeen() !== 'done') mainTour(); }, 1100);
 }
+
+// ---------------------------------------------------------------- the tour (the first time the app is opened)
+
+/** On the start screen, the very first time: what Meet is for, and where to begin. */
+function homeTour() {
+  if (tourSeen() || touring() || $('#screen-home').hidden) return;
+  runTour([{
+    target: () => $('#home-input'),
+    title: 'Welcome to Meet',
+    text: 'Find a place to meet that’s fair for everyone. First, where will you be starting from? Your addresses stay on this device.',
+    next: 'Got it',
+    pad: 10,
+  }], {
+    skipLabel: 'Skip tour',
+    onEnd: (finished) => {
+      setTourSeen(finished ? 'main' : 'done'); // (got it: the rest of the tour once the map is showing)
+      if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) homeSearchCtl.input.focus();
+    },
+  });
+}
+
+/**
+ * Round Who's meeting: the people, how they travel, adding someone, when you're leaving,
+ * Let's meet, the sheet (on a phone) and the menu. On a phone the sheet is pulled up as far
+ * as it needs to be for each, and put back where it was at the end.
+ */
+function mainTour({ again = false } = {}) {
+  if (touring() || state.view !== 'people' || $('#screen-main').hidden || !$('#drawer').hidden) return;
+  const body = $('#panel-body');
+  const phone = isMobile();
+  const wasSnap = sheet.snap, wasChosen = sheet.chosen;
+  // (on a phone: the sheet at a size, then what's wanted scrolled into sight in it, clear of the foot)
+  const bring = async (sel, snap) => {
+    if (phone && snap && sheet.snap !== snap) { settleSheet(snap); await wait(440); }
+    const el = $(sel, body);
+    if (!el) return;
+    const b = body.getBoundingClientRect(), r = el.getBoundingClientRect();
+    const low = b.bottom - parseFloat(getComputedStyle(body).paddingBottom) - 8, high = b.top + 36;
+    const by = r.bottom > low ? Math.min(r.bottom - low, r.top - high) : r.top < high ? r.top - high : 0;
+    if (Math.abs(by) > 1) { body.scrollTo({ top: body.scrollTop + by, behavior: reducedMotion() ? 'auto' : 'smooth' }); await wait(340); }
+  };
+  // (back to the top of the list, and the sheet to a size, both at once)
+  const top = async (snap) => {
+    let ms = 0;
+    if (body.scrollTop > 0) { body.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' }); ms = 300; }
+    if (phone && snap && sheet.snap !== snap) { settleSheet(snap); ms = 440; }
+    await wait(ms);
+  };
+  const steps = [
+    ...(tourSeen() === 'main' && !again ? [] : [{
+      title: again ? 'How Meet works' : 'Welcome to Meet',
+      text: 'Meet finds a place that’s fair for everyone: the streets flood out from each person’s address, and where they meet is the spot. Here’s a quick look round.',
+      next: 'Show me',
+    }]),
+    {
+      target: () => $('.group.people', body),
+      before: () => top(phone ? 'mid' : null),
+      title: 'Who’s meeting',
+      text: 'Everyone in the meetup, starting with you. Tap someone to change their name or address, and use the switch to leave them out this time.',
+    },
+    {
+      target: () => $('.person .mode-pill', body),
+      title: 'How they get there',
+      text: 'Transit, walking, cycling or driving. Each person’s trip is timed their own way.',
+      pad: 6,
+    },
+    {
+      target: () => $('.add-box', body),
+      before: () => bring('.add-box', phone ? 'mid' : null),
+      title: 'Add a friend',
+      text: 'Type their address and pick it from the list, then add their name. Or tap the map to drop a pin, and drag any pin to move it.',
+    },
+    {
+      target: () => $('.leave-row', body),
+      before: () => bring('.leave-row', 'full'),
+      title: 'When you’re leaving',
+      text: 'Now, or pick a time: trains, buses and traffic change through the day, and so do the trip times.',
+      pad: 6,
+    },
+    {
+      target: () => $('[data-action=find]', body),
+      before: () => bring('[data-action=find]', 'full'),
+      title: 'Let’s meet',
+      text: `With two or more people in, tap here. Everyone’s streets flood out at once and meet at the fairest spot, then you’ll see places to go nearby.${phone ? ' The round ▶ button above the list does the same.' : ''}`,
+    },
+    ...(phone ? [{
+      // (the top of the sheet: its bar and heading)
+      area: () => {
+        const p = $('#panel').getBoundingClientRect(), h = $('.sheet-title', body)?.getBoundingClientRect();
+        return { left: p.left, top: p.top, right: p.right, bottom: h ? h.bottom + 10 : p.top + 64, radius: 34 };
+      },
+      before: () => top('mid'),
+      title: 'Pull it up or down',
+      text: 'Drag the top of the list up to see all of it, or down to see more of the map.',
+      pad: 0,
+    }] : []),
+    {
+      target: () => $('#btn-menu'),
+      before: () => top(phone ? wasSnap : null),
+      title: 'Menu',
+      text: 'Settings, the addresses you’ve saved and your past meetups. You can see this tour again from here too.',
+      pad: 6,
+    },
+  ];
+  runTour(steps, {
+    onEnd: () => {
+      setTourSeen('done');
+      if (body.scrollTop > 0) body.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' });
+      if (phone && sheet.snap !== wasSnap) settleSheet(wasSnap);
+      sheet.chosen = wasChosen; // (the tour's own pulling doesn't count as the size it was last pulled to)
+    },
+  });
+}
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function setView(view) {
   state.view = view;
@@ -3826,7 +3943,7 @@ async function saveSettings(patch) {
   try { await api.updateMe({ settings: state.settings }); } catch { /* keep local */ }
 }
 
-/** The menu button's menu: Settings and Saved, growing out of the button (and back into it). */
+/** The menu button's menu: Settings, Saved and How it works, growing out of the button (and back into it). */
 function openTopMenu(open) {
   const menu = $('#top-menu'), btn = $('#btn-menu');
   setTimeout(syncBack, 0);
@@ -3889,6 +4006,13 @@ function initDrawer() {
   }
   $('#btn-menu').onclick = () => openTopMenu($('#top-menu').hidden);
   $('#top-menu').addEventListener('click', (e) => {
+    if (e.target.closest('[data-tour]')) {
+      // The tour again, round Who's meeting (back there first, as Edit people does).
+      openTopMenu(false);
+      if (state.view !== 'people') cancelSearch();
+      setTimeout(() => mainTour({ again: true }), 450);
+      return;
+    }
     const item = e.target.closest('[data-open]');
     if (!item) return;
     openTopMenu(false);
