@@ -4,7 +4,7 @@ services:
   - type: web
     name: meet
     runtime: node
-    plan: free
+    plan: starter  # paid: stays awake (the free plan sleeps after 15 minutes)
     branch: main
     buildCommand: npm ci --omit=dev
     startCommand: npm start
