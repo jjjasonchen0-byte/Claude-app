@@ -360,11 +360,10 @@ input[type=search]::-webkit-search-cancel-button { -webkit-appearance: none; }
        in app.js), so its shadow is along its top only (one below or beside it would come and go), and its
        sheen is as long however tall it is. */
     box-shadow: var(--glass-rim), var(--sheet-shadow); background-size: 100% 460px; background-repeat: no-repeat;
-    padding-bottom: max(0px, calc(env(safe-area-inset-bottom, 0px) - 8px));
     transition: height 0.32s cubic-bezier(0.2, 0.9, 0.3, 1), transform 0.7s cubic-bezier(0.32, 0.72, 0, 1),
       left 0.32s cubic-bezier(0.2, 0.9, 0.3, 1), right 0.32s cubic-bezier(0.2, 0.9, 0.3, 1), bottom 0.32s cubic-bezier(0.2, 0.9, 0.3, 1), border-radius 0.32s;
   }
-  .panel.edge { left: 0; right: 0; bottom: 0; border-radius: 34px 34px 0 0; padding-bottom: env(safe-area-inset-bottom, 0px); }
+  .panel.edge { left: 0; right: 0; bottom: 0; border-radius: 34px 34px 0 0; }
   /* In the iPhone app the sheet floats 8px in from the screen's own rounded corners: its bottom corners
      follow them (the screen's radius less 8px, set from the phone's size in native.js). */
   /* The phone app's keyboard over the page (see native.js): room at the sheet's foot for what's being typed in to come up above it. */
@@ -383,18 +382,19 @@ input[type=search]::-webkit-search-cancel-button { -webkit-appearance: none; }
   }
   .panel-handle span { width: 38px; height: 5px; border-radius: 3px; background: var(--text-3); }
   .panel-handle:active { cursor: grabbing; }
-  /* (and fades as it goes, so the pull tab stays clear; at the foot, see .panel-fade) */
-  .panel-body {
+  /* (and fades as it goes, so the pull tab stays clear. At the foot it isn't faded: the sheet's rounded foot cuts it off
+     cleanly, with no haze over what is just coming into sight there, such as the box to add someone's address.) */
+  .panel-body, .page-leaving {
     -webkit-mask-image: linear-gradient(to bottom, transparent 2px, #000 24px);
     mask-image: linear-gradient(to bottom, transparent 2px, #000 24px);
   }
-  .page-leaving {
-    -webkit-mask-image: linear-gradient(to bottom, transparent 2px, #000 24px, #000 calc(100% - 18px), transparent);
-    mask-image: linear-gradient(to bottom, transparent 2px, #000 24px, #000 calc(100% - 18px), transparent);
-  }
+  .panel-fade { -webkit-mask-image: none; mask-image: none; }
   /* (each in a layer of its own, moved as a whole while the sheet moves) */
   .panel, .panel-fade, .panel-ride { will-change: transform; }
-  .panel-body { padding-top: 32px; }
+  /* What scrolls goes on down to the sheet's rounded foot (under a phone's home bar), with room at its end to
+     come up clear of the home bar. */
+  .panel-body { padding-top: 32px; padding-bottom: calc(16px + max(0px, calc(env(safe-area-inset-bottom, 0px) - 8px))); }
+  .panel.edge .panel-body { padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
   .leaflet-control-zoom { display: none; }
   /* The map's credits just above the sheet (see setSheet in app.js); back at the bottom while the sheet is away,
      and out of sight under it once it covers the map. */

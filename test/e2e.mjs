@@ -363,6 +363,8 @@ try {
   await page.waitForTimeout(900);
   await shot('04-converging');
   await page.waitForFunction(() => /Meet near/.test(document.querySelector('#flood-hud')?.textContent), null, { timeout: 20000 });
+  // (the place is named the moment the floods meet; each trip's time as its route gets there)
+  await page.waitForFunction(() => /· \d+ min$/.test(document.querySelectorAll('.flood-pill')[1]?.textContent), null, { timeout: 10000 });
   assert.match(await page.textContent('.flood-pill >> nth=1'), /^Sam · \d+ min$/, 'then how long their trip is');
   await page.waitForTimeout(800);
   await shot('04c-meet');
@@ -631,10 +633,19 @@ try {
   assert.ok(goBox.y + goBox.height <= sheetBox.y - 6 && goBox.y + goBox.height >= sheetBox.y - 20, `the play button just above the sheet (${goBox.y + goBox.height} / ${sheetBox.y})`);
   assert.ok(goBox.x + goBox.width >= 390 - 20 && goBox.width >= 50, 'on the right, a little larger than the round buttons');
   assert.equal((await goShown()).inert, false);
+  // Halfway up it rides on the sheet's top; all the way up (close to the top bar's buttons) it fades away.
   await page.focus('#panel-handle');
   await page.keyboard.press('ArrowUp');
   await page.waitForTimeout(600);
-  assert.deepEqual(await goShown(), { o: 0, inert: true }, 'faded away with the sheet pulled up');
+  const [midBox, goMid] = [await page.locator('#panel').boundingBox(), await page.locator('#btn-go').boundingBox()];
+  assert.ok(Math.abs(goMid.y + goMid.height - (midBox.y - 12)) <= 2, `riding on the sheet halfway up (${goMid.y + goMid.height} / ${midBox.y})`);
+  assert.deepEqual(await goShown(), { o: 1, inert: false }, 'shown halfway up');
+  await page.evaluate(() => { const b = document.querySelector('#panel-body .panel-content'); b.style.minHeight = '2000px'; }); // (enough in the list to go all the way up)
+  await page.focus('#panel-handle');
+  await page.keyboard.press('ArrowUp');
+  await page.waitForTimeout(600);
+  assert.deepEqual(await goShown(), { o: 0, inert: true }, 'faded away with the sheet pulled all the way up');
+  await page.evaluate(() => { document.querySelector('#panel-body .panel-content').style.minHeight = ''; });
   await page.focus('#panel-handle');
   await page.keyboard.press('ArrowDown');
   await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('#btn-go')).opacity) === 1);

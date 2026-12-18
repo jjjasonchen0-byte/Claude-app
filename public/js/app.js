@@ -828,13 +828,20 @@ function bringIntoSight(latlngs, signal) {
 function sheetSizes() {
   const H = $('#screen-main').clientHeight;
   const inner = $('#panel-body .panel-content');
-  // (and the room kept below what scrolls for a phone's home bar)
-  const below = parseFloat(getComputedStyle($('#panel')).paddingBottom) || 0;
   const pad = getComputedStyle($('#panel-body'));
-  // (its content from just under the pull tab to its own padding at the foot)
-  const content = parseFloat(pad.paddingTop) - 4 + (inner ? inner.offsetHeight : 200) + parseFloat(pad.paddingBottom) + 2 + below;
+  // (its content from just under the pull tab to its own padding at the foot, room for a phone's home bar included)
+  const content = parseFloat(pad.paddingTop) - 4 + (inner ? inner.offsetHeight : 200) + parseFloat(pad.paddingBottom) + 2;
+  const homeBar = parseFloat(pad.paddingBottom) - parseFloat(pad.paddingLeft); // (the padding at the foot, less its usual 16px)
   const full = Math.min(content, H - 72);
-  const mid = Math.min(Math.round(H * 0.48), full);
+  // Halfway up, and on Who's meeting a little higher if that brings the box to add someone's address
+  // into sight whole (rather than just its top showing at the foot).
+  let mid = Math.round(H * 0.48);
+  const field = inner && $('#add-search', inner);
+  if (field) {
+    const need = Math.ceil(parseFloat(pad.paddingTop) + field.getBoundingClientRect().bottom - inner.getBoundingClientRect().top + 12 + homeBar);
+    if (need > mid && need <= H * 0.58) mid = need;
+  }
+  mid = Math.min(mid, full);
   const peek = Math.min(136, mid);
   return { peek, mid, full, max: H - 72 };
 }
@@ -919,7 +926,7 @@ function typingBoxToTop() {
   // is taller, so the box stays put meanwhile; once it is there, again for that height alone.
   const content = $('.panel-content', body);
   const panel = $('#panel');
-  const coming = (sheet.target || panel.offsetHeight) - (parseFloat(getComputedStyle(panel).paddingBottom) || 0);
+  const coming = sheet.target || panel.offsetHeight;
   if (content) {
     content.style.paddingBottom = '0px';
     const cs = getComputedStyle(body);
@@ -972,15 +979,31 @@ function footClip(y) {
   const r = root.classList.contains('ios-app') ? Math.max(34, screenR - 8) : 34; // (as .panel's bottom corners in styles.css)
   return `inset(-80px 0 ${Math.max(0, y)}px 0 round 0 0 ${r}px ${r}px)`;
 }
-/** The same, sliding from `from` to `to` (see settleSheet). */
-function slideSheet(from, to) {
+/** The same, sliding from `from` to `to` (see settleSheet), with `timing` (see settleTiming). */
+function slideSheet(from, to, timing) {
   const k = (y) => ({ transform: y ? `translateY(${y}px)` : 'none' });
   const cut = (y) => ({ ...k(y), clipPath: footClip(y) });
   return [
-    $('#panel').animate([cut(from), cut(to)], SETTLE),
-    $('#panel-fade').animate([k(-from), k(-to)], SETTLE),
-    $('#panel-ride').animate([k(from), k(to)], SETTLE),
+    $('#panel').animate([cut(from), cut(to)], timing),
+    $('#panel-fade').animate([k(-from), k(-to)], timing),
+    $('#panel-ride').animate([k(from), k(to)], timing),
   ];
+}
+/**
+ * How the sheet glides `d` px (+ is up) once let go, the finger moving at `v` px/ms (+ is down):
+ * it sets off at the finger's own speed (from a standstill if the finger had stopped) and
+ * slows to a stop where it's going, without shooting off or going past it. A fast flick
+ * gets there sooner.
+ */
+function settleTiming(d, v) {
+  const dist = Math.abs(d);
+  const speed = Math.max(0, d > 0 ? -v : v); // (the finger's speed the way the sheet is going)
+  // Slowing evenly from the finger's speed to a stop takes 2 × distance ÷ speed; a slow or stopped
+  // finger: at most 420ms, setting off gently; a fast flick: at least 240ms.
+  const duration = Math.round(Math.min(420, Math.max(240, speed ? (2 * dist) / speed : 420)));
+  const s = (speed * duration) / dist; // (the curve's slope at its start: the finger's speed)
+  const [x1, y1] = s <= 3 ? [1 / 3, s / 3] : [1 / s, 1]; // (never past 1: it doesn't go past where it's going)
+  return { duration, easing: `cubic-bezier(${x1.toFixed(3)}, ${y1.toFixed(3)}, 0.667, 1)` };
 }
 function holdSheet() {
   const panel = $('#panel');
@@ -1017,9 +1040,8 @@ function moveSheet(h) {
  * it keeps the height it needs to reach the bottom of the screen on the way,
  * and takes its own at the end.
  */
-const SETTLE = { duration: 420, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1)' };
 let settling = null;
-function settleSheet(snap) {
+function settleSheet(snap, v = 0) {
   const panel = $('#panel');
   sheet.chosen = snap;
   cancelAnimationFrame(held.frame);
@@ -1036,7 +1058,8 @@ function settleSheet(snap) {
   const d = from - panel.getBoundingClientRect().top;
   if (Math.abs(d) < 1) { panel.classList.remove('settling'); return; }
   if (d < 0) panel.style.height = `${target - d}px`; // (taller for now: its foot stays off the screen until it's there)
-  const anims = d > 0 ? slideSheet(d, 0) : slideSheet(0, -d);
+  const timing = settleTiming(d, v);
+  const anims = d > 0 ? slideSheet(d, 0, timing) : slideSheet(0, -d, timing);
   const a = anims[0];
   settling = { anims, target, d };
   const done = () => {
@@ -1089,7 +1112,8 @@ function initSheet() {
   });
   const end = () => {
     if (!drag) return;
-    let snap = drag.moved ? snapFor(drag.v, held.h) : sheet.snap === 'peek' ? 'mid' : 'peek'; // (a tap toggles)
+    const v = drag.moved ? liftSpeed(drag) : 0;
+    let snap = drag.moved ? snapFor(v, held.h, drag.h) : sheet.snap === 'peek' ? 'mid' : 'peek'; // (a tap toggles)
     const giveUp = drag.moved && snap !== 'full' && panel.classList.contains('typing');
     drag = null;
     if (giveUp) {
@@ -1097,7 +1121,7 @@ function initSheet() {
       panel.classList.remove('typing');
       snap = snap === 'peek' ? 'peek' : sheet.snap === 'full' ? 'mid' : sheet.snap || 'mid';
     }
-    settleSheet(snap);
+    settleSheet(snap, v);
     if (giveUp) neverMind();
   };
   handle.addEventListener('pointerup', end);
@@ -1132,15 +1156,28 @@ function neverMind() {
   render();
 }
 
-/** Letting go of the sheet with `cur` of it showing: the next size in the direction of a flick (v: px/ms, + is down), else the nearest. */
-function snapFor(v, cur) {
+/**
+ * Letting go of the sheet with `cur` of it showing, having picked it up with `start` showing
+ * (v: the finger's speed, px/ms, + is down). It never springs back the way it came: after a
+ * flick, the next size that way; pulled further than a nudge, on to the next size the way it
+ * was being pulled (the way the finger was last going, or else overall); only a nudge goes
+ * back to the nearest.
+ */
+function snapFor(v, cur, start = cur) {
   const s = sheetSizes();
   const order = ['peek', 'mid', 'full'];
-  if (Math.abs(v) > 0.45) {
-    return v > 0 ? [...order].reverse().find((k) => s[k] < cur - 4) || 'peek' : order.find((k) => s[k] > cur + 4) || 'full';
-  }
-  return order.reduce((a, b) => (Math.abs(s[b] - cur) < Math.abs(s[a] - cur) ? b : a));
+  const up = () => order.find((k) => s[k] > cur + 4) || 'full';
+  const down = () => [...order].reverse().find((k) => s[k] < cur - 4) || 'peek';
+  if (Math.abs(v) > 0.45) return v > 0 ? down() : up();
+  const nearest = order.reduce((a, b) => (Math.abs(s[b] - cur) < Math.abs(s[a] - cur) ? b : a));
+  if (Math.abs(cur - start) < 24) return nearest;
+  const goingUp = Math.abs(v) > 0.05 ? v < 0 : cur > start;
+  const k = nearest;
+  if (goingUp) return s[k] >= cur - 4 ? k : up();
+  return s[k] <= cur + 4 ? k : down();
 }
+/** The finger's speed when it lifted: nothing if it had stopped a moment before. */
+const liftSpeed = (d) => (performance.now() - d.lastT > 90 ? 0 : d.v);
 
 /**
  * The sheet moved by its content, as on an iPhone: a finger moving up while
@@ -1192,7 +1229,8 @@ function pullFromContent(panel) {
   }, { passive: false });
   const letGo = () => {
     if (!pull?.on) { pull = null; return; }
-    const snap = snapFor(pull.v, held.h);
+    const v = liftSpeed(pull);
+    const snap = snapFor(v, held.h, pull.h);
     // A drag isn't a tap: whatever it started on isn't pressed.
     if (pull.moved) {
       const stop = (e) => { e.stopPropagation(); e.preventDefault(); };
@@ -1200,7 +1238,7 @@ function pullFromContent(panel) {
       setTimeout(() => body.removeEventListener('click', stop, { capture: true }), 400);
     }
     pull = null;
-    settleSheet(snap);
+    settleSheet(snap, v);
   };
   body.addEventListener('touchend', letGo);
   body.addEventListener('touchcancel', letGo);
