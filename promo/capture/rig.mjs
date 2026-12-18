@@ -10,6 +10,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -18,6 +19,8 @@ export const FPS = 30;
 const DT = 1000 / FPS;
 
 export const LIVE = 'https://meet-hhdt.onrender.com/';
+const OVERPASS_MIRRORS = ['https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+const OVERPASS_CACHE = path.join(REPO, 'promo/capture/.cache/overpass');
 /** The phone's safe areas, app px (the punch-hole status bar; the home indicator). */
 export const SAFE = { top: 50, bottom: 34 };
 
@@ -45,6 +48,50 @@ export async function openRig({ scale = 3, start = '2026-12-04T18:30:00-05:00', 
     const w = r.request().url().match(/inter-(\d+)/)[1];
     r.fulfill({ path: path.join(INTER, `inter-latin-${w}-normal.woff2`), contentType: 'font/woff2' });
   });
+  // The app asks overpass-api.de for nearby places; from the capture machine that host resets the
+  // connection, so its requests go to mirrors of the same service (the same data and answers), a
+  // few tries each. Each answer is kept (capture/.cache), so a re-shoot finds the same places.
+  await ctx.route('https://overpass-api.de/api/interpreter', async (r) => {
+    const body = r.request().postData() || '';
+    const file = path.join(OVERPASS_CACHE, createHash('sha1').update(body).digest('hex') + '.json');
+    if (fs.existsSync(file)) return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: fs.readFileSync(file) });
+    for (let i = 0; i < 6; i++) {
+      const url = OVERPASS_MIRRORS[i % OVERPASS_MIRRORS.length];
+      try {
+        const res = await r.fetch({ url, timeout: 25000 });
+        const text = await res.text();
+        if (res.status() === 200 && JSON.parse(text).elements) {
+          fs.mkdirSync(OVERPASS_CACHE, { recursive: true });
+          fs.writeFileSync(file, text);
+          return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: text });
+        }
+      } catch { /* the next mirror */ }
+    }
+    return r.fulfill({ status: 504, body: 'no mirror answered' });
+  });
+  // Street names for map points (photon, then Nominatim): a few tries each, and each answer kept, so
+  // every re-shoot names the meeting point the same way (a miss would show its bare coordinates).
+  const GEO_CACHE = path.join(REPO, 'promo/capture/.cache/geocode');
+  const geoRoute = async (r) => {
+    const u = r.request().url();
+    const file = path.join(GEO_CACHE, createHash('sha1').update(u).digest('hex') + '.json');
+    if (fs.existsSync(file)) return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: fs.readFileSync(file) });
+    for (let i = 0; i < 4; i++) {
+      try {
+        const res = await r.fetch({ timeout: 15000 });
+        const text = await res.text();
+        const j = res.status() === 200 ? JSON.parse(text) : null;
+        if (j && (j.features?.length || j.display_name)) {
+          fs.mkdirSync(GEO_CACHE, { recursive: true });
+          fs.writeFileSync(file, text);
+          return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: text });
+        }
+      } catch { /* again */ }
+    }
+    return r.fulfill({ status: 504, body: 'no answer' });
+  };
+  await ctx.route(/^https:\/\/photon\.komoot\.io\/reverse\?/, geoRoute);
+  await ctx.route(/^https:\/\/nominatim\.openstreetmap\.org\/reverse\?/, geoRoute);
   if (url) {
     // "Leave now" is the filmed evening, not whatever time it is where the capture runs: the routing
     // requests that would otherwise take the server's own clock carry the page's time (2 min in)
@@ -118,15 +165,18 @@ export async function openRig({ scale = 3, start = '2026-12-04T18:30:00-05:00', 
   let clip = null;
   const clips = [];
   /** Start recording frames into a named clip. */
-  function record(name) {
+  function record(name, { dry = false } = {}) {
     const dir = path.join(out, 'raw', name);
-    fs.rmSync(dir, { recursive: true, force: true });
-    fs.mkdirSync(dir, { recursive: true });
-    clip = { name, dir, n: 0 };
+    if (!dry) {
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    clip = { name, dir, n: 0, dry };
   }
   async function snap() {
     if (!clip) return;
     clip.n++;
+    if (clip.dry) return; // (a rehearsal: counted, not filmed)
     await page.screenshot({ path: path.join(clip.dir, `${String(clip.n).padStart(5, '0')}.jpg`), type: 'jpeg', quality: 93 });
   }
   /** On camera: n frames, each one step of page time and a picture of it. */
@@ -140,6 +190,7 @@ export async function openRig({ scale = 3, start = '2026-12-04T18:30:00-05:00', 
   /** Stop recording; encode the clip (a high-quality H.264 file next to the raw frames). */
   function cut() {
     if (!clip) return null;
+    if (clip.dry) { const done = clip; clip = null; return done; }
     const file = path.join(out, `${clip.name}.mp4`);
     execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', path.join(clip.dir, '%05d.jpg'),
       '-c:v', 'libx264', '-preset', 'slow', '-crf', '12', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', file]);

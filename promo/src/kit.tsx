@@ -389,8 +389,8 @@ export const Lens: React.FC<{ zoom: number; focusY?: number }> = ({ zoom, focusY
  * ~3.5f apart; leaving, the whole line lifts and blurs out. `*word*` is the accent colour.
  */
 export const Caption: React.FC<{
-  text: string; at: number; out?: number; top?: number; size?: number; weight?: number; color?: string; align?: 'left' | 'center'; left?: number; width?: number; lineHeight?: number;
-}> = ({ text, at, out, top = 200, size = 96, weight = 800, color = C.white, align = 'center', left = 60, width = W - 120, lineHeight = 1.04 }) => {
+  text: string; at: number; out?: number; top?: number; size?: number; weight?: number; color?: string; align?: 'left' | 'center'; left?: number; width?: number; lineHeight?: number; accent?: string;
+}> = ({ text, at, out, top = 200, size = 96, weight = 800, color = C.white, align = 'center', left = 60, width = W - 120, lineHeight = 1.04, accent = C.accentOnBlack }) => {
   const f = useCurrentFrame();
   if (f < at - 1 || (out !== undefined && f > out + 14)) return null;
   const lines = text.split('\n');
@@ -404,13 +404,13 @@ export const Caption: React.FC<{
       {lines.map((line, li) => (
         <div key={li}>
           {line.split(' ').map((raw, wi, arr) => {
-            const accent = /^\*.*\*[.,!?]?$/.test(raw);
+            const isAccent = /^\*.*\*[.,!?]?$/.test(raw);
             const word = raw.replace(/\*/g, '');
             const t = interpolate(f, [at + k * 3.5, at + k * 3.5 + 18], [0, 1], { ...clamp, easing: Easing.out(Easing.cubic) });
             k++;
             return (
               <React.Fragment key={wi}>
-                <span style={{ display: 'inline-block', opacity: t, transform: `translateY(${(1 - t) * 40}px)`, filter: t < 1 ? `blur(${(1 - t) * 10}px)` : undefined, color: accent ? C.accentOnBlack : undefined }}>{word}</span>
+                <span style={{ display: 'inline-block', opacity: t, transform: `translateY(${(1 - t) * 40}px)`, filter: t < 1 ? `blur(${(1 - t) * 10}px)` : undefined, color: isAccent ? accent : undefined }}>{word}</span>
                 {wi < arr.length - 1 ? ' ' : null}
               </React.Fragment>
             );

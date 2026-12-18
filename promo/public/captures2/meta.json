@@ -1,0 +1,254 @@
+{
+  "start": "2026-12-26T10:15:00-05:00",
+  "leave": "2026-12-26T10:30",
+  "group": {
+    "home": {
+      "address": "Washington Square Park, New York",
+      "lat": 40.7308,
+      "lon": -73.9973,
+      "mode": "walk"
+    },
+    "friends": [
+      {
+        "address": "Fort Greene Park, Brooklyn",
+        "lat": 40.6905,
+        "lon": -73.9755,
+        "nickname": "Olivia",
+        "mode": "bike"
+      },
+      {
+        "address": "Ditmars Blvd & 31st St, Astoria",
+        "lat": 40.7752,
+        "lon": -73.912,
+        "nickname": "Ben",
+        "mode": "transit"
+      },
+      {
+        "address": "Exchange Place, Jersey City",
+        "lat": 40.7163,
+        "lon": -74.033,
+        "nickname": "Chloe",
+        "mode": "drive"
+      }
+    ]
+  },
+  "plan": {
+    "scroll": {
+      "by": 395,
+      "from": 6,
+      "n": 54,
+      "to": 60
+    },
+    "leaveTop": 1068.359375,
+    "ctaTop": 1124.75,
+    "tapTime": {
+      "x": 268.3,
+      "y": 703.6,
+      "frame": 74
+    },
+    "set": 84
+  },
+  "frames": {
+    "plan": 128,
+    "go": 88,
+    "cafe": 208,
+    "place": 146,
+    "ways-0": 56,
+    "ways-1": 56,
+    "ways-3": 56,
+    "ways-2": 188
+  },
+  "go": {
+    "tapGo": {
+      "x": 195,
+      "y": 766.8,
+      "frame": 8
+    },
+    "tapSkip": {
+      "x": 276.9,
+      "y": 760.9,
+      "frame": 25
+    },
+    "resultsAt": 28,
+    "people": [
+      {
+        "text": "Y You Walk 14 min 0.6 mi",
+        "x": 24,
+        "y": 539,
+        "w": 342,
+        "h": 63.1875
+      },
+      {
+        "text": "O Olivia Bike 30 min 4.2 mi",
+        "x": 24,
+        "y": 602.1875,
+        "w": 342,
+        "h": 63.1875
+      },
+      {
+        "text": "B Ben Transit 29 min 6.4 mi",
+        "x": 24,
+        "y": 665.375,
+        "w": 342,
+        "h": 63.1875
+      },
+      {
+        "text": "C Chloe Drive 28 min 5.0 mi",
+        "x": 24,
+        "y": 728.5625,
+        "w": 342,
+        "h": 63.1875
+      },
+      {
+        "text": "Edit people",
+        "x": 24,
+        "y": 791.75,
+        "w": 342,
+        "h": 56
+      },
+      {
+        "text": "Restaurants 29",
+        "x": 24,
+        "y": 1025.9375,
+        "w": 342,
+        "h": 56
+      }
+    ]
+  },
+  "cafe": {
+    "pull": {
+      "x": 195,
+      "y": 443,
+      "frame": 4,
+      "to": 110
+    },
+    "scroll": {
+      "by": 306.9375,
+      "frame": 44
+    },
+    "tapDrinks": {
+      "x": 201.2,
+      "y": 318.9,
+      "frame": 70
+    },
+    "tapCafes": {
+      "x": 195,
+      "y": 694.9,
+      "frame": 100
+    },
+    "tapFair": {
+      "x": 283,
+      "y": 228.1,
+      "frame": 124
+    },
+    "tapOutro": {
+      "x": 195,
+      "y": 560.2,
+      "frame": 178
+    }
+  },
+  "place": {
+    "card": {
+      "x": 16,
+      "y": 142.390625,
+      "w": 358,
+      "h": 728.65625
+    },
+    "swipe": {
+      "x": 300,
+      "y": 700,
+      "from": 84,
+      "n": 14,
+      "by": 371
+    },
+    "tapDirections": {
+      "x": 286.5,
+      "y": 639.9,
+      "frame": 106
+    }
+  },
+  "ways-0": {
+    "tap": {
+      "x": 195,
+      "y": 531.4,
+      "frame": 8
+    },
+    "sheetTop": 431,
+    "row": {
+      "x": 24,
+      "y": 476.921875,
+      "w": 342,
+      "h": 108.953125
+    }
+  },
+  "ways-1": {
+    "tap": {
+      "x": 195,
+      "y": 531.4,
+      "frame": 8
+    },
+    "sheetTop": 431,
+    "row": {
+      "x": 24,
+      "y": 476.875,
+      "w": 342,
+      "h": 108.953125
+    }
+  },
+  "ways-3": {
+    "tap": {
+      "x": 195,
+      "y": 531.9,
+      "frame": 8
+    },
+    "sheetTop": 431,
+    "row": {
+      "x": 24,
+      "y": 477.40625,
+      "w": 342,
+      "h": 108.953125
+    }
+  },
+  "ways-2": {
+    "tap": {
+      "x": 195,
+      "y": 523.1,
+      "frame": 8
+    },
+    "sheetTop": 431,
+    "row": {
+      "x": 24,
+      "y": 476.828125,
+      "w": 342,
+      "h": 92.578125
+    },
+    "pull": {
+      "x": 195,
+      "y": 443,
+      "frame": 56,
+      "to": 110,
+      "n": 16
+    },
+    "itin": [
+      {
+        "text": "10:36 AM Astoria-Ditmars Blvd N Underground towards Coney Island-Stillwell Av 15",
+        "y": 257.5625,
+        "h": 150.109375
+      },
+      {
+        "text": "11:03 AM Walk 4 min to Outro",
+        "y": 407.671875,
+        "h": 31.59375
+      },
+      {
+        "text": "11:07 AM Arrive at Outro",
+        "y": 439.265625,
+        "h": 19.59375
+      }
+    ],
+    "scroll": {
+      "from": 88,
+      "by": 0
+    }
+  }
+}

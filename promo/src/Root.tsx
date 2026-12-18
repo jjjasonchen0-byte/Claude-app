@@ -9,6 +9,7 @@ import { RACE_BEATS } from './shots/Race';
 import { TABS_BEATS } from './shots/Places';
 import { INVITE_BEATS } from './shots/Invite';
 import { BRAND_BEATS } from './shots/Brand';
+import { Ad2Compositions } from './ad2/Ad2';
 
 const LATE = lateSfx({ race: RACE_BEATS, tabs: TABS_BEATS, glide: { peak: 48 }, invite: INVITE_BEATS, brand: BRAND_BEATS });
 
@@ -82,5 +83,6 @@ export const Root: React.FC = () => (
     {SHOTS.map((s) => (
       <Composition key={s.id} id={`Shot-${s.id}`} component={() => <ShotView shot={s} />} durationInFrames={s.dur} fps={FPS} width={W} height={H} />
     ))}
+    <Ad2Compositions />
   </>
 );
