@@ -15,6 +15,7 @@
   --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.85), inset 0 0 0 0.5px rgba(255, 255, 255, 0.5);
   --glass-edge: linear-gradient(150deg, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.25) 26%, rgba(255, 255, 255, 0.06) 55%, rgba(255, 255, 255, 0.5));
   --glass-sheen: linear-gradient(172deg, rgba(255, 255, 255, 0.36), rgba(255, 255, 255, 0) 42%);
+  --sheet-shadow: 0 -8px 18px -9px rgba(0, 0, 0, 0.14); /* the sheet's on a phone: along its top edge only (see .panel below) */
   --card-rim: inset 0 0.5px 0 rgba(255, 255, 255, 0.95), 0 1px 2px rgba(0, 0, 0, 0.04);
   --glass-floor: rgba(247, 247, 251, 0.94); /* under a button floating at the bottom of the glass: what scrolls under it fades out */
   --wallpaper: radial-gradient(55% 45% at 12% 18%, rgba(0, 122, 255, 0.24), transparent 70%), radial-gradient(50% 42% at 88% 22%, rgba(175, 82, 222, 0.2), transparent 70%),
@@ -46,6 +47,7 @@
     --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 0 0 0.5px rgba(255, 255, 255, 0.1);
     --glass-edge: linear-gradient(150deg, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.1) 26%, rgba(255, 255, 255, 0.03) 55%, rgba(255, 255, 255, 0.2));
     --glass-sheen: linear-gradient(172deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0) 42%);
+    --sheet-shadow: 0 -8px 18px -9px rgba(0, 0, 0, 0.5);
     --card-rim: inset 0 0.5px 0 rgba(255, 255, 255, 0.1);
     --glass-floor: rgba(34, 34, 38, 0.95);
     --wallpaper: radial-gradient(55% 45% at 12% 18%, rgba(10, 132, 255, 0.3), transparent 70%), radial-gradient(50% 42% at 88% 22%, rgba(191, 90, 242, 0.24), transparent 70%),
@@ -64,6 +66,7 @@
   --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 0 0 0.5px rgba(255, 255, 255, 0.1);
   --glass-edge: linear-gradient(150deg, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.1) 26%, rgba(255, 255, 255, 0.03) 55%, rgba(255, 255, 255, 0.2));
   --glass-sheen: linear-gradient(172deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0) 42%);
+  --sheet-shadow: 0 -8px 18px -9px rgba(0, 0, 0, 0.5);
   --card-rim: inset 0 0.5px 0 rgba(255, 255, 255, 0.1);
   --glass-floor: rgba(34, 34, 38, 0.95);
   --wallpaper: radial-gradient(55% 45% at 12% 18%, rgba(10, 132, 255, 0.3), transparent 70%), radial-gradient(50% 42% at 88% 22%, rgba(191, 90, 242, 0.24), transparent 70%),
@@ -353,6 +356,10 @@ input[type=search]::-webkit-search-cancel-button { -webkit-appearance: none; }
      and is cut off by the sheet's own rounded top (the same curve), not by a straight edge below the tab. */
   .panel {
     left: 8px; right: 8px; bottom: 8px; border-radius: 34px; height: 50%; overflow: hidden;
+    /* The same glass whatever its height, held or not: while it moves it is cut off at its foot (see footClip
+       in app.js), so its shadow is along its top only (one below or beside it would come and go), and its
+       sheen is as long however tall it is. */
+    box-shadow: var(--glass-rim), var(--sheet-shadow); background-size: 100% 460px; background-repeat: no-repeat;
     padding-bottom: max(0px, calc(env(safe-area-inset-bottom, 0px) - 8px));
     transition: height 0.32s cubic-bezier(0.2, 0.9, 0.3, 1), transform 0.7s cubic-bezier(0.32, 0.72, 0, 1),
       left 0.32s cubic-bezier(0.2, 0.9, 0.3, 1), right 0.32s cubic-bezier(0.2, 0.9, 0.3, 1), bottom 0.32s cubic-bezier(0.2, 0.9, 0.3, 1), border-radius 0.32s;
