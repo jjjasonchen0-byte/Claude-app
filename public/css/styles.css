@@ -1191,18 +1191,19 @@ img.broken { display: none; }
 .tour-bubble {
   position: absolute; left: 0; top: 0; width: min(340px, calc(100vw - 32px)); padding: 18px 18px 12px; border-radius: 24px;
   background: var(--tour-bubble); color: var(--text); filter: drop-shadow(0 12px 28px rgba(0, 0, 0, 0.2)) drop-shadow(0 2px 6px rgba(0, 0, 0, 0.08));
-  opacity: 0; scale: 0.9; transition: opacity 0.3s ease, scale 0.42s cubic-bezier(0.3, 1.35, 0.5, 1), transform 0.28s cubic-bezier(0.32, 0.72, 0, 1);
+  opacity: 0; scale: 0.94; transition: opacity 0.3s ease, scale 0.36s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.32s cubic-bezier(0.32, 0.72, 0, 1);
   -webkit-user-select: text; user-select: text; touch-action: manipulation;
 }
 .tour.on .tour-veil, .tour.on .tour-ring { opacity: 1; }
 .tour.on .tour-bubble { opacity: 1; scale: 1; }
+/* (from step to step: the bubble fades away, is put in its new place with its new words while it can't be
+   seen, and fades back in there) */
+.tour.on.changing .tour-bubble { opacity: 0; scale: 0.97; transition: opacity 0.2s ease, scale 0.2s ease; }
 .tour.leaving .tour-veil, .tour.leaving .tour-ring, .tour.leaving .tour-bubble { opacity: 0; transition-duration: 0.25s; }
 .tour.leaving .tour-bubble { scale: 0.96; }
 .tour-tail { position: absolute; top: -11px; fill: var(--tour-bubble); }
 .tour-bubble[data-side="above"] .tour-tail { top: auto; bottom: -11px; transform: rotate(180deg); }
 .tour-bubble[data-side="mid"] .tour-tail, .tour-bubble[data-side^="over"] .tour-tail { display: none; }
-.tour-content, .tour-actions { transition: opacity 0.16s ease; }
-.tour.changing .tour-content, .tour.changing .tour-actions { opacity: 0; }
 .tour-title { margin: 0 0 6px; font: 600 18px/1.25 var(--font-display); letter-spacing: -0.01em; }
 .tour-text { margin: 0; font-size: 15px; line-height: 1.42; color: var(--text-2); }
 .tour-actions { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; margin-top: 14px; }
@@ -1213,7 +1214,7 @@ img.broken { display: none; }
 .tour-dots i { width: 6px; height: 6px; border-radius: 3px; background: var(--text-3); transition: width 0.25s, background-color 0.25s; }
 .tour-dots i.on { width: 16px; background: var(--accent); }
 @media (prefers-reduced-motion: reduce) {
-  .tour-veil, .tour-ring, .tour-bubble, .tour-content, .tour-actions { transition: none; animation: none; }
+  .tour-veil, .tour-ring, .tour-bubble { transition: none; animation: none; }
 }
 
 /* ---------------------------------------------------------------- richer colours */

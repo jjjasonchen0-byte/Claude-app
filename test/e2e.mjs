@@ -784,8 +784,17 @@ try {
   await tp.goto(`http://localhost:${PORT}/?tourtest`);
   await tp.waitForSelector('#screen-home:not([hidden]) ~ .tour.on, .tour.on');
   assert.equal(await tp.textContent('.tour-title'), 'Welcome to Meet');
-  assert.deepEqual([await tp.textContent('.tour-skip'), await tp.textContent('.tour-next')], ['Skip tour', 'Got it']);
+  assert.deepEqual([await tp.textContent('.tour-skip'), await tp.textContent('.tour-next')], ['Skip tour', 'Next']);
   assert.match(await tp.evaluate(() => document.querySelector('.tour-veil').style.clipPath), /^path\(evenodd/, 'a hole cut round the address box');
+  await tp.click('.tour-next');
+  // then the blue arrow: start from where you are
+  await tp.waitForFunction(() => !document.querySelector('.tour.changing') && document.querySelector('.tour-title')?.textContent === 'Or use where you are');
+  assert.equal(await tp.textContent('.tour-next'), 'Got it');
+  const ring = await tp.evaluate(() => {
+    const a = document.querySelector('#home-locate').getBoundingClientRect(), r = document.querySelector('.tour-ring').getBoundingClientRect();
+    return Math.abs((a.left + a.right) / 2 - (r.left + r.right) / 2) + Math.abs((a.top + a.bottom) / 2 - (r.top + r.bottom) / 2);
+  });
+  assert.ok(ring < 6, `picked out round the arrow (${ring})`);
   await tp.click('.tour-next');
   await tp.waitForSelector('.tour', { state: 'detached' });
   await tp.evaluate(async (a) => {

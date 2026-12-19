@@ -1051,14 +1051,16 @@ function holdSheet() {
   const panel = $('#panel');
   const top = panel.getBoundingClientRect().top; // (where it is now, part way through settling too)
   stopSettling();
-  const max = sheetSizes().max;
+  const sizes = sheetSizes(), max = sizes.max;
   panel.classList.add('dragging');
   sheetAt(0);
   panel.style.height = `${max}px`;
   const foot = panel.getBoundingClientRect().bottom;
   Object.assign(held, {
     on: true, max, foot, h: Math.round(foot - top),
-    screenTop: $('#screen-main').getBoundingClientRect().top, peek: sheetSizes().peek,
+    screenTop: $('#screen-main').getBoundingClientRect().top, peek: sizes.peek,
+    // (how far it goes: from its smallest size to its biggest, and no further: it doesn't stretch past either and spring back)
+    low: sizes.peek, high: panel.classList.contains('typing') ? max : sizes.full,
   });
   sheetAt(max - held.h);
   placeGo({ top: held.foot - held.h - held.screenTop, h: held.h, peek: held.peek });
@@ -1066,7 +1068,7 @@ function holdSheet() {
 }
 /** The finger moved: this much of the sheet shows (at most once a frame: a finger reports more often than the screen is drawn). */
 function moveSheet(h) {
-  held.h = Math.max(56, Math.min(held.max, h));
+  held.h = Math.max(Math.min(held.low, held.h), Math.min(Math.max(held.high, held.h), h)); // (within its sizes; from outside them, only back in)
   if (!held.frame) {
     held.frame = requestAnimationFrame(() => {
       held.frame = 0;
@@ -1248,14 +1250,23 @@ function pullFromContent(panel) {
   }, { passive: true });
   body.addEventListener('touchmove', (e) => {
     if (!pull) return;
+    if (pull.block) { if (e.cancelable) e.preventDefault(); return; }
     const t = e.touches[0];
     const dx = t.clientX - pull.x, dy = t.clientY - pull.y;
     if (!pull.on) {
       // Decided at the first few pixels (before the page would start scrolling): up or down at the top.
       if (Math.abs(dx) < 3 && Math.abs(dy) < 3) return;
       const s = sheetSizes();
-      const take = Math.abs(dy) > Math.abs(dx) && body.scrollTop <= 0 && (dy < 0 ? pull.h < s.full - 2 : pull.h > s.peek + 2);
-      if (!take) { pull = null; return; }
+      const vertical = Math.abs(dy) > Math.abs(dx);
+      const take = vertical && body.scrollTop <= 0 && (dy < 0 ? pull.h < s.full - 2 : pull.h > s.peek + 2);
+      if (!take) {
+        // Nowhere for the list to go that way (at its top pulled down, at its end pushed up): it stays still,
+        // rather than the phone stretching it past its end and letting it spring back.
+        const end = body.scrollHeight - body.clientHeight;
+        pull = vertical && (dy > 0 ? body.scrollTop <= 0 : body.scrollTop >= end - 1) ? { block: true } : null;
+        if (pull && e.cancelable) e.preventDefault();
+        return;
+      }
       Object.assign(pull, { on: true, full: s.full, h: holdSheet() });
     }
     e.preventDefault();
@@ -1284,6 +1295,12 @@ function pullFromContent(panel) {
   };
   body.addEventListener('touchend', letGo);
   body.addEventListener('touchcancel', letGo);
+  // (and should a flick carry it past an end all the same, it's put straight back: it stops there)
+  body.addEventListener('scroll', () => {
+    const end = body.scrollHeight - body.clientHeight;
+    if (body.scrollTop < 0) body.scrollTop = 0;
+    else if (body.scrollTop > end) body.scrollTop = end;
+  }, { passive: true });
 }
 
 // ---------------------------------------------------------------- main screen & panel
@@ -1336,9 +1353,14 @@ function homeTour() {
   runTour([{
     target: () => $('#home-input'),
     title: 'Welcome to Meet',
-    text: 'Find a place to meet that’s fair for everyone. First, where will you be starting from? Your addresses stay on this device.',
-    next: 'Got it',
+    text: 'Find a place to meet that’s fair for everyone. First, type where you’ll be starting from. Your addresses stay on this device.',
     pad: 10,
+  }, {
+    target: () => $('#home-locate'),
+    title: 'Or use where you are',
+    text: 'Tap the blue arrow to start from where you are right now. The map opens centred on you.',
+    next: 'Got it',
+    pad: 6,
   }], {
     skipLabel: 'Skip tour',
     onEnd: (finished) => {

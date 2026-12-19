@@ -57,9 +57,14 @@ export function runTour(steps, { onEnd = () => {}, skipLabel = 'Skip' } = {}) {
     const cs = getComputedStyle(root);
     return { top: parseFloat(cs.paddingTop) || 0, bottom: parseFloat(cs.paddingBottom) || 0 };
   };
-  let i = -1, target = null, pad = 8, hole = null, shown = null, placed = null, frame = 0, busy = false, closed = false;
-  let area = null; // (or a part of the screen, not one element: { left, top, right, bottom, radius })
-  let clips = []; // (what the target is inside that cuts it off, as a list that scrolls does: only the part in sight is picked out)
+  let i = -1, hole = null, shown = null, placed = null, frame = 0, busy = false, closed = false;
+  // What's picked out: { target (an element, or null: nothing, the bubble in the middle), area (or a part of
+  // the screen: () → { left, top, right, bottom, radius }), clips (what the target is inside that cuts it off,
+  // as a list that scrolls does: only the part in sight is picked out), pad }; and the step before's.
+  let aimAt = { target: null, area: null, clips: [], pad: 8 }, aimWas = null;
+  // The hole, as it glides from one thing to the next: how far it still is from where it's going, and how fast that's closing.
+  const ZERO = { x: 0, y: 0, w: 0, h: 0, r: 0 };
+  let off = { ...ZERO }, speed = { ...ZERO }, from = '', parked = null, lastFrame = 0;
   const clipsOf = (el) => {
     const out = [];
     for (let n = el?.parentElement; n && n !== document.body; n = n.parentElement) {
@@ -69,23 +74,37 @@ export function runTour(steps, { onEnd = () => {}, skipLabel = 'Skip' } = {}) {
     return out;
   };
 
-  /** Where the hole goes: round the target (with room), or nothing (in the middle). */
-  const holeFor = () => {
-    const vw = window.innerWidth, vh = window.innerHeight;
-    if (area) { const a = area(); if (a) return { x: a.left - pad, y: a.top - pad, w: a.right - a.left + pad * 2, h: a.bottom - a.top + pad * 2, r: a.radius + pad }; }
-    if (!target || !target.isConnected) return { x: vw / 2, y: vh / 2, w: 0, h: 0, r: 0 };
+  /** Where a thing picked out is on the screen now, with room round it; null when it's out of sight. */
+  const rectOf = (a) => {
+    if (!a) return null;
+    const { target, area, clips, pad } = a;
+    if (area) { const z = area(); return z ? { x: z.left - pad, y: z.top - pad, w: z.right - z.left + pad * 2, h: z.bottom - z.top + pad * 2, r: z.radius + pad } : null; }
+    if (!target?.isConnected) return null;
     const b = target.getBoundingClientRect();
     let [l, t, r, btm] = [b.left, b.top, b.right, b.bottom];
     for (const c of clips) {
       const k = c.getBoundingClientRect();
       [l, t, r, btm] = [Math.max(l, k.left), Math.max(t, k.top), Math.min(r, k.right), Math.min(btm, k.bottom)];
     }
-    if (r - l < 1 || btm - t < 1) return { x: vw / 2, y: vh / 2, w: 0, h: 0, r: 0 };
+    if (r - l < 1 || btm - t < 1) return null;
     const own = parseFloat(getComputedStyle(target).borderTopLeftRadius) || 0;
     const w = r - l + pad * 2, h = btm - t + pad * 2;
     return { x: l - pad, y: t - pad, w, h, r: Math.min(own + pad, w / 2, h / 2) };
   };
+  /**
+   * Where the hole goes, and what it's round: nothing (in the middle of the screen); this step's thing; while
+   * that's still being brought into sight, the step before's for as long as it's in sight; or, neither in
+   * sight, nowhere (the hole closes up where it is, until there's something to open round).
+   */
+  const holeFor = () => {
+    if (!aimAt.target && !aimAt.area) return { to: { x: window.innerWidth / 2, y: window.innerHeight / 2, w: 0, h: 0, r: 0 }, src: 'mid' };
+    let to = rectOf(aimAt);
+    if (to) return { to, src: 'now' };
+    to = rectOf(aimWas);
+    return to ? { to, src: 'was' } : { to: null, src: 'none' };
+  };
   const pathFor = ({ x, y, w, h, r }) => {
+    r = Math.max(0, Math.min(r, w / 2, h / 2)); // (never inside out, part way through a glide)
     const W = window.innerWidth + 2, H = window.innerHeight + 2;
     const f = (n) => Math.round(n * 10) / 10;
     const outer = `M-1 -1H${W}V${H}H-1Z`;
@@ -93,19 +112,37 @@ export function runTour(steps, { onEnd = () => {}, skipLabel = 'Skip' } = {}) {
     return `path(evenodd, '${outer}M${f(x + r)} ${f(y)}H${f(x + w - r)}A${f(r)} ${f(r)} 0 0 1 ${f(x + w)} ${f(y + r)}V${f(y + h - r)}A${f(r)} ${f(r)} 0 0 1 ${f(x + w - r)} ${f(y + h)}H${f(x + r)}A${f(r)} ${f(r)} 0 0 1 ${f(x)} ${f(y + h - r)}V${f(y + r)}A${f(r)} ${f(r)} 0 0 1 ${f(x + r)} ${f(y)}Z')`;
   };
 
-  /** Each frame: the hole glides to where the target is (and follows it if it moves); the bubble goes beside it. */
-  const tick = () => {
+  /**
+   * Each frame: the hole goes where the thing picked out is, riding along with it as it moves (as the sheet
+   * slides, or the list scrolls), and from one thing to the next it glides across, easing off from where it
+   * was and easing in to a stop (a spring that doesn't go past); the bubble goes beside it.
+   */
+  const tick = (now) => {
     frame = requestAnimationFrame(tick);
-    const to = holeFor();
-    if (!hole || reduce) hole = { ...to };
-    else for (const k of ['x', 'y', 'w', 'h', 'r']) hole[k] += (to[k] - hole[k]) * 0.24;
+    const dt = Math.min(0.05, lastFrame ? (now - lastFrame) / 1000 : 1 / 60);
+    lastFrame = now;
+    const { to: want, src } = holeFor();
+    if (want) parked = null;
+    else parked ||= hole ? { x: hole.x + hole.w / 2, y: hole.y + hole.h / 2, w: 0, h: 0, r: 0 } : { x: window.innerWidth / 2, y: window.innerHeight / 2, w: 0, h: 0, r: 0 };
+    const to = want || parked;
+    if (!hole || reduce) { hole = { ...to }; off = { ...ZERO }; speed = { ...ZERO }; }
+    else {
+      if (src !== from) for (const k in off) off[k] = hole[k] - to[k]; // (something else to go round: from where the hole is now)
+      const w = 10; // (how quickly: a gentle glide of about half a second)
+      for (const k in off) {
+        speed[k] += (-w * w * off[k] - 2 * w * speed[k]) * dt;
+        off[k] += speed[k] * dt;
+        hole[k] = to[k] + off[k];
+      }
+    }
+    from = src;
     const key = ['x', 'y', 'w', 'h', 'r'].map((k) => Math.round(hole[k] * 4)).join(',') + `|${window.innerWidth}x${window.innerHeight}`;
     if (key !== shown) {
       shown = key;
       veil.style.clipPath = pathFor(hole);
       Object.assign(ring.style, { transform: `translate(${hole.x}px, ${hole.y}px)`, width: `${hole.w}px`, height: `${hole.h}px`, borderRadius: `${hole.r}px`, opacity: hole.w > 1 ? '' : '0' });
     }
-    place(to);
+    place(want || hole);
   };
 
   /** The bubble below the target if it fits there, else above it (decided where the target ends up), in from the screen's sides. */
@@ -134,19 +171,40 @@ export function runTour(steps, { onEnd = () => {}, skipLabel = 'Skip' } = {}) {
     bubble.style.transformOrigin = `${Math.round(tx)}px ${side === 'above' ? '100%' : '0'}`;
   };
 
+  /** Is the hole round this step's thing (or as good as)? Waited for a moment at most. */
+  const arrived = () => new Promise((done) => {
+    const t0 = performance.now();
+    const look = () => {
+      const there = from === holeFor().src && ['x', 'y', 'w', 'h'].every((k) => Math.abs(off[k]) < 5);
+      if (closed || there || performance.now() - t0 > 600) done();
+      else requestAnimationFrame(look);
+    };
+    look();
+  });
+
+  /**
+   * A step. From one to the next nothing jumps: the bubble fades away, the hole glides on to the next thing
+   * (waiting for it while it's brought into sight), and the bubble, already in its new place with its new
+   * words, fades back in beside it.
+   */
   const show = async (n) => {
     if (busy || closed) return;
     busy = true;
     const step = steps[n];
+    const first = i < 0;
     root.classList.add('changing');
-    await wait(reduce || i < 0 ? 0 : 160);
+    if (!first && !reduce) await wait(200);
+    i = n;
+    const aim = () => {
+      const target = step.target?.() || null;
+      aimAt = { target, area: step.area || null, clips: clipsOf(target), pad: step.pad ?? 8 };
+      from = ''; // (the hole goes on from where it is)
+    };
+    aimWas = aimAt;
+    aim();
     try { await step.before?.(); } catch { /* the step shows anyway */ }
     if (closed) return;
-    i = n;
-    target = step.target?.() || null;
-    area = step.area || null;
-    clips = clipsOf(target);
-    pad = step.pad ?? 8;
+    aim(); // (found again: the list may have been drawn again meanwhile)
     q('.tour-title').textContent = step.title;
     q('.tour-text').textContent = step.text;
     const last = n === steps.length - 1;
@@ -155,6 +213,8 @@ export function runTour(steps, { onEnd = () => {}, skipLabel = 'Skip' } = {}) {
     root.classList.toggle('single', steps.length === 1);
     dots.querySelectorAll('i').forEach((d, k) => d.classList.toggle('on', k === n));
     placed = null;
+    if (!first && !reduce) await arrived();
+    if (closed) return;
     root.classList.remove('changing');
     busy = false;
     next.focus({ preventScroll: true });
