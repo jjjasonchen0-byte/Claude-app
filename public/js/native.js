@@ -112,6 +112,11 @@ export function feel(kind = 'light') {
       : h.impact({ style: kind === 'medium' ? 'MEDIUM' : 'LIGHT' })).catch(() => {});
 }
 
+/** The phone's launch screen (the Meet icon while the app starts) taken away, at once: by then the page shows the same (launch.js). */
+export function hideSplash() {
+  plugin('SplashScreen')?.hide({ fadeOutDuration: 0 }).catch?.(() => {});
+}
+
 /** The status bar's text in the app's colours: light on dark, dark on light. */
 export function statusBar(dark) {
   plugin('StatusBar')?.setStyle({ style: dark ? 'DARK' : 'LIGHT' }).catch(() => {});

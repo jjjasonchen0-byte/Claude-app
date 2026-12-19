@@ -592,14 +592,6 @@ try {
 
   // On a computer there's no play button above the panel (the panel is always open beside the map).
   assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#btn-go')).display), 'none', 'no play button on a computer');
-  // The wordmark at the top goes back to the start page; Cancel there comes back to the map as it was (the results still there).
-  await page.click('#btn-home');
-  await page.waitForSelector('#screen-home:not([hidden])');
-  assert.ok(await page.isVisible('#home-cancel'), 'Cancel on the start page');
-  await page.click('#home-cancel');
-  await page.waitForSelector('#screen-home', { state: 'hidden' });
-  await page.waitForSelector('#screen-main:not([hidden]) .panel .pills');
-
   // Mobile layout check
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForTimeout(400);
@@ -740,6 +732,46 @@ try {
   await legal.waitForSelector('#forget-done:not([hidden])');
   assert.equal(await legal.evaluate(() => localStorage.getItem('meet-guest-v1')), null, 'deleted from this device');
   await legal.close();
+
+  // The arrow in the start page's address bar starts from where you are: the map opens out of the arrow in a
+  // quickly widening circle, and glides gently onto you, in the middle of the part of it in sight. The logo at the top goes back to the
+  // start page, which has no way back to the map but a starting point.
+  const lp = await ctx.newPage();
+  lp.on('pageerror', (e) => errors.push(e.message));
+  await lp.setViewportSize({ width: 390, height: 844 });
+  await ctx.grantPermissions(['geolocation']);
+  await ctx.setGeolocation({ latitude: ADDRESSES.home.lat, longitude: ADDRESSES.home.lon });
+  await lp.goto(`http://localhost:${PORT}/privacy`);
+  await lp.evaluate(() => localStorage.clear());
+  await lp.goto(`http://localhost:${PORT}/`);
+  await lp.waitForSelector('#screen-home:not([hidden])');
+  assert.equal(await lp.locator('#home-cancel').count(), 0, 'no Back to map');
+  await lp.click('#home-locate');
+  await lp.waitForSelector('#screen-main:not([hidden])');
+  // (you start out by the arrow, a little further out)
+  await lp.waitForFunction((a) => {
+    const m = window.__meet.map;
+    return m && m.getZoom() === 13 && m.latLngToContainerPoint([a.lat, a.lon]).x > 280;
+  }, ADDRESSES.home, { polling: 'raf', timeout: 3000 });
+  assert.ok(await lp.evaluate(() => document.querySelector('#screen-main').getAnimations()
+    .some((a) => a.effect.getKeyframes().some((k) => /^circle\(0px at /.test(k.clipPath || '')))), 'the map opens out of the arrow');
+  await lp.waitForSelector('#screen-home', { state: 'hidden' });
+  await lp.waitForSelector('#panel-body [data-action=find]');
+  await lp.waitForTimeout(1800);
+  assert.equal(await lp.evaluate(() => window.__meet.map.getZoom()), 14, 'onto you');
+  const you = await lp.evaluate((a) => {
+    const p = window.__meet.map.latLngToContainerPoint([a.lat, a.lon]);
+    return { x: p.x, y: p.y, sheet: document.querySelector('#panel').getBoundingClientRect().top, w: window.innerWidth };
+  }, ADDRESSES.home);
+  assert.ok(Math.abs(you.x - you.w / 2) < 2, `you in the middle across (${you.x})`);
+  assert.ok(you.y > 130 && you.y < you.sheet - 24 && Math.abs(you.y - (130 + you.sheet - 24) / 2) < 30, `you in the middle of the map in sight (${you.y}, sheet at ${you.sheet})`);
+  const address = await lp.evaluate(async () => (await window.__meet.api.me()).user.home.address);
+  assert.match(address, /^Meeting Square/, `your address found (${address})`);
+  await lp.click('#btn-home');
+  await lp.waitForSelector('#screen-home:not([hidden])');
+  assert.equal(await lp.locator('#home-cancel').count(), 0, 'no Back to map there either');
+  await lp.close();
+  await ctx.clearPermissions();
 
   // The tour, the first time only: on the start screen, where to begin (Skip tour, or Got it: the rest once
   // the map is showing); then round Who's meeting a step at a time, the rest blurred behind a hole cut round

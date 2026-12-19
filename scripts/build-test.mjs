@@ -55,9 +55,11 @@ if (body.split('href="/privacy"').length !== 3) throw new Error('build-test: exp
 body = body.replaceAll('href="/privacy" target="_blank" rel="noopener"', 'href="/privacy"')
   .replaceAll('href="/privacy"', `href="${SITE}/privacy" target="_blank" rel="noopener"`);
 // A sample group of friends, to try it in one tap.
-body = replaceOnce(body, '      <button class="btn btn-plain" type="button" id="home-cancel" hidden>Back to map</button>',
-  `      <button class="btn btn-plain" type="button" id="demo-sample">Try a sample group</button>
-      <button class="btn btn-plain" type="button" id="home-cancel" hidden>Back to map</button>`, 'sample group');
+body = replaceOnce(body, '      </div>\n    </div>\n    <p class="home-legal">',
+  `      </div>
+      <button class="btn btn-plain" type="button" id="demo-sample">Try a sample group</button>
+    </div>
+    <p class="home-legal">`, 'sample group');
 
 // ---- styles
 const tokens = (t) => Object.entries(t).map(([k, v]) => `--map-${k}: ${v};`).join(' ');
@@ -102,6 +104,7 @@ const modules = [
   ['rated', 'public/js/rated.js'],
   ['share', 'public/js/share.js'],
   ['tour', 'public/js/tour.js'],
+  ['launch', 'public/js/launch.js'],
   ['sydney-data', 'scripts/sydney/sydney-data.js'],
   ['demo', 'public/js/demo.js'],
 ];

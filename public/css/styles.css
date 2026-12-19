@@ -95,7 +95,7 @@ input, textarea { font: inherit; letter-spacing: inherit; color: inherit; }
 .noscript { padding: 2rem; text-align: center; }
 /* While an on-screen keyboard is open, a screen fits the part of the page still in sight (see followKeyboard in app.js). */
 .screen { position: fixed; left: 0; right: 0; top: var(--vv-top, 0px); height: var(--vv-height, 100%); }
-.screen-centered { display: grid; place-items: center; overflow: auto; background: var(--wallpaper); padding: 24px max(16px, env(safe-area-inset-right, 0px)) 24px max(16px, env(safe-area-inset-left, 0px)); }
+.screen-centered { display: grid; place-items: center; overflow: auto; overscroll-behavior: none; background: var(--wallpaper); padding: 24px max(16px, env(safe-area-inset-right, 0px)) 24px max(16px, env(safe-area-inset-left, 0px)); }
 .glass { background: var(--glass-sheen), var(--material); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-rim), var(--shadow-2); }
 /* Liquid Glass's rim of light: a bright edge along the top left that fades round the sides. */
 .rim::before, .panel::before, .round-btn::before, .topbar .wordmark::before, .status-chip::before, .toast::before, .choice-group::before, .choice-cancel::before {
@@ -330,7 +330,7 @@ input[type=search]::-webkit-search-cancel-button { -webkit-appearance: none; }
   position: absolute; z-index: 1001; display: flex; flex-direction: column; box-shadow: var(--glass-rim), var(--shadow-2);
   background: var(--glass-sheen), var(--material); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
 }
-.panel-body { overflow-x: hidden; overflow-y: auto; padding: 16px; flex: 1; min-height: 0; overscroll-behavior: contain; }
+.panel-body { overflow-x: hidden; overflow-y: auto; padding: 16px; flex: 1; min-height: 0; overscroll-behavior: none; } /* (no rubber band at its ends: it stops dead, as the sheet does) */
 /* What scrolls fades out softly at the panel's foot (see sheetAt in app.js). */
 .panel-fade, .panel-ride { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .panel-fade {
@@ -1156,6 +1156,18 @@ img.broken { display: none; }
 .lb-prev { left: 16px; top: 50%; transform: translateY(-50%); }
 .lb-next { right: 16px; top: 50%; transform: translateY(-50%); }
 @media (max-width: 759px) { .lb-prev, .lb-next { display: none !important; } }
+
+/* ---------------------------------------------------------------- the app opening (the iPhone app: see launch.js) */
+/* The launch screen's own picture, which the page starts as: the Meet icon in the middle of a plain
+   background, as big as the phone shows it (the Splash picture filling the screen, of which the icon and
+   its shadow are 452/2732 of the longer side). */
+#launch { position: fixed; inset: 0; z-index: 4000; pointer-events: none; --tile: calc(max(100vw, 100vh) * 452 / 2732); }
+.launch-bg { position: absolute; inset: 0; background: #f2f2f7; }
+#launch img { position: absolute; left: calc(50% - var(--tile) / 2); top: calc(50% - var(--tile) / 2); width: var(--tile); height: var(--tile); }
+.launch-word { position: fixed; margin: 0; white-space: nowrap; }
+.launch-word .eet { flex: none; white-space: nowrap; clip-path: inset(-0.5em 0 -0.5em 0); }
+.launching #screen-home .wordmark-xl { visibility: hidden; }
+@media (prefers-color-scheme: dark) { .launch-bg { background: #000000; } }
 
 /* ---------------------------------------------------------------- the tour (see tour.js) */
 /* The first time the app is opened: one thing picked out, everything else blurred and dimmed behind it (a hole

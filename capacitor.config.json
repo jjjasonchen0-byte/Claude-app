@@ -9,9 +9,8 @@
   },
   "plugins": {
     "SplashScreen": {
-      "launchShowDuration": 600,
-      "launchAutoHide": true,
-      "launchFadeOutDuration": 250,
+      "launchAutoHide": false,
+      "launchFadeOutDuration": 0,
       "showSpinner": false
     },
     "Keyboard": {

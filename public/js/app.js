@@ -17,6 +17,7 @@ import { loadPlacesKit, placeIdFor, rowPhoto, placeCard, samePlace } from './pla
 import { mapLinks, shareText, messagingLinks, nativeShare, copyText, calendarInvite, calendarLink, download } from './share.js';
 import { NATIVE, server, openPage, feel, statusBar, keyboardInset } from './native.js';
 import { runTour, tourSeen, setTourSeen, touring } from './tour.js';
+import { launched, launching, handOver, intoStart, intoMap } from './launch.js';
 import { MODES, ATTRIBUTION, getDirections, getTravelTimes, getCheckTimes, getTransitReach, useGoogle, usingGoogle, navLinks, vehicleName, isWalkLeg } from './directions.js';
 
 // ---------------------------------------------------------------- constants
@@ -144,7 +145,29 @@ function warnIfUnsaved() {
   toast('Can’t save in this browser. Turn off private browsing to keep your list.', { ms: 7000 });
 }
 
-function showScreen(id) {
+/**
+ * One screen in place of another. The one left fades away over the next (the start screen opening up as it
+ * goes); or, `from` a point (a button pressed), the next opens out of it over this one in a quickly widening circle.
+ */
+let screenNow = '';
+function showScreen(id, { from = null } = {}) {
+  const next = $(`#${id}`);
+  screenNow = id;
+  if (from && next.hidden && !reducedMotion()) {
+    const behind = $$('.screen').filter((s) => s !== next && !s.hidden);
+    stay(next);
+    next.hidden = false;
+    next.style.zIndex = '6';
+    for (const s of behind) s.inert = true;
+    const box = next.getBoundingClientRect(), x = from.x - box.left, y = from.y - box.top;
+    const R = Math.hypot(Math.max(x, box.width - x), Math.max(y, box.height - y)) + 2;
+    next.animate([{ clipPath: `circle(0px at ${x}px ${y}px)` }, { clipPath: `circle(${R}px at ${x}px ${y}px)` }], { duration: 440, easing: 'cubic-bezier(0.3, 0, 0.15, 1)' })
+      .finished.catch(() => {}).then(() => {
+        next.style.zIndex = '';
+        for (const s of behind) { s.inert = false; if (s.id !== screenNow) s.hidden = true; }
+      });
+    return;
+  }
   for (const s of $$('.screen')) {
     if (s.id === id) { stay(s); s.style.zIndex = ''; s.hidden = false; continue; }
     if (s.hidden) continue;
@@ -406,26 +429,27 @@ function onUser(user) {
 
 // ---------------------------------------------------------------- start screen (your address)
 
-function showHomeScreen(cancellable, { focus = true } = {}) {
+/** The start screen: the first time, or `again` (back there with the logo at the top, to start from somewhere else). */
+function showHomeScreen(again, { focus = true } = {}) {
   showScreen('screen-home');
-  $('#home-cancel').hidden = !cancellable;
   homeSearchCtl.clear();
   $('#screen-home').classList.remove('typing');
   // With a keyboard and mouse the cursor goes straight into the box. On a touch
   // screen it waits for a tap (the on-screen keyboard would cover half the page unasked).
-  // (Not when just going back there with the wordmark: the saved addresses it opens would cover Cancel.)
+  // (Not when just going back there with the wordmark: the saved addresses it opens would cover the page.)
   if (focus && window.matchMedia('(hover: hover) and (pointer: fine)').matches) setTimeout(() => homeSearchCtl.input.focus(), 50);
-  if (!cancellable && !tourSeen()) setTimeout(homeTour, 650);
+  if (!again && !tourSeen()) launched.then(() => setTimeout(homeTour, 650));
 }
 
-async function saveHome(loc) {
+/** Your starting point, then the map. `opts` for the map: see enterMain. */
+async function saveHome(loc, opts) {
   try {
     const { user } = await api.updateMe({ home: { address: loc.address, lat: loc.lat, lon: loc.lon, mode: state.user?.home?.mode || state.settings.travel } });
     state.user = user;
     // Anything found for the old starting point (a search under way, results, routes) no longer applies.
     if (map) cancelSearchQuietly();
     state.sharePlace = null;
-    enterMain(true);
+    enterMain(true, opts);
     warnIfUnsaved();
   } catch (err) {
     toast(err.message, { error: true });
@@ -442,14 +466,26 @@ function initHome() {
     homeSearchCtl.fit();
   });
   box.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== box && !box.value.trim()) home.classList.remove('typing'); }, 200));
-  // The arrow in the address bar: start from where you are.
+  // The arrow in the address bar: start from where you are. As soon as that's known the map opens out of the
+  // arrow and glides gently onto you. (Your address goes with it if it's found at once; if not, the map
+  // doesn't wait for it and the address follows.)
   $('#home-locate').onclick = async (e) => {
     const btn = e.currentTarget;
     btn.disabled = true;
     btn.classList.add('busy');
     try {
       const pos = await currentPosition();
-      await saveHome(await reverseGeocode(pos.lat, pos.lon));
+      const found = reverseGeocode(pos.lat, pos.lon);
+      const loc = await Promise.race([found, wait(300).then(() => null)]);
+      const r = btn.getBoundingClientRect();
+      await saveHome(loc || { ...pos, address: 'Current location' }, { centre: true, glide: true, from: { x: r.left + r.width / 2, y: r.top + r.height / 2 } });
+      if (!loc) {
+        found.then((late) => {
+          const home = state.user?.home;
+          if (!late?.address || home?.lat !== pos.lat || home?.lon !== pos.lon) return; // (started from somewhere else since)
+          return api.updateMe({ home: { ...home, address: late.address } }).then(({ user }) => { state.user = user; render(); });
+        }).catch(() => {});
+      }
     } catch (err) {
       toast(err.message, { error: true });
     } finally {
@@ -457,8 +493,6 @@ function initHome() {
       btn.classList.remove('busy');
     }
   };
-  // Cancel: back to the map exactly as it was (results and all).
-  $('#home-cancel').onclick = () => { showScreen('screen-main'); map?.invalidateSize(); };
 }
 
 // ---------------------------------------------------------------- map
@@ -604,6 +638,10 @@ function leaveGoogle() {
   addFreeBasemap(isDark() ? 'dark' : 'light');
 }
 
+/** Settles once the base map has first been drawn (the app opening waits for it a moment: see launch.js). */
+let baseDrawn;
+const basemapDrawn = new Promise((r) => { baseDrawn = r; });
+
 function addBasemap() {
   const want = isDark() ? 'dark' : 'light';
   getConfig().then((c) => (c.google && !googleOff ? addGoogleBasemap(want) : addFreeBasemap(want)));
@@ -619,6 +657,7 @@ function addFreeBasemap(want) {
     baseLayer.addTo(map);
     const gl = baseLayer.getMaplibreMap();
     gl.on('style.load', () => quieten(gl, want === 'light'));
+    gl.once('load', baseDrawn);
   }).catch(() => {
     // No WebGL (or the library could not load): plain map tiles instead.
     const id = `osm|${want}`;
@@ -627,6 +666,7 @@ function addFreeBasemap(want) {
     baseLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, className: `osm-tiles${want === 'dark' ? ' dark' : ''}`, attribution: OSM_ATTR });
     baseLayer.meetId = id;
     baseLayer.addTo(map).bringToBack();
+    baseLayer.once('load', baseDrawn);
   });
 }
 // basemap:end
@@ -1248,20 +1288,44 @@ function pullFromContent(panel) {
 
 // ---------------------------------------------------------------- main screen & panel
 
-function enterMain(recentre = false) {
-  showScreen('screen-main');
+/**
+ * The map and the panel. With `recentre` (or the first time) the map shows everyone, or you alone in the
+ * middle of the part of it in sight; with `centre`, you in the middle whoever else there is, and with
+ * `glide` the map moves gently to put you there. `from`: the point the map opens out of (see showScreen).
+ */
+function enterMain(recentre = false, { centre = false, glide = false, from = null } = {}) {
+  showScreen('screen-main', { from });
   if (!map) initMap();
   setTimeout(() => {
     map.invalidateSize();
     if (recentre || !state.mapCentred) {
       const pts = activePeople();
-      if (pts.length > 1) fitTo(pts.map((p) => [p.lat, p.lon]), { maxZoom: 15, animate: false });
-      else map.setView([state.user.home.lat, state.user.home.lon], 14, { animate: false });
+      const you = [state.user.home.lat, state.user.home.lon];
+      if (pts.length > 1 && !centre) fitTo(pts.map((p) => [p.lat, p.lon]), { maxZoom: 15, animate: false });
+      else if (glide && !reducedMotion()) {
+        // (you start where the map opened out of, a little further out, and glide into the middle)
+        const z = 13, size = map.getSize(), box = map.getContainer().getBoundingClientRect();
+        const off = from ? [from.x - box.left - size.x / 2, from.y - box.top - size.y / 2] : [0, 0];
+        map.setView(map.unproject(map.project(you, z).subtract(off), z), z, { animate: false });
+        setTimeout(() => centreOn(you, 14, { glide: 1.3 }), 180);
+      } else centreOn(you, 14);
       state.mapCentred = true;
     }
   }, 0);
   setView('people');
-  if (tourSeen() !== 'done') setTimeout(() => { if (tourSeen() !== 'done') mainTour(); }, 1100);
+  if (tourSeen() !== 'done') launched.then(() => setTimeout(() => { if (tourSeen() !== 'done') mainTour(); }, 1100));
+}
+
+/**
+ * The map at a point, put in the middle of the part of it in sight (clear of the panel and the headings);
+ * with `glide` (seconds), moving there gently.
+ */
+function centreOn(ll, zoom, { glide = 0 } = {}) {
+  const { tl, br, cover } = mapPadding();
+  const p = map.project(ll, zoom).add([cover.left ? (br[0] - tl[0]) / 2 : 0, (br[1] - tl[1]) / 2]); // (a phone: right across the middle)
+  const at = map.unproject(p, zoom);
+  if (glide) map.flyTo(at, zoom, { duration: glide, easeLinearity: 0.15 });
+  else map.setView(at, zoom, { animate: false });
 }
 
 // ---------------------------------------------------------------- the tour (the first time the app is opened)
@@ -4148,6 +4212,7 @@ function initHaptics() {
 }
 
 async function boot() {
+  handOver(); // (in the iPhone app: the page's first frame is up, so the phone's launch screen can go)
   document.addEventListener('touchstart', () => {}, { passive: true }); // (iOS shows a button as pressed only where touches are listened for)
   noZoomForTyping();
   followKeyboard();
@@ -4181,6 +4246,8 @@ async function boot() {
     placesKitKey = NATIVE ? null : c.placesKit || null;
   });
   onUser(await api.start());
+  // In the iPhone app, the icon showing as it opens becomes the start screen, or the map opens out of it.
+  if (launching()) { if (state.user?.home) intoMap(basemapDrawn); else intoStart(); }
 }
 
 window.__meet = { onUser, api, render, get map() { return map; } };

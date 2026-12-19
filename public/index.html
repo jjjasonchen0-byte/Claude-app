@@ -18,6 +18,16 @@
   <script src="/js/platform.js"></script>
 </head>
 <body>
+  <script>
+    // In the iPhone app the page's first frame is the app's launch screen (the Meet icon, as big and in the
+    // same place), so the moment the phone hands over to the page can't be seen; then the icon becomes the
+    // page (js/launch.js). Should the app fail to start, the launch screen goes all the same.
+    if (window.Capacitor?.getPlatform?.() === 'ios') {
+      document.documentElement.classList.add('launching');
+      document.body.insertAdjacentHTML('afterbegin', '<div id="launch" aria-hidden="true"><div class="launch-bg"></div><picture><source srcset="/img/launch-tile-dark.png" media="(prefers-color-scheme: dark)"><img src="/img/launch-tile.png" alt=""></picture></div>');
+      setTimeout(() => { if (!window.__launch) { document.documentElement.classList.remove('launching'); window.Capacitor.Plugins?.SplashScreen?.hide?.(); } }, 6000);
+    }
+  </script>
   <!-- ============ Start: the logo and your address ============ -->
   <section id="screen-home" class="screen screen-centered" hidden>
     <div class="intro">
@@ -29,7 +39,6 @@
         </button>
         <ul class="suggestions" role="listbox" hidden></ul>
       </div>
-      <button class="btn btn-plain" type="button" id="home-cancel" hidden>Back to map</button>
     </div>
     <p class="home-legal">Your addresses stay on this device. <a href="/privacy">Privacy &amp; Terms</a></p>
   </section>
