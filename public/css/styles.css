@@ -181,9 +181,8 @@ input, textarea { font: inherit; letter-spacing: inherit; color: inherit; }
 .go-btn:active:not(:disabled)::after { opacity: 1; transition-duration: 0.08s; }
 .go-btn:disabled { cursor: default; }
 .go-btn:disabled svg { opacity: 0.35; }
-/* It follows the finger holding the sheet at once, and eases with it as it settles. */
-.panel.dragging ~ .go-btn { transition: scale 0.42s var(--go-spring), filter 0.2s; }
-.panel.settling ~ .go-btn { transition: translate 0.42s var(--go-ease), transform 0.42s var(--go-ease), opacity 0.3s, scale 0.42s var(--go-spring), filter 0.2s; }
+/* It moves with the sheet while a finger holds it and as it settles, placed anew each frame (see placeGo in app.js). */
+.panel:is(.dragging, .settling) ~ .go-btn { transition: scale 0.42s var(--go-spring), filter 0.2s; }
 :root {
   --go-glass: rgba(255, 255, 255, 0.18); --go-bright: 1.05; --go-light: rgba(255, 255, 255, 0.62); --go-rim: rgba(255, 255, 255, 0.55);
   --go-caustic: rgba(255, 255, 255, 0.4); --go-top: rgba(255, 255, 255, 0.95); --go-foot: rgba(255, 255, 255, 0.5); --go-line: rgba(255, 255, 255, 0.55);
@@ -1044,7 +1043,7 @@ img.broken { display: none; }
 .group.places > li { content-visibility: auto; contain-intrinsic-size: auto 88px; }
 .poi { align-items: center; gap: 12px; padding: 12px 16px 12px 12px; }
 .thumb { position: relative; width: 72px; height: 72px; flex: none; border-radius: 16px; overflow: hidden; background: var(--fill); }
-.thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.3s; z-index: 1; }
+.thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.2s; z-index: 1; }
 .thumb img.in { opacity: 1; }
 .thumb-art { position: absolute; inset: 0; display: grid; place-items: center; color: #fff;
   background: var(--c); }

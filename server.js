@@ -88,7 +88,7 @@ const MIME = {
 // ---------------------------------------------------------------- helpers
 
 class HttpError extends Error {
-  constructor(status, message) { super(message); this.status = status; }
+  constructor(status, message, reason) { super(message); this.status = status; this.reason = reason; }
 }
 
 /**
@@ -431,6 +431,28 @@ function warnOnce(message) {
   console.warn(message);
 }
 
+const notOnGoogle = (v) => !!v && typeof v === 'object' && Date.now() - (v.none || 0) < NO_MATCH_DAYS * 864e5;
+const finding = new Map(); // a place's key → its Google ID being looked for
+/** Keep a place's Google ID (null: it isn't on Google; asked again after a while). */
+function keepGoogleId(key, id) {
+  if (store.data.gIds[key] === id) return;
+  if (Object.keys(store.data.gIds).length > 50000) store.data.gIds = {};
+  store.data.gIds[key] = id || { none: Date.now() };
+  store.save();
+}
+/** Google's ID for a place (null when it isn't there): the one kept, or found by name near its position (free). */
+function googleId(key, name, at) {
+  const known = store.data.gIds[key];
+  if (typeof known === 'string') return Promise.resolve(known);
+  if (notOnGoogle(known)) return Promise.resolve(null);
+  if (!finding.has(key)) {
+    finding.set(key, google.findPlace(name, at.lat, at.lon)
+      .then(([id = null]) => { keepGoogleId(key, id); return id; })
+      .finally(() => finding.delete(key)));
+  }
+  return finding.get(key);
+}
+
 /**
  * Rating, reviews and photos from Google for a place from OpenStreetMap,
  * when the page shows Google's map (g=1). The place is found by name near
@@ -447,28 +469,20 @@ route('GET', '/api/gplaces/details', async (req, res) => {
   const at = parsePoint(q.get('at'));
   if (!key || !name) throw new HttpError(400, 'key and name are required');
   if (!google.available('places')) throw new HttpError(429, 'Google place details are paused until tomorrow');
-  const known = store.data.gIds[key];
-  if (known && typeof known === 'object' && Date.now() - (known.none || 0) < NO_MATCH_DAYS * 864e5) throw new HttpError(404, 'Not on Google');
-  const remember = (v) => {
-    if (Object.keys(store.data.gIds).length > 50000) store.data.gIds = {};
-    store.data.gIds[key] = v;
-    store.save();
-  };
   let place;
   try {
-    const id = typeof known === 'string' ? known : (await google.findPlace(name, at.lat, at.lon))[0];
-    if (!id) { remember({ none: Date.now() }); throw new HttpError(404, 'Not on Google'); }
+    const id = await googleId(key, name, at);
+    if (!id) throw new HttpError(404, 'Not on Google');
     const json = await google.place(id);
     const near = json.location ? haversine(at.lat, at.lon, json.location.latitude, json.location.longitude) : Infinity;
-    if (near > 250 || nameSimilarity(name, json.displayName?.text || '') < 0.6) { remember({ none: Date.now() }); throw new HttpError(404, 'Not on Google'); }
-    if (known !== id) remember(id);
+    if (near > 250 || nameSimilarity(name, json.displayName?.text || '') < 0.6) { keepGoogleId(key, null); throw new HttpError(404, 'Not on Google'); }
     place = normalizeGooglePlace(json, { photoUrl: (n, w) => `/api/gplaces/photo?${new URLSearchParams({ name: n, w })}`, maxPhotos: Math.min(6, google.left('photos')) });
   } catch (err) {
     if (err instanceof HttpError) throw err;
     if (err.limit) throw new HttpError(429, 'Google place details are paused until tomorrow');
     // Usually a setting: "Places API (New)" not switched on for the project, or not allowed for this key.
     warnOnce(`Google place details: ${err.message}`);
-    throw new HttpError(err.google === 403 || err.google === 400 ? 503 : 502, 'Google place details unavailable');
+    throw new HttpError(err.google === 403 || err.google === 400 ? 503 : 502, 'Google place details unavailable', err.reason);
   }
   send(res, 200, { place }, { 'Cache-Control': 'private, max-age=600' });
 });
@@ -488,28 +502,40 @@ route('GET', '/api/gplaces/thumb', async (req, res) => {
   if (!key || !name) throw new HttpError(400, 'key and name are required');
   if (w < 100 || w > 800) throw new HttpError(400, 'Invalid size');
   if (!google.available('thumbs')) throw new HttpError(429, 'Photos for lists are paused until tomorrow');
-  const known = store.data.gIds[key];
-  if (known && typeof known === 'object' && Date.now() - (known.none || 0) < NO_MATCH_DAYS * 864e5) throw new HttpError(404, 'Not on Google');
-  const remember = (v) => {
-    if (Object.keys(store.data.gIds).length > 50000) store.data.gIds = {};
-    store.data.gIds[key] = v;
-    store.save();
-  };
   let t;
   try {
-    const id = typeof known === 'string' ? known : (await google.findPlace(name, at.lat, at.lon))[0];
-    if (!id) { remember({ none: Date.now() }); throw new HttpError(404, 'Not on Google'); }
+    const id = await googleId(key, name, at);
+    if (!id) throw new HttpError(404, 'Not on Google');
     t = await google.thumb(id, w);
     const near = t.location ? haversine(at.lat, at.lon, t.location.latitude, t.location.longitude) : Infinity;
-    if (near > 250) { remember({ none: Date.now() }); throw new HttpError(404, 'Not on Google'); }
-    if (known !== id) remember(id);
+    if (near > 250) { keepGoogleId(key, null); throw new HttpError(404, 'Not on Google'); }
   } catch (err) {
     if (err instanceof HttpError) throw err;
     if (err.limit) throw new HttpError(429, 'Photos for lists are paused until tomorrow');
     warnOnce(`Google list photos: ${err.message}`);
-    throw new HttpError(err.google === 403 || err.google === 400 ? 503 : 502, 'Photo unavailable');
+    throw new HttpError(err.google === 403 || err.google === 400 ? 503 : 502, 'Photo unavailable', err.reason);
   }
   send(res, 200, { url: t.uri, by: t.by, types: t.types }, { 'Cache-Control': 'private, max-age=1800' });
+});
+
+// Places the phone app is about to list, looked for on Google ahead (free, and only their IDs are kept, which
+// Google allows), so their photos have one thing less to wait for. A few at a time; what fails is looked for again
+// with the photo itself.
+route('POST', '/api/gplaces/ids', async (req, res) => {
+  rateLimit(req);
+  const body = await readBody(req);
+  if (body.g !== 1 || !google.enabled) throw new HttpError(404, 'Not set up on this server');
+  const todo = (Array.isArray(body.items) ? body.items.slice(0, 40) : []).map((it) => ({
+    key: String(it?.key || '').slice(0, 80), name: String(it?.name || '').trim().slice(0, 120), at: parsePoint(it?.at),
+  })).filter((it) => it.key && it.name);
+  let found = 0;
+  const some = async () => { for (let it; (it = todo.shift());) if (await googleId(it.key, it.name, it.at)) found++; };
+  try { await Promise.all(Array.from({ length: 8 }, some)); } catch (err) {
+    todo.length = 0; // (Google won't have it: no use asking for the rest)
+    warnOnce(`Google places: ${err.message}`);
+    throw new HttpError(err.google === 403 || err.google === 400 ? 503 : 502, 'Google places unavailable', err.reason);
+  }
+  send(res, 200, { found });
 });
 
 // A place's photo: sends the browser on to Google's short-lived picture address.
@@ -720,7 +746,8 @@ export const server = http.createServer((req, res) => {
     const status = err.status || 500;
     if (status === 500) console.error(err);
     if (res.headersSent) { res.destroy(); return; }
-    send(res, status, { error: status === 500 ? 'Something went wrong on our side. Try again.' : err.message });
+    // (reason: why Google turned the server down, in its own word, so a wrong setting can be told from here)
+    send(res, status, { error: status === 500 ? 'Something went wrong on our side. Try again.' : err.message, ...(err instanceof HttpError && err.reason ? { reason: err.reason } : {}) });
   });
 });
 

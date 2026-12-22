@@ -999,10 +999,10 @@ const held = { on: false, max: 0, h: 0, frame: 0 };
  * and what's in it (#panel-ride) moves with the sheet: three layers moved,
  * nothing in them laid out, styled or painted again, however long the list.
  */
-function sheetAt(y) {
+function sheetAt(y, r = footRadius()) {
   const t = y ? `translateY(${y}px)` : '';
   $('#panel').style.transform = t;
-  $('#panel').style.clipPath = y ? footClip(y) : '';
+  $('#panel').style.clipPath = y ? footClip(y, r) : '';
   $('#panel-fade').style.transform = y ? `translateY(${-y}px)` : '';
   $('#panel-ride').style.transform = t;
 }
@@ -1011,31 +1011,50 @@ function sheetAt(y) {
  * bottom of the screen, where its straight sides would run into the screen's rounded
  * corners. So it is cut off where its foot is when it isn't moving (just above the bottom
  * of the screen), with the same rounded corners, and looks as if it grows and shrinks.
- * (Pulled all the way up it meets the screen's edges, and is left as it is.) Above its
- * top, room for its shadow.
+ * (Pulled all the way up it meets the screen's edges, with no corners of its own there.) Above
+ * its top, room for its shadow. `r`: how round those corners are.
  */
-function footClip(y) {
-  if ($('#panel').classList.contains('edge')) return 'none';
+const footClip = (y, r) => `inset(-80px 0 ${Math.max(0, y)}px 0 round 0 0 ${r}px ${r}px)`;
+function footRadius() {
+  if ($('#panel').classList.contains('edge')) return 0;
   const root = document.documentElement;
   const screenR = parseFloat(getComputedStyle(root).getPropertyValue('--screen-r')) || 0;
-  const r = root.classList.contains('ios-app') ? Math.max(34, screenR - 8) : 34; // (as .panel's bottom corners in styles.css)
-  return `inset(-80px 0 ${Math.max(0, y)}px 0 round 0 0 ${r}px ${r}px)`;
+  return root.classList.contains('ios-app') ? Math.max(34, screenR - 8) : 34; // (as .panel's bottom corners in styles.css)
 }
-/** The same, sliding from `from` to `to` (see settleSheet), with `timing` (see settleTiming). */
-function slideSheet(from, to, timing) {
-  const k = (y) => ({ transform: y ? `translateY(${y}px)` : 'none' });
-  const cut = (y) => ({ ...k(y), clipPath: footClip(y) });
-  return [
-    $('#panel').animate([cut(from), cut(to)], timing),
-    $('#panel-fade').animate([k(-from), k(-to)], timing),
-    $('#panel-ride').animate([k(from), k(to)], timing),
-  ];
+/**
+ * The sheet slid so its top goes from `from` to `to` (px down the window), its foot's corners from `r[0]` to `r[1]`
+ * round and the play button with it, by `timing` (see settleTiming); then `done`. Drawn a frame at a time from here, just as when a finger moves it, and not as an animation the browser runs by itself: an iPhone runs the
+ * sliding part of one on its own but draws the cut at the foot along with the page, a few frames apart, so the
+ * foot jumped (some 20px up or down) and slid back each time the sheet was let go. → a function that stops it.
+ */
+function slideSheet(from, to, { r, timing }, done) {
+  const panel = $('#panel');
+  const screenTop = $('#screen-main').getBoundingClientRect().top;
+  const t0 = performance.now();
+  let moved = 0;
+  const at = (p) => {
+    const top = from + (to - from) * p;
+    // (from where it would be by itself just now: that eases too, on the way to and from the screen's edges)
+    moved = top - (panel.getBoundingClientRect().top - moved);
+    sheetAt(moved, r[0] + (r[1] - r[0]) * p);
+    placeGo({ top: top - screenTop });
+  };
+  let frame = 0;
+  const step = (now) => {
+    const u = Math.max(0, (now - t0) / timing.duration);
+    if (u >= 1) { sheetAt(0); placeGo(); done(); return; }
+    at(timing.ease(u));
+    frame = requestAnimationFrame(step);
+  };
+  at(0);
+  frame = requestAnimationFrame(step);
+  return () => cancelAnimationFrame(frame);
 }
 /**
  * How the sheet glides `d` px (+ is up) once let go, the finger moving at `v` px/ms (+ is down):
  * it sets off at the finger's own speed (from a standstill if the finger had stopped) and
  * slows to a stop where it's going, without shooting off or going past it. A fast flick
- * gets there sooner.
+ * gets there sooner. → how long it takes (ms), and how far along it is (0–1) at a time (0–1).
  */
 function settleTiming(d, v) {
   const dist = Math.abs(d);
@@ -1043,9 +1062,10 @@ function settleTiming(d, v) {
   // Slowing evenly from the finger's speed to a stop takes 2 × distance ÷ speed; a slow or stopped
   // finger: at most 420ms, setting off gently; a fast flick: at least 240ms.
   const duration = Math.round(Math.min(420, Math.max(240, speed ? (2 * dist) / speed : 420)));
-  const s = (speed * duration) / dist; // (the curve's slope at its start: the finger's speed)
-  const [x1, y1] = s <= 3 ? [1 / 3, s / 3] : [1 / s, 1]; // (never past 1: it doesn't go past where it's going)
-  return { duration, easing: `cubic-bezier(${x1.toFixed(3)}, ${y1.toFixed(3)}, 0.667, 1)` };
+  const s = (speed * duration) / dist; // (how steeply it sets off: the finger's speed)
+  // (both start at that slope, end flat and never pass 1: it doesn't go past where it's going)
+  const ease = s <= 3 ? (u) => s * u * (1 - u) ** 2 + u * u * (3 - 2 * u) : (u) => 1 - (1 - u) ** s;
+  return { duration, ease };
 }
 function holdSheet() {
   const panel = $('#panel');
@@ -1093,6 +1113,7 @@ function settleSheet(snap, v = 0) {
   held.on = false;
   const from = panel.getBoundingClientRect().top;
   stopSettling();
+  const r0 = footRadius();
   sheetAt(0);
   panel.classList.remove('dragging');
   if (reducedMotion() || !isMobile()) { setSheet(snap); return; }
@@ -1102,23 +1123,17 @@ function settleSheet(snap, v = 0) {
   const d = from - panel.getBoundingClientRect().top;
   if (Math.abs(d) < 1) { panel.classList.remove('settling'); return; }
   if (d < 0) panel.style.height = `${target - d}px`; // (taller for now: its foot stays off the screen until it's there)
-  const timing = settleTiming(d, v);
-  const anims = d > 0 ? slideSheet(d, 0, timing) : slideSheet(0, -d, timing);
-  const a = anims[0];
-  settling = { anims, target, d };
-  const done = () => {
-    if (settling?.anims[0] !== a) return;
-    settling = null;
-    takeOwnHeight(panel, target);
-  };
-  a.finished.then(done, () => {});
+  const to = $('#screen-main').getBoundingClientRect().bottom - (panel.classList.contains('edge') ? 0 : SHEET_FLOAT) - target;
+  const done = () => { settling = null; takeOwnHeight(panel, target); };
+  settling = { stop: slideSheet(from, to, { r: [r0, footRadius()], timing: settleTiming(d, v) }, done), target, d };
 }
 /** Stop a settling sheet where it is supposed to end (a finger has caught it, or it is going away). */
 function stopSettling() {
   if (!settling) return;
-  const { anims, target, d } = settling;
+  const { stop, target, d } = settling;
   settling = null;
-  for (const a of anims) a.cancel();
+  stop();
+  sheetAt(0);
   if (d < 0) takeOwnHeight($('#panel'), target);
   else $('#panel').classList.remove('settling');
 }
@@ -1299,7 +1314,7 @@ function pullFromContent(panel) {
   body.addEventListener('scroll', () => {
     const end = body.scrollHeight - body.clientHeight;
     if (body.scrollTop < 0) body.scrollTop = 0;
-    else if (body.scrollTop > end) body.scrollTop = end;
+    else if (body.scrollTop > end + 1) body.scrollTop = end; // (a fraction past it is just rounding: put back, it would twitch)
   }, { passive: true });
 }
 
@@ -2562,6 +2577,7 @@ async function findPlaces({ replay = false } = {}) {
     // Keep the meeting point in view (it can lie a little outside the group): the map glides to take it in.
     await bringIntoSight([...people.map((p) => [p.lat, p.lon]), [meet.lat, meet.lon]], ctrl.signal);
     if (!live()) return;
+    appPhotoFailures = 0; // (a new search: photos get another chance)
     const search = state.search = {
       people, meeting, meet, local, anchor: prev?.anchor || null, routes: prev?.routes || null, rule, leaveAt,
       pois: prev?.pois || null, grouped: prev?.grouped || null, radius: prev?.radius || null, loaded: prev?.loaded || null, tab: prev?.tab || null,
@@ -2879,6 +2895,7 @@ const radiusCount = (n) => (n === null ? '<span class="spinner radius-spin" role
 afterRender.results = () => {
   const slider = $('.radius-slider');
   const s = state.search;
+  if (s) lookUpAhead(s);
   if (!slider || !s) return;
   // A finger on the slider: places that finish loading meanwhile wait for it to let go (drawing the
   // list again would take the slider from under it). Letting go without moving it changes nothing else.
@@ -3032,9 +3049,40 @@ const rowPhotosOn = () => !!placesKitKey && usingGoogle() && rowPhotoFailures < 
 let appPhotoFailures = 0;
 const appPhotosOn = () => NATIVE && usingGoogle() && appPhotoFailures < 3;
 
-/** A photo for a place's row: Google's, else Tripadvisor's or a free one from Wikimedia Commons (null if none). */
-async function rowThumb(p) {
-  if (p.thumb !== undefined) return p.thumb;
+/**
+ * In the phone app, the places a list may be about to show (the nearest few of each category in the tab on
+ * show) looked for on Google ahead, while the categories are still being read: free, and one step less to wait
+ * for once a list is open and its photos are asked for.
+ */
+function lookUpAhead(s) {
+  const groups = s.grouped?.[s.tab];
+  if (!groups?.length || s.lookedUp === groups || !appPhotosOn()) return;
+  s.lookedUp = groups;
+  const items = groups.flatMap((g) => [...g.items].sort((a, b) => a.fromCenter - b.fromCenter).slice(0, 6))
+    .filter((p) => p.google === undefined).slice(0, 40)
+    .map((p) => ({ key: p.id, name: p.name, at: `${p.lat.toFixed(6)},${p.lon.toFixed(6)}` }));
+  if (!items.length) return;
+  fetch(server('/api/gplaces/ids'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ g: 1, items }) })
+    .then((r) => { if (r.status === 503) appPhotoFailures = 3; }) // (Google won't have it: the rows don't wait to be told so too)
+    .catch(() => {});
+}
+/** The connection to where Google keeps its pictures, opened while the first of a list's photos are being asked for. */
+function readyForPhotos() {
+  if (!appPhotosOn()) return;
+  $('#photo-host')?.remove();
+  document.head.append(Object.assign(document.createElement('link'), { id: 'photo-host', rel: 'preconnect', href: 'https://lh3.googleusercontent.com' }));
+}
+
+/**
+ * A photo for a place's row: Google's, else Tripadvisor's or a free one from Wikimedia Commons (null if none).
+ * Asked for once: a list drawn again meanwhile (as travel times come in) waits for the same answer.
+ */
+function rowThumb(p) {
+  if (p.thumb !== undefined) return Promise.resolve(p.thumb);
+  p.thumbComing ||= findRowThumb(p).finally(() => { p.thumbComing = null; });
+  return p.thumbComing;
+}
+async function findRowThumb(p) {
   if (appPhotosOn() && p.google === undefined) {
     try {
       const q = new URLSearchParams({ g: '1', key: p.id, name: p.name, at: `${p.lat.toFixed(6)},${p.lon.toFixed(6)}`, w: '240' });
@@ -3083,7 +3131,7 @@ function observeRows() {
   if (!('IntersectionObserver' in window)) { $$('[data-thumb]').forEach(loadThumb); return; }
   rowObserver = new IntersectionObserver((entries) => {
     for (const e of entries) if (e.isIntersecting) loadThumb(e.target);
-  }, { root: $('#panel-body'), rootMargin: '120px 0px' });
+  }, { root: $('#panel-body'), rootMargin: NATIVE ? '360px 0px' : '120px 0px' }); // (in the app, about four rows ahead)
   for (const el of $$('[data-thumb]')) rowObserver.observe(el);
 }
 
@@ -3190,6 +3238,7 @@ afterRender.group = () => {
     b.addEventListener('mouseenter', () => highlightPoi(b.dataset.id, true));
     b.addEventListener('mouseleave', () => highlightPoi(b.dataset.id, false));
   }
+  readyForPhotos();
   observeRows();
 };
 

@@ -644,6 +644,37 @@ try {
   await page.keyboard.press('ArrowDown');
   await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('#btn-go')).opacity) === 1);
   assert.equal((await goShown()).inert, false, 'back once the sheet is down');
+  // Pulled up and let go, then down and let go: its foot stays just where it is all the while, and the play button on
+  // its top. (Its cut at the foot is moved in the same step as the sheet, never by an animation of the browser's own:
+  // an iPhone draws the two halves of one of those a few frames apart, and the foot jumped each time it was let go.)
+  for (const way of [-1, 1]) {
+    await page.waitForTimeout(500); // (still, wherever it was going before)
+    await page.evaluate(() => {
+      const at = window.__foot = [];
+      const panel = document.querySelector('#panel'), go = document.querySelector('#btn-go');
+      const look = () => {
+        if (window.__foot !== at) return;
+        const r = panel.getBoundingClientRect();
+        const cut = Number(/^inset\(-80px 0(?:px)? ([\d.]+)px/.exec(panel.style.clipPath)?.[1] || 0);
+        const own = ['#panel', '#panel-fade', '#panel-ride'].some((s) => document.querySelector(s).getAnimations().some((a) => !(a instanceof CSSTransition)));
+        at.push({ foot: window.innerHeight - (r.bottom - cut), top: r.top, go: r.top - (go.getBoundingClientRect().top + go.getBoundingClientRect().bottom) / 2, settling: panel.classList.contains('settling'), own });
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+    const tab = await page.locator('#panel-handle').boundingBox();
+    await page.mouse.move(tab.x + tab.width / 2, tab.y + 12);
+    await page.mouse.down();
+    for (let i = 1; i <= 6; i++) { await page.mouse.move(tab.x + tab.width / 2, tab.y + 12 + way * i * 14); await page.waitForTimeout(16); }
+    await page.mouse.up();
+    await page.waitForFunction(() => window.__foot.some((f) => f.settling) && !window.__foot.at(-1).settling);
+    const seen = await page.evaluate(() => { const f = window.__foot; window.__foot = null; return f; });
+    const settling = seen.filter((f) => f.settling);
+    assert.ok(settling.length >= 4 && Math.abs(settling.at(-1).top - settling[0].top) > 20, `it slides to its size (${settling.length} frames)`);
+    assert.deepEqual(seen.filter((f) => Math.abs(f.foot - 8) > 0.6), [], 'the foot of the sheet stays put');
+    assert.deepEqual(seen.filter((f) => Math.abs(f.go - 42) > 1.1), [], "the play button stays on its top (by its middle: it shrinks as it fades)");
+    assert.ok(!seen.some((f) => f.own), 'moved in step with its cut, not by an animation of its own');
+  }
   // An address picked, then the tab pulled down instead of Add: never mind (nobody added, the box empty, the sheet back down).
   const before = await page.locator('.person').count();
   await page.focus('#add-input');

@@ -332,6 +332,59 @@ test('server: in the phone app, a list photo comes through the Meet server: foun
   }
 });
 
+test('server: places about to be listed are looked for ahead (free), once each, and their photos then need no search; a refusal says why', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const searched = [];
+  let refuse = false;
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    const u = String(url);
+    if (u.startsWith('http://localhost')) return realFetch(url, init);
+    if (refuse) return new Response(JSON.stringify({ error: { code: 403, message: 'Requests to this API are blocked.', status: 'PERMISSION_DENIED', details: [{ '@type': 'x', reason: 'API_KEY_SERVICE_BLOCKED' }] } }), { status: 403 });
+    if (u.endsWith('places:searchText')) {
+      const { textQuery } = JSON.parse(init.body);
+      searched.push(textQuery);
+      assert.equal(init.headers['X-Goog-FieldMask'], 'places.id', 'IDs only (free)');
+      await new Promise((r) => setTimeout(r, 30));
+      return new Response(JSON.stringify({ places: textQuery === 'Nowhere' ? [] : [{ id: `ChIJ${textQuery}` }] }));
+    }
+    if (/\/places\/ChIJ\w+$/.test(u)) return new Response(JSON.stringify({ location: { latitude: -33.8723, longitude: 151.2191 }, types: ['cafe'], photos: [{ name: 'places/x/photos/P0' }] }));
+    if (u.includes('/media?')) return new Response(JSON.stringify({ photoUri: 'https://lh3.googleusercontent.com/p/thumb' }));
+    throw new Error(`unexpected request ${u}`);
+  };
+  process.env.DATA_FILE = path.join(os.tmpdir(), `meet-ids-test-${Date.now()}.json`);
+  process.env.GOOGLE_MAPS_API_KEY = 'k3y';
+  const { server } = await import(`../../server.js?ids-${Date.now()}`);
+  await new Promise((r) => server.listen(0, r));
+  const base = `http://localhost:${server.address().port}`;
+  const at = '-33.8723,151.2191';
+  const ahead = (names, g = 1) => realFetch(`${base}/api/gplaces/ids`, { method: 'POST', body: JSON.stringify({ g, items: names.map((name) => ({ key: `node/${name}`, name, at })) }) });
+  const thumb = (name) => realFetch(`${base}/api/gplaces/thumb?${new URLSearchParams({ g: '1', key: `node/${name}`, name, at })}`);
+  try {
+    // A photo asked for while its place is still being looked for shares that search.
+    const [r, t] = await Promise.all([ahead(['A', 'B', 'Nowhere']), thumb('A')]);
+    assert.deepEqual([r.status, await r.json(), t.status], [200, { found: 2 }, 200]);
+    assert.deepEqual([...searched].sort(), ['A', 'B', 'Nowhere']);
+    assert.equal((await thumb('B')).status, 200);
+    assert.equal((await thumb('Nowhere')).status, 404);
+    assert.equal((await ahead(['A', 'B', 'Nowhere'])).status, 200);
+    assert.equal(searched.length, 3, 'nothing looked for twice');
+    assert.equal((await ahead(['A'], 0)).status, 404, 'not for pages on the free map');
+    refuse = true;
+    const no = await ahead(['C']);
+    assert.deepEqual([no.status, (await no.json()).reason], [503, 'API_KEY_SERVICE_BLOCKED']);
+    const no2 = await thumb('D');
+    assert.deepEqual([no2.status, (await no2.json()).reason], [503, 'API_KEY_SERVICE_BLOCKED']);
+  } finally {
+    await new Promise((r) => server.close(r));
+    globalThis.fetch = realFetch;
+    delete process.env.GOOGLE_MAPS_API_KEY;
+    fs.rmSync(process.env.DATA_FILE, { force: true });
+  }
+});
+
 test('a request Google refuses outright (an API not switched on, a key not allowed) is not counted against the day, and says what Google said', async () => {
   let ok = false;
   const fetchImpl = async () => (ok
