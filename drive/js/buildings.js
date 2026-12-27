@@ -114,7 +114,7 @@ const SEEN = /* glsl */`float gCoat = .04; float gVisF(vec3 p){ vec2 u = cityUV(
 export function buildingMaterial() {
   return material('building', { roughness: 1, side: THREE.DoubleSide }, {
     vpars: 'attribute vec4 fac, col; attribute vec4 nst; varying vec3 vW; varying vec4 vF; flat varying vec4 vC; flat varying vec3 vNw; flat varying vec2 vS;',
-    vertex: { '!beginnormal_vertex': 'vec3 objectNormal = normalize(nst.xyz); vNw = objectNormal; vS = vec2(nst.w, col.a);', project_vertex: 'vW = transformed; vF = fac; vC = vec4(col.rgb, step(.001, col.r));' },
+    vertex: { '!beginnormal_vertex': 'vec3 objectNormal = normalize(nst.xyz); vNw = objectNormal; vS = vec2(nst.w, col.a);', project_vertex: 'vW = (modelMatrix*vec4(transformed, 1.)).xyz; vF = fac/64.; vC = vec4(col.rgb, step(.001, col.r));' },
     fragment: { clipping_planes_pars_fragment: FPARS.replace(' uniform sampler2D cSignTex;', '') + SEEN, map_fragment: MAP, roughnessmap_fragment: 'roughnessFactor = rough;', metalnessmap_fragment: 'metalnessFactor = metal;',
       normal_fragment_maps: 'normal = normalize((viewMatrix*vec4(N0*faceDirection + T*tilt.x + vec3(0.,1.,0.)*tilt.y, 0.)).xyz); gAO = ao; gSunK = sSun;',
       lights_physical_fragment: 'material.roughness = mix(material.roughness, .05, gG); material.diffuseContribution *= 1. - gG; material.specularColor = mix(material.specularColor, vec3(gCoat), max(gG, step(rough, .1))); material.specularColorBlended = material.specularColor;',
@@ -125,9 +125,9 @@ export function buildingMaterial() {
 export function buildBuildings(C) {
   const group = new THREE.Group(), mat = buildingMaterial(), { bb } = C.A, [X0, Z0] = C.play, T = 256, tiles = new Map(), R = rng(77), up = [0, 1, 0];
   const walls = C.walls = [];                                       // [ax, az, bx, bz] of everything a car can hit
-  const tile = (x, z) => { const k = ((x - X0) / T | 0) + ',' + ((z - Z0) / T | 0); return tiles.get(k) || tiles.set(k, { p: [], f: [], c: [], n: [], i: [] }).get(k); };
+  const tile = (x, z) => { const k = ((x - X0) / T | 0) + ',' + ((z - Z0) / T | 0); return tiles.get(k) || tiles.set(k, { x: X0 + (((x - X0) / T | 0) + .5) * T, z: Z0 + (((z - Z0) / T | 0) + .5) * T, p: [], f: [], c: [], n: [], i: [], d: [] }).get(k); };   // d: rooftop clutter, left out far away
   const vert = (B, x, y, z, n, st, f, c, s) => { B.p.push(x, y, z); B.f.push(...f); B.n.push(n[0] * 127, n[1] * 127, n[2] * 127, st); B.c.push(c >> 16 & 255, c >> 8 & 255, c & 255, s); return B.p.length / 3 - 1; };
-  const box = (B, cx, cz, w, d, a, y0, y1, c, s) => { const ca = Math.cos(a), sa = Math.sin(a), q = [[-w, -d], [w, -d], [w, d], [-w, d]].map(([x, z]) => [cx + (x * ca - z * sa) / 2, cz + (x * sa + z * ca) / 2]); for (let i = 0; i < 4; i++) { const [ax, az] = q[i], [bx, bz] = q[(i + 1) % 4], l = Math.hypot(bx - ax, bz - az), n = [(bz - az) / l, 0, -(bx - ax) / l], v = [[ax, y0, az], [bx, y0, bz], [bx, y1, bz], [ax, y1, az]].map((p) => vert(B, ...p, n, 9, [0, 0, 1, 1], c, s)); B.i.push(v[0], v[2], v[1], v[0], v[3], v[2]); } const v = q.map((p) => vert(B, p[0], y1, p[1], up, 9 + 16, [0, 0, 0, 0], c, s)); B.i.push(v[0], v[2], v[1], v[0], v[3], v[2]); };
+  const box = (B, cx, cz, w, d, a, y0, y1, c, s) => { const ca = Math.cos(a), sa = Math.sin(a), q = [[-w, -d], [w, -d], [w, d], [-w, d]].map(([x, z]) => [cx + (x * ca - z * sa) / 2, cz + (x * sa + z * ca) / 2]); for (let i = 0; i < 4; i++) { const [ax, az] = q[i], [bx, bz] = q[(i + 1) % 4], l = Math.hypot(bx - ax, bz - az), n = [(bz - az) / l, 0, -(bx - ax) / l], v = [[ax, y0, az], [bx, y0, bz], [bx, y1, bz], [ax, y1, az]].map((p) => vert(B, ...p, n, 9, [0, 0, 1, 1], c, s)); B.d.push(v[0], v[2], v[1], v[0], v[3], v[2]); } const v = q.map((p) => vert(B, p[0], y1, p[1], up, 9 + 16, [0, 0, 0, 0], c, s)); B.d.push(v[0], v[2], v[1], v[0], v[3], v[2]); };
   for (let i = 0; i < bb.length; i += 11) {
     const [, nr, base10, min10, top10, st, roof, colour, roofCol, seed, gnd10] = bb.subarray(i, i + 11), top = top10 / 10, gnd = gnd10 / 10, y0 = Math.min(min10 / 10, base10 / 10 < min10 / 10 - .6 ? 1e9 : base10 / 10 - .5), rings = C.outlines[i / 11];
     const outer = rings[0]; let sx = 0, sz = 0; for (const [x, z] of outer) { sx += x; sz += z; } sx /= outer.length; sz /= outer.length; const B = tile(sx, sz), col = colour || PAL[st][seed % PAL[st].length], H = top - gnd, float = min10 / 10 > base10 / 10 + 2.6;
@@ -156,8 +156,10 @@ export function buildBuildings(C) {
     }
   }
   for (const B of tiles.values()) {
-    const g = new THREE.BufferGeometry(), at = (n, a, s, norm) => g.setAttribute(n, new THREE.BufferAttribute(a, s, norm)); at('position', new Float32Array(B.p), 3); at('fac', new Float32Array(B.f), 4); at('nst', new Int8Array(B.n), 4); at('col', new Uint8Array(B.c), 4, true); g.setIndex(B.p.length / 3 > 65535 ? new THREE.BufferAttribute(new Uint32Array(B.i), 1) : new THREE.BufferAttribute(new Uint16Array(B.i), 1)); g.computeBoundingSphere();
-    const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.matrixAutoUpdate = false; group.add(m);
+    // 24 bytes a corner instead of 36: centimetres from the tile's middle, façade sizes in 1/64 m
+    const g = new THREE.BufferGeometry(), at = (n, a, s, norm) => g.setAttribute(n, new THREE.BufferAttribute(a, s, norm)), n = B.p.length / 3, P = new Int16Array(n * 4), idx = B.i.concat(B.d); for (let i = 0; i < n; i++) { P[i * 4] = (B.p[i * 3] - B.x) * 100; P[i * 4 + 1] = B.p[i * 3 + 1] * 100; P[i * 4 + 2] = (B.p[i * 3 + 2] - B.z) * 100; }
+    at('position', P, 4); at('fac', Int16Array.from(B.f, (v) => v * 64), 4); at('nst', new Int8Array(B.n), 4); at('col', new Uint8Array(B.c), 4, true); g.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), 1)); g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, mat); m.userData.main = B.i.length; m.scale.setScalar(.01); m.position.set(B.x, 0, B.z); m.updateMatrix(); m.receiveShadow = true; m.matrixAutoUpdate = false; group.add(m);
   }
   group.add(skyline(C)); return group;
 }

@@ -89,7 +89,7 @@ class Buf {                              // growing vertex buffer for hand-made 
 }
 
 export function buildGround(C, tex) {
-  const group = new THREE.Group(), mat = groundMaterial(tex), [X0, Z0, NX, NZ] = C.play, T = C.tile, { gv, gi, gt } = C.A;
+  const group = new THREE.Group(), mat = groundMaterial(tex), [X0, Z0, NX, NZ] = C.play, T = C.tile, { gv, gi, gt, gf, gl } = C.A;
   // --- surfaces: one mesh per 256 m tile, 16-bit positions
   const tiles = new Map(), key = (x, z) => ((x - X0) / T | 0) + ',' + ((z - Z0) / T | 0);
   for (let r = 0; r < gt.length; r += 7) { const k = gt[r + 1] + ',' + gt[r + 2]; (tiles.get(k) || tiles.set(k, { rows: [], walls: [] }).get(k)).rows.push(r); }
@@ -100,24 +100,25 @@ export function buildGround(C, tex) {
     tiles.get(key(mx, mz))?.walls.push([ax, az, bx, bz, nx, nz, layer]); } };
   wall(C.rings('kerbs', 100), 8); wall(C.rings('quay', 100), 9);
   for (const [k, { rows, walls }] of tiles) {
-    const [tx, tz] = k.split(',').map(Number), ox = X0 + tx * T, oz = Z0 + tz * T; let nv = walls.length * 4, ni = walls.length * 6; for (const r of rows) { nv += gt[r + 4]; ni += gt[r + 6]; }
-    const pos = new Uint16Array(nv * 4), aux = new Int8Array(nv * 4), uv = new Uint8Array(nv * 4), idx = new (nv > 65535 ? Uint32Array : Uint16Array)(ni); let v = 0, q = 0;
+    const [tx, tz] = k.split(',').map(Number), ox = X0 + tx * T, oz = Z0 + tz * T; let nv = walls.length * 4, ni = walls.length * 6, nf = walls.filter((w) => w[6] === 9).length * 6, qf = 0; for (const r of rows) { nv += gt[r + 4]; ni += gt[r + 6]; nf += gl[r / 7 * 2 + 1]; }
+    const pos = new Uint16Array(nv * 4), aux = new Int8Array(nv * 4), uv = new Uint8Array(nv * 4), idx = new (nv > 65535 ? Uint32Array : Uint16Array)(ni), fdx = new idx.constructor(nf); let v = 0, q = 0;
     const put = (x, y, z, nx, ny, nz, l, e) => { const o = v * 4; pos[o] = Math.max(0, x - ox) * 200; pos[o + 1] = (y + 20) * 200; pos[o + 2] = Math.max(0, z - oz) * 200; aux[o] = nx * 127; aux[o + 1] = ny * 127; aux[o + 2] = nz * 127; aux[o + 3] = l; uv[o] = e * 255; v++; };
     for (const r of rows) {
       const l = gt[r], b = gt[r + 3], n = gt[r + 4], s = gt[r + 5], c = gt[r + 6], v0 = v, up = l === 0 ? 0 : KERB;
       for (let i = b; i < b + n; i++) { const x = ox + gv[i * 2] / 200, z = oz + gv[i * 2 + 1] / 200, dx = (C.ground(x - 3, z) - C.ground(x + 3, z)) / 6, dz = (C.ground(x, z - 3) - C.ground(x, z + 3)) / 6, m = 1 / Math.hypot(dx, 1, dz); put(x, C.ground(x, z) + up, z, dx * m, m, dz * m, l, 1); }
-      for (let i = s; i < s + c; i++) idx[q++] = v0 + gi[i] - b;
+      for (let i = s; i < s + c; i++) idx[q++] = v0 + gi[i] - b; for (let i = gl[r / 7 * 2], e = i + gl[r / 7 * 2 + 1]; i < e; i++) fdx[qf++] = v0 + gf[i] - b;
     }
     for (const [ax, az, bx, bz, nx, nz, l] of walls) {
       const v0 = v, lo = l === 8 ? 0 : -4, ya = C.ground(ax, az), yb = C.ground(bx, bz), flip = nx * (bz - az) - nz * (bx - ax) > 0, f = (y) => l === 8 ? y - .02 : Math.min(y, lo);
       put(ax, f(ya), az, nx, 0, nz, l, 0); put(bx, f(yb), bz, nx, 0, nz, l, 0); put(bx, yb + KERB, bz, nx, 0, nz, l, 1); put(ax, ya + KERB, az, nx, 0, nz, l, 1);
-      idx.set(flip ? [v0, v0 + 2, v0 + 1, v0, v0 + 3, v0 + 2] : [v0, v0 + 1, v0 + 2, v0, v0 + 2, v0 + 3], q); q += 6;
+      idx.set(flip ? [v0, v0 + 2, v0 + 1, v0, v0 + 3, v0 + 2] : [v0, v0 + 1, v0 + 2, v0, v0 + 2, v0 + 3], q); if (l === 9) { fdx.set(idx.subarray(q, q + 6), qf); qf += 6; } q += 6;
     }
     const g = new THREE.BufferGeometry(); const a = new THREE.BufferAttribute(pos, 4); g.setAttribute('position', a); g.setAttribute('aux', new THREE.BufferAttribute(aux, 4)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 4, true)); g.setIndex(new THREE.BufferAttribute(idx, 1));
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(T / 2, 40, T / 2).multiplyScalar(200), 200 * 190);
-    const m = new THREE.Mesh(g, mat); m.scale.setScalar(1 / 200); m.position.set(ox, -20, oz); m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix(); group.add(m);
+    const h = new THREE.BufferGeometry(); for (const n in g.attributes) h.setAttribute(n, g.attributes[n]); h.setIndex(new THREE.BufferAttribute(fdx, 1)); h.boundingSphere = g.boundingSphere;
+    const m = new THREE.Mesh(g, mat); m.userData.lod = [g, h, 420]; m.scale.setScalar(1 / 200); m.position.set(ox, -20, oz); m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix(); group.add(m);
   }
-  group.add(decks(C, mat)); group.add(paint(C)); group.add(farLand(C));
+  const lines = paint(C); for (const m of lines.children || []) m.userData.max = 600; group.add(decks(C, mat)); group.add(lines); group.add(farLand(C));
   return group;
 }
 

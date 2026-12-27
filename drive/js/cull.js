@@ -33,9 +33,10 @@ export const inFrustum = (x, y, z, r) => { ball.center.set(x, y, z); ball.radius
 
 // Hides whole tiles that are off screen (three does that) or behind towers (it does not).
 export function cullTiles(group, H) {
-  let hid = 0; for (const m of group.children) { const s = m.userData.cyl; if (!s) continue; m.visible = H.sees(s[0], s[1], s[2], s[3]); if (!m.visible) hid++; } return hid;
+  let hid = 0; for (const m of group.children) { const s = m.userData.cyl; if (!s) { if (m.isGroup) hid += cullTiles(m, H); continue; } const { max, lod, main } = m.userData, d = Math.hypot(s[0] - H.eye.x, s[1] - H.eye.z) - s[2]; m.visible = !(d > max) && H.sees(s[0], s[1], s[2], s[3]); if (!m.visible) { hid++; continue; }
+    if (lod) m.geometry = lod[d > lod[2] ? 1 : 0]; if (main) m.geometry.setDrawRange(0, d > 420 ? main : Infinity); } return hid;
 }
-export function tagTiles(group) { const b = new THREE.Box3(); for (const m of group.children) if (m.isMesh && m.geometry.boundingSphere?.radius < 60000) { m.updateMatrixWorld(); if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); b.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld); m.userData.cyl = [(b.min.x + b.max.x) / 2, (b.min.z + b.max.z) / 2, Math.hypot(b.max.x - b.min.x, b.max.z - b.min.z) / 2, b.max.y]; } }
+export function tagTiles(group) { const b = new THREE.Box3(); for (const m of group.children) if (m.isMesh && !m.isInstancedMesh) { if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); if (m.geometry.boundingSphere.radius * m.scale.x > 1500) continue; m.updateMatrixWorld(); if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); b.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld); m.userData.cyl = [(b.min.x + b.max.x) / 2, (b.min.z + b.max.z) / 2, Math.hypot(b.max.x - b.min.x, b.max.z - b.min.z) / 2, b.max.y]; } }
 
 // Many copies of a few things: draw-call batching (one instanced draw per level of detail), culled per 48 m cell.
 //   items: rows of [x, y, z, yaw, scale, extra]   lods: [{ mesh: Mesh | Mesh[], to: metres }]

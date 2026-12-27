@@ -52,8 +52,9 @@ export class Traffic {
     this.roads = roads; this.max = max; this.R = rng(seed); this.paint = paint; this.cars = []; this.pool = []; this.obs = []; this.sees = () => false; this.first = true; this.honk = null; this.o = {};
     const T = roads.C.trams.filter((t) => t[0] > 440).map((t) => ({ P: new Path(t.slice(1)), t }));
     this.trams = T.map(({ P }, i) => {                                        // keep left: the other track must be on the right
-      const m = P.at(P.length / 2); let best = 14, side = 1; T.forEach((q, j) => { if (j !== i) for (let s = 0; s < q.P.length; s += 6) { const a = q.P.at(s), d = Math.hypot(a.x - m.x, a.z - m.z); if (d < best) { best = d; side = (a.x - m.x) * -m.dz + (a.z - m.z) * m.dx; } } }); return { P, rev: side < 0, s: this.R() * P.length, v: 8, dwell: 0, next: 200 + this.R() * 300, parts: Array.from({ length: P.length > 900 ? 5 : 3 }, () => ({ type: 'tram', x: 0, y: 0, z: 0, yaw: 0, pitch: 0, r: .78, g: .78, b: .76, seed: 0, half: 1.33, len: 13.2 })) };
-    });
+      const m = P.at(P.length / 2); let best = 14, side = 1; T.forEach((q, j) => { if (j !== i) for (let s = 0; s < q.P.length; s += 6) { const a = q.P.at(s), d = Math.hypot(a.x - m.x, a.z - m.z); if (d < best) { best = d; side = (a.x - m.x) * -m.dz + (a.z - m.z) * m.dx; } } }); const many = Math.max(1, Math.round(P.length / 620)), off = this.R();
+      return Array.from({ length: many }, (_, k) => ({ P, rev: side < 0, s: (k + off) / many * P.length, v: 8, dwell: 0, next: 200 + this.R() * 300, parts: Array.from({ length: P.length > 900 ? 5 : 3 }, () => ({ type: 'tram', x: 0, y: 0, z: 0, yaw: 0, pitch: 0, r: .78, g: .78, b: .76, seed: 0, half: 1.33, len: 13.2 })) }));
+    }).flat();
   }
   spawn(px, pz) {
     const { roads, R } = this, near = this.first ? 14 : 70, far = 270; for (let k = 0; k < 12; k++) {
@@ -101,7 +102,8 @@ export class Traffic {
       const P = t.P, n = t.parts.length, L = n * 13.2, pos = (s) => { const q = P.at(clamp(t.rev ? P.length - s : s, 0, P.length)); if (t.rev) { q.dx = -q.dx; q.dz = -q.dz; } return q; }; let want = 11, stop = 1e9;
       if (t.dwell > 0) { t.dwell -= dt; want = 0; } else { t.next -= t.v * dt; want = Math.min(want, Math.sqrt(Math.max(.05, t.next) * 2 * .9)); if (t.next < .3) { t.dwell = 7; t.next = 380 + this.R() * 160; } }
       const h = pos(t.s); if (Math.hypot(h.x - px, h.z - pz) < 260) { for (let e = 1; e < 6 + t.v * t.v / 2.4; e += 2) { const q = pos(t.s + 1 + e); for (const b of obs) if (!b.tram && !b.soft && (b.x - q.x) ** 2 + (b.z - q.z) ** 2 < (b.r + 1.5) ** 2) stop = Math.min(stop, e); for (const c of cars) if ((c.x - q.x) ** 2 + (c.z - q.z) ** 2 < 7) stop = Math.min(stop, e); if (stop < 1e9) break; } }
-      if (stop < 1e9) want = Math.min(want, Math.sqrt(Math.max(0, stop - 2) * 2.4)); t.v += clamp(want - t.v, -3 * dt, 1 * dt); t.s += Math.max(0, t.v) * dt; if (t.s > P.length) { t.s = L; t.next = 30; } if (t.s < L) t.s = L;
+      for (const u of this.trams) if (u.P === P && u.s > t.s && u.s - L - 3 - t.s < stop) stop = Math.max(0, u.s - L - 3 - t.s);      // the tram in front
+      if (stop < 1e9) want = Math.min(want, Math.sqrt(Math.max(0, stop - 2) * 2.4)); t.v += clamp(want - t.v, -3 * dt, 1 * dt); t.s += Math.max(0, t.v) * dt; if (t.s > P.length && !this.trams.some((u) => u !== t && u.P === P && u.s < L * 2 + 5)) { t.s = L; t.next = 30; } if (t.s < L) t.s = L;
       for (let i = 0; i < n; i++) { const a = pos(t.s - i * 13.2 - 1.6), b = pos(t.s - i * 13.2 - 11.6), p = t.parts[i], flip = i === n - 1; p.x = (a.x + b.x) / 2; p.y = (a.y + b.y) / 2 + .02; p.z = (a.z + b.z) / 2; const s = flip ? -1 : 1; p.yaw = Math.atan2((a.x - b.x) * s, (a.z - b.z) * s); p.pitch = -Math.atan2((a.y - b.y) * s, 10); p.brake = want < t.v - .3; p.head = false; p.v = t.v; p.dx = a.dx; p.dz = a.dz; p.nose = i === 0; }
     }
   }

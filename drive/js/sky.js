@@ -61,7 +61,7 @@ export class Sky {
         void main(){ vec3 n = normalize(d); vec2 u = skyUV(n); vec3 c = textureLod(skyMap, u, 0.).rgb;
           // the copy used for reflections in cars also shows a street: road below, façades with windows either side
           if(disc < .5){ float az = atan(n.x, n.z), id = floor(az*3.5), top = .16 + .42*fract(sin(id*91.7 + 4.)*437.5); vec2 w = vec2(az*28., n.y*26.); float win = step(.3, fract(w.x))*step(.35, fract(w.y)), on = step(.62, fract(sin(dot(floor(w), vec2(12.99, 78.2)))*437.58));
-            vec3 wall = low*(1.6 + 1.5*fract(id*.37)); wall = mix(wall, mix(c*.55, vec3(.9,.62,.34)*on, star), win*.75); c = mix(c, wall, smoothstep(top + .01, top - .01, n.y)); c = mix(c, low, smoothstep(.02, -.05, n.y)); }
+            vec3 wall = low*(1.6 + 1.5*fract(id*.37)); wall = mix(wall, mix(c*.55, vec3(.5,.35,.2)*on, star), win*.75); c = mix(c, wall, smoothstep(top + .01, top - .01, n.y)); c = mix(c, low, smoothstep(.02, -.05, n.y)); }
           float m = dot(n, sun); c += disc*sunT*(smoothstep(.99995, .99998, m)*45. + pow(max(m,0.), 1400.)*1.2);
           if(star > 0. && n.y > 0.){ vec3 q = n*170., i = floor(q); float r = h(i); c += star*step(.9965, r)*smoothstep(.45,.05,length(fract(q)-.5))*vec3(.8,.9,1.)*.35*smoothstep(.05,.4,n.y); }
           gl_FragColor = vec4(c, 1.); }` }));
