@@ -9,7 +9,7 @@ A driving game set in the real Sydney CBD: three.js and WebGL2, no build step, a
 - Web: serve this folder with any static server and open `index.html`.
 - Desktop: `cd desktop && npm install && npm start` (`-- --windowed` for a window; F11 or Alt+Enter switches full screen).
 - Windows and Linux folders for a Steam depot: `cd desktop && npm run build`, then look in `desktop/dist/`.
-- Test: `node --import ./tests/three.mjs tests/sim.test.mjs` runs traffic, signals, people, the car and the dirt logic without a screen.
+- Test: `node --import ./tests/three.mjs tests/sim.test.mjs` runs traffic, signals, people, the car and the dirt logic without a screen. `tests/ragdoll.test.mjs` throws every person about; `tests/stations.test.mjs` checks that posts and piers stand clear of roads and tracks and hold up what they should.
 
 Cars: BMW i4, Mercedes-AMG EQE 53, Audi Q4 e-tron, Mini Cooper S and a concept car, chosen in the menu. `js/cars.js` holds their weight, power and grip; the test checks each one's 0–100 time and top speed against the maker's figures. The Mercedes model has no cabin, so it has no driver's-seat view.
 
@@ -38,6 +38,8 @@ Measured on the way: the view from the Harbour Bridge went from 859 draw calls a
 ## Rebuild the data
 
 `tools/city.py` (OpenStreetMap extracts + elevation grid → tables) then `tools/pack.mjs` → `assets/city.bin`. `tools/car.mjs`, `tools/people.py` and `tools/vendor.mjs` make the concept car, the people and `vendor/three.js`; `tools/realcars.mjs` makes the four real cars in `assets/cars/`; `tools/mats.py` packs the surfaces.
+
+Road edges are fitted to kerb points and footpaths surveyed for OpenStreetMap. `tools/truth.py` measures how far the game's kerbs are from them; built with `HOLD=5`, on points the fit has not seen. `tools/compare.py` draws the real map beside the game's. `tools/stations.py` places platforms, canopy posts, bridge piers and rails; mapped supports come first, the rest are worked out from spans and what is below.
 
 ## Credits and licences
 

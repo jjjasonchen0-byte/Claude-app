@@ -52,9 +52,12 @@ class Game:
         return im.resize((SIZE * S, SIZE * S), Image.LANCZOS)
 
 if __name__ == '__main__':
-    osm, old, new, cache, out, *places = sys.argv[1:]; os.makedirs(cache, exist_ok=True); g = [Game(osm, old), Game(osm, new)]; W, T, H = SIZE * S, 46, SIZE * S + 60; im = Image.new('RGB', (W * 3 + 40, T + H * len(places)), 'white'); d = ImageDraw.Draw(im); font = lambda s, b=1: ImageFont.truetype(f'/usr/share/fonts/truetype/dejavu/DejaVuSans{"-Bold" * b}.ttf', s)
+    osm, old, new, cache, out, *places = sys.argv[1:]; os.makedirs(cache, exist_ok=True); g = [Game(osm, old), Game(osm, new)]; W, T, H = SIZE * S, 46, SIZE * S + 60; im = Image.new('RGB', (W * 3 + 40, T + H * len(places) + 44), 'white'); d = ImageDraw.Draw(im); font = lambda s, b=1: ImageFont.truetype(f'/usr/share/fonts/truetype/dejavu/DejaVuSans{"-Bold" * b}.ttf', s)
     for i, t in enumerate(('Real map (OpenStreetMap)', 'Game before', 'Game now')): d.text((i * (W + 20) + 6, 8), t, fill='black', font=font(26))
     for j, p in enumerate(places):
         name, lon, lat = p.split(','); lon, lat = float(lon), float(lat); lon0, lat0, kx, kz = g[0].c['origin']; x, z = (lon - lon0) * kx, -(lat - lat0) * kz; y = T + j * H; d.text((6, y + 6), name, fill='#333', font=font(24, 0))
         for i, q in enumerate((real(cache, lon, lat), g[0].draw(x, z), g[1].draw(x, z))): im.paste(q, (i * (W + 20), y + 40))
-    im.save(out); print(im.size)
+    x, y = 6, T + H * len(places) + 6
+    for col, t in (('#5d636b', 'game road'), ('#b9ad98', 'building'), ('#f2c14e', 'platform'), ('#8e6bbf', 'footbridge'), ('#2f8f4e', 'real footpath'), ('#d8261c', 'real footpath with game road on it'), ('#1f6fd1', 'real kerb point, game kerb within 0.5 m'), ('#ff8a1c', 'further away')):
+        d.rectangle((x, y + 4, x + 20, y + 24), fill=col); d.text((x + 28, y + 2), t, fill='#333', font=font(19, 0)); x += 28 + d.textlength(t, font=font(19, 0)) + 26
+    d.text((W * 3 + 40 - 6 - d.textlength('© OpenStreetMap contributors', font=font(19, 0)), 14), '© OpenStreetMap contributors', fill='#555', font=font(19, 0)); im.save(out); print(im.size)
