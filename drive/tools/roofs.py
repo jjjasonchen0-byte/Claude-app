@@ -10,14 +10,14 @@ JS = "import { loadCity } from './js/data.js'; import { readFileSync } from 'fs'
 C = json.loads(subprocess.run(['node', '--import', './tests/three.mjs', '--input-type=module', '-e', JS], cwd=HERE, capture_output=True, text=True, check=True).stdout)
 X0, Z0, W, D = C['play']; N = 4096; M = W / N; H = round(D / M); LON, LAT, KX, KZ = 151.2093, -33.8688, 92534, 110924; R = 6378137
 merc = lambda x, z: (math.radians(LON + x / KX) * R, R * math.log(math.tan(math.pi / 4 + math.radians(LAT - z / KZ) / 2)))
-T = 1024                                                         # one request covers 1024 pixels of the finished picture, at twice its detail
+T = 512                                                          # one photo covers 512 m at 25 cm a pixel; ground.py uses the same ones
 def get(k):
-    i, j = k; f = f'{cache}/{i}_{j}.jpg'; (a, b), (c, d) = merc(X0 + i * T * M, Z0 + (j + 1) * T * M), merc(X0 + (i + 1) * T * M, Z0 + j * T * M)
-    if not os.path.exists(f): b = urllib.request.urlopen(f'https://maps.six.nsw.gov.au/arcgis/rest/services/public/NSW_Imagery/MapServer/export?bbox={a},{b},{c},{d}&bboxSR=3857&imageSR=3857&size={2 * T},{2 * T}&format=jpg&f=image', timeout=90).read(); open(f, 'wb').write(b)
-    return k, Image.open(f).convert('RGB').resize((T, T), Image.LANCZOS)
-nx, nz = math.ceil(N / T), math.ceil(H / T); im = Image.new('RGB', (nx * T, nz * T))
+    i, j = k; f = f'{cache}/{i}_{j}.jpg'; (a, b), (c, d) = merc(X0 + i * T, Z0 + (j + 1) * T), merc(X0 + (i + 1) * T, Z0 + j * T)
+    if not os.path.exists(f): b = urllib.request.urlopen(f'https://maps.six.nsw.gov.au/arcgis/rest/services/public/NSW_Imagery/MapServer/export?bbox={a},{b},{c},{d}&bboxSR=3857&imageSR=3857&size=2048,2048&format=jpg&f=image', timeout=90).read(); assert b[:2] == b'\xff\xd8', b[:300]; open(f, 'wb').write(b)
+    return k, Image.open(f).convert('RGB').resize((round(T / M), round(T / M)), Image.LANCZOS)
+nx, nz = math.ceil(W / T), math.ceil(D / T); im = Image.new('RGB', (N, H))
 with ThreadPoolExecutor(3) as ex:
-    for (i, j), p in ex.map(get, [(i, j) for i in range(nx) for j in range(nz)]): im.paste(p, (i * T, j * T))
+    for (i, j), p in ex.map(get, [(i, j) for i in range(nx) for j in range(nz)]): im.paste(p, (round(i * T / M), round(j * T / M)))
 im = np.asarray(im)[:H, :N]; g = im.astype(np.float32).mean(2) ** .5; gz, gx = np.gradient(g)
 
 B = []                                                           # points along each outline and the wall's direction there, in pixels
@@ -34,6 +34,7 @@ for i in range(math.ceil(N / S)):
     for j in range(math.ceil(H / S)):
         near = [t for t in tall if np.hypot(*(mids[t] - [(i + .5) * S, (j + .5) * S])) < 260 / M]
         if len(near) >= 4: s = sum(votes[t] for t in near); a = int(s.argmax()); lean[i, j] = (LX[a], LZ[a], round(float((s[a] - s.mean()) / s.std()), 1), len(near))
+json.dump(dict(size=200, lean=[[int(i), int(j), float(v[0]), float(v[1])] for (i, j), v in lean.items()]), open(f'{cache}/lean.json', 'w'))      # for ground.py
 print({k: tuple(round(float(q), 2) for q in v) for k, v in list(lean.items())[::9]})
 out = np.full((H, N, 3), 128, np.uint8); a = np.arange(-4, 4.01, .5) / M; RX, RZ = (q.ravel() for q in np.meshgrid(a, a)); far = np.exp(-(np.hypot(RX, RZ) * M / 5) ** 2); moved = []
 for h, st, rings, p, n, mid in sorted(B, key=lambda b: b[0]):    # low roofs first, so a tower covers its podium

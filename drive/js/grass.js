@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CITY, material, target } from './gpu.js';
 import { inFrustum } from './cull.js';
 import { rng } from './data.js';
+import { AIR, airDefines } from './aerial.js';
 // Grass that stands up. The lawns near the camera are covered in blades; further out only the painted ground is left, in the same colour, so there is no edge to see.
 // One patch of blades is drawn many times, only for 4 m squares that hold grass and are in view. Every blade asks a small map drawn from above where the ground is and whether it is grass.
 const CELL = 4, PARS = /* glsl */`
@@ -20,6 +21,9 @@ const GROW = /* glsl */`
   transformed = vec3(root.x + up.x + side.x, g.r + gAt.w + up.y - .004, root.y + up.z + side.y);
   // dark at the root, light at the tip; no two blades the same green, and one in eight has dried out
   vec3 c = mix(vec3(.045,.082,.016), vec3(.115,.145,.034), n1.r*.7 + n2.b*.35)*mix(vec3(1.25,1.02,.8), vec3(.8,1.02,1.25), fract(id*7.31))*(.75 + .55*fract(id*3.7)); float dry = step(.93 - .16*smoothstep(.45, .7, n1.g), fract(id*5.13)); c = mix(c, vec3(.27,.215,.085)*(.7 + .5*fract(id*11.)), dry*.85);
+  #ifdef AERIAL
+  { vec3 k = textureLod(cAir, (root - cPlay.xy)/cPlay.zw, 0.).rgb; c *= 4.*k*k*vec3(.93,.88,1.4); }
+  #endif
   vBlade = c*mix(.4, 2.1, v)*(1. + .28*gust*v); if(flower) vBlade = fract(id*9.7) < .6 ? vec3(.62,.61,.55) : vec3(.62,.42,.03); vThin = .3*v; vUp = (viewMatrix*vec4(face.x*.3, 1., face.y*.3, 0.)).xyz;`;
 
 function patch(n, far, flowers) {                       // n blades, of which the first `far` are also there in the distance
@@ -34,9 +38,13 @@ export class Lawn extends THREE.Group {
     super(); const [far, near, many, few] = q.steps > 15 ? [72, 20, 9000, 1300] : q.steps > 11 ? [56, 15, 7000, 1000] : q.steps > 8 ? [42, 11, 4800, 700] : [28, 8, 2600, 420]; Object.assign(this, { renderer, C, near, far, name: 'lawn' });
     const span = this.span = far * 2 + 24, size = q.steps > 8 ? 1024 : 512; this.rt = target(size, size, { depthBuffer: true, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); this.at = new THREE.Vector4(1e9, 1e9, 1 / span, 0); this.reach = new THREE.Vector2(near, far);
     // the map from above: height, and 1 where it is grass. The layer number of the ground is in aux.w
-    const look = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { at: { value: this.at } }, vertexShader: 'attribute vec4 aux; uniform vec4 at; varying float h, l; void main(){ vec4 w = modelMatrix*vec4(position, 1.); h = w.y - at.w; l = aux.w; gl_Position = vec4((w.xz - at.xy)*at.z*2., -w.y/200., 1.); }', fragmentShader: 'varying float h, l; void main(){ gl_FragColor = vec4(h, abs(l - 3.) < .5 ? 1. : 0., 0., 1.); }' });
+    const look = new THREE.ShaderMaterial({ side: THREE.DoubleSide, defines: CITY.cAir ? { AERIAL: '' } : {}, uniforms: { at: { value: this.at }, cAir: CITY.cAir, cPlay: CITY.cPlay }, vertexShader: 'attribute vec4 aux; uniform vec4 at; varying float h, l; varying vec2 P; void main(){ vec4 w = modelMatrix*vec4(position, 1.); h = w.y - at.w; l = aux.w; P = w.xz; gl_Position = vec4((w.xz - at.xy)*at.z*2., -w.y/200., 1.); }', fragmentShader: AIR + `varying float h, l; varying vec2 P; void main(){ float g = abs(l - 3.) < .5 ? 1. : 0.;
+      #ifdef AERIAL
+      float a = aerial(P).a; g = g > .5 ? step(.25, a)*step(a, .8) : l > .5 && l < 4.5 ? step(.84, a) : 0.;
+      #endif
+      gl_FragColor = vec4(h, g, 0., 1.); }` });
     this.plan = new THREE.Scene(); for (const m of ground.children) if (m.userData.lod) { const c = new THREE.Mesh(m.userData.lod[0], look); c.matrixAutoUpdate = false; c.matrix.copy(m.matrix); c.frustumCulled = false; c.userData.at = [m.position.x + 128, m.position.z + 128]; this.plan.add(c); }
-    const mat = material('grass', { roughness: .8, side: THREE.DoubleSide }, { uniforms: { gMap: { value: this.rt.texture }, gAt: { value: this.at }, gFar: { value: this.reach } }, vpars: PARS, vertex: { begin_vertex: GROW }, fragment: { clipping_planes_pars_fragment: 'varying vec3 vBlade, vUp; varying float vThin;', map_fragment: 'diffuseColor.rgb = vBlade;', normal_fragment_begin: 'normal = normalize(vUp);', lights_fragment_end: 'reflectedLight.directDiffuse += diffuseColor.rgb*vec3(1.2,1.25,.5)*cSunCol*gSun*vThin*(.15 + pow(max(dot(normalize(-vViewPosition), (viewMatrix*vec4(cSunDir, 0.)).xyz), 0.), 3.))*.6;' } });
+    const mat = material('grass', { roughness: .8, side: THREE.DoubleSide }, { uniforms: { gMap: { value: this.rt.texture }, gAt: { value: this.at }, gFar: { value: this.reach } }, vpars: PARS + (CITY.cAir ? 'uniform sampler2D cAir; uniform vec4 cPlay;' : ''), defines: airDefines(), vertex: { begin_vertex: GROW }, fragment: { clipping_planes_pars_fragment: 'varying vec3 vBlade, vUp; varying float vThin;', map_fragment: 'diffuseColor.rgb = vBlade;', normal_fragment_begin: 'normal = normalize(vUp);', lights_fragment_end: 'reflectedLight.directDiffuse += diffuseColor.rgb*vec3(1.2,1.25,.5)*cSunCol*gSun*vThin*(.15 + pow(max(dot(normalize(-vViewPosition), (viewMatrix*vec4(cSunDir, 0.)).xyz), 0.), 3.))*.6;' } });
     this.lods = [[many, few, 14], [few, few, 0]].map(([n, f, fl], i) => { const { P, B, I } = patch(n, f, fl), g = new THREE.InstancedBufferGeometry(), cap = i ? Math.ceil(Math.PI * (far + 6) ** 2 / 16) : Math.ceil(Math.PI * (near + 6) ** 2 / 16); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aBlade', new THREE.Float32BufferAttribute(B, 4)); g.setIndex(I); const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aCell', a); g.instanceCount = 0; const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.receiveShadow = true; m.renderOrder = -4; this.add(m); return { m, g, a, cap }; });
     CITY.cLawn.value = far;
   }

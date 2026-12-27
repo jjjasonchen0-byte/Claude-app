@@ -4,6 +4,7 @@ import { Path } from './path.js';
 import { rng } from './data.js';
 import { RELIEF } from './relief.js';
 import { TRACK } from './tracks.js';
+import { AIR, airDefines } from './aerial.js';
 // Roads, footpaths, plazas, parks, kerbs, quay walls, elevated roads, painted lines and the land beyond the map.
 // Layers 0-7 come from the data; the extra ones are: 8 kerb face, 9 quay wall, 10 elevated road, 11 its concrete, 12 elevated track
 const KERB = .15;
@@ -16,6 +17,9 @@ float joint(vec2 e, float w, float px){ float d = min(e.x, e.y); return (1. - sm
 const FRAG = /* glsl */`
   vec3 W = vW, gn = normalize(vN); vec2 P = W.xz; int L = int(vL + .5); float px = max(length(dFdx(W)), length(dFdy(W)));
   vec2 cu = cityUV(P); vec4 M = texture2D(cMap, cu); float rd = M.a*15.9375 - 8.; if(L >= 10) rd = 5.;
+  #ifdef AERIAL
+  vec4 air = aerial(P); float bare = 0., soil = 0.; { float ragged = (texture2D(cNoise, P/3.1).r - .5)*.3; if(L == 3){ if(air.a > .82) L = 4; else bare = smoothstep(.29, .21, air.a + ragged); } else if((L == 1 || L == 2 || L == 4) && air.a + ragged*.4 > .82) L = 3; }
+  #endif
   // dents and bumps (relief.js): the eye's ray is followed down into holes, then the slope there turns the light
   const mat2 G = mat2(.99911813, .04198765, -.04198765, .99911813); vec2 slope = vec2(0.), hole = vec2(0.); float side = 0., low = textureLod(cRelief, G*P/37., 0.).b, fine = 1. - smoothstep(.12, .4, px);
   if(fine > 0. && gn.y > .5 && L < 7 && L != 5){
@@ -107,6 +111,9 @@ const FRAG = /* glsl */`
     vec4 a = texture2D(tGrass, P/1.7), b = texture2D(tGrass, (R*R*P)/4.9);
     #endif
     float h = a.a*.6 + b.a*.4; float dirt = smoothstep(.55, .8, n2.r*.6 + n1.g*.5 + (1. - smoothstep(.55, 1., M.b))*.55 - h*.35), press = smoothstep(.08, .4, -tr.r); dirt = max(dirt, max(press, .85*smoothstep(.12, .45, tr.r)));
+    #ifdef AERIAL
+    dirt = max(dirt, bare); soil = dirt;
+    #endif
     vec3 g = mix(vec3(.045,.082,.016), vec3(.115,.145,.034), n1.r*.7 + n2.b*.35)*(.45 + 1.15*mix(a.b, b.b, .4)); vec3 d = vec3(.19,.135,.082)*(.5 + texture2D(cStone, P/.9).b);
     #ifdef PHOTO
     if(dirt > .01){ vec3 t = gTint; photo(10., P/2.35); d = vec3(.13,.095,.06)*gTint; g *= t; gTint = vec3(1.); } else { g *= gTint; gTint = vec3(1.); }
@@ -136,6 +143,9 @@ const FRAG = /* glsl */`
   #ifdef PHOTO
   alb *= gTint; rough = clamp(rough*gRgh, .3, 1.); bump *= 1.5;
   #endif
+  #ifdef AERIAL
+  if(gn.y > .5 && (L < 5 || L == 7)) { vec3 t = tone(W.xz, air.rgb); alb *= L == 3 ? t*mix(vec3(.93,.88,1.4), vec3(1.), soil) : t/(1. + max(t - 1., 0.)*.5); }      // the real colour of this very spot; Sydney's lawns are a duller green than the game's own
+  #endif
   if(L != 3){ float m = min(.94, tr.g*1.2); alb = mix(alb, vec3(.125,.088,.054)*(.65 + .7*n2.r), m); rough = mix(rough, .92, m); }     // mud off the tyres
   // rain: darker, glossy, puddles in the low spots, pressed off the road for a moment by every tyre
   if(cWet > 0. && gn.y > .5){ float pool = max(smoothstep(.014, .024, -hole.x), L == 3 ? .8*smoothstep(.4, .8, -tr.r) : 0.), pud = max(smoothstep(.6, .72, n2.r*.5 + n1.r*.3 + (1. - low)*.3 + (L == 0 ? smoothstep(1.4, .2, rd)*.18 : 0.))*(L == 3 ? .2 : 1.), pool); alb = mix(alb, vec3(.06,.052,.04), pool*cWet*.9); ao = mix(ao, 1., pool*cWet); slope *= 1. - pud*cWet; pud *= 1. - .7*tr.b; float w = cWet*(L == 3 ? .5 : 1. - .75*tr.b); alb *= mix(1., .55, w); rough = mix(rough, mix(.34, .045, pud), w); bump *= mix(1., mix(.35, .02, pud), w); }
@@ -152,7 +162,7 @@ vec4 grain(float k, vec2 p){ vec4 s = photo(k, p); s.rg = 1. - s.rg; return s; }
 #define GRAIN(k, p, q) texture2D(cStone, q)
 #endif
 vec4 crack(vec2 p){ vec2 i = floor(p), f = fract(p); vec4 r = vec4(9.,9.,0.,0.); for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g = vec2(x,y); vec2 o = fract(sin(vec2(dot(i+g,vec2(127.1,311.7)),dot(i+g,vec2(269.5,183.3))))*43758.5453); float d = length(g+o-f); if(d<r.x){ r.y=r.x; r.x=d; r.zw=o; } else if(d<r.y) r.y=d; } return r; }
-` + PAVE + RELIEF + TRACK;
+` + PAVE + RELIEF + TRACK + AIR;
 
 export function groundMaterial(tex, deep) {
   return material('ground', { roughness: 1 }, {
@@ -161,7 +171,7 @@ export function groundMaterial(tex, deep) {
     vertex: { '!beginnormal_vertex': 'vec3 objectNormal = normalize(aux.xyz); vN = objectNormal; vL = aux.w;', project_vertex: 'vW = (modelMatrix*vec4(transformed, 1.)).xyz; vK = uv.x;' },
     fpars: '', fragment: { clipping_planes_pars_fragment: FPARS, map_fragment: FRAG, roughnessmap_fragment: 'roughnessFactor = rough;',
       normal_fragment_maps: 'if(abs(gn.y) > .5) normal = normalize(normal - (viewMatrix*vec4(bump.x, 0., bump.y, 0.)).xyz); else normal = normalize(normal + (viewMatrix*vec4(0., bump.y, 0., 0.)).xyz); gAO = ao;' },
-    defines: { USE_UV: '', ...deep && { DEEP: '' } },
+    defines: { USE_UV: '', ...airDefines(), ...deep && { DEEP: '' } },
   });
 }
 

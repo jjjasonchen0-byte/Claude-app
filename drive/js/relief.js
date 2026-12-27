@@ -44,7 +44,7 @@ export function addRelief(C) {
   C.relief = (x, z) => {
     const rd = C.roadDist(x, z), px = COS * x - SIN * z, pz = SIN * x + COS * z, swell = tex(px / SWELL, pz / SWELL, 2) - 1, lump = tex(px / LUMP, pz / LUMP, 3) - 1;
     if (rd > 0) return sm(.1, .8, rd) * (swell * .022 + lump * .004 + thing(px, pz));
-    const soft = C.A.green[Math.floor((z - C.play[1]) / 2) * C.map[0] + Math.floor((x - C.play[0]) / 2)] > 0; return sm(.1, .9, -rd) * (soft ? swell * .03 + lump * .055 : swell * .014);
+    const i = Math.floor((z - C.play[1]) / 2) * C.map[0] + Math.floor((x - C.play[0]) / 2); return sm(.1, .9, -rd) * (C.A.green[i] > 0 || C.bare?.[i] === 2 ? swell * .03 + lump * .055 : swell * .014);
   };
   const t = new THREE.DataTexture(D, N, N, THREE.RGBAFormat, THREE.HalfFloatType); Object.assign(t, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, needsUpdate: true }); CITY.cRelief = { value: t };
 }

@@ -1,4 +1,4 @@
-import { clamp, lerp } from './data.js';
+import { clamp, GROUND, lerp, surface } from './data.js';
 import { Path } from './path.js';
 import { CARS } from './cars.js';
 import { shoreline } from './bounds.js';
@@ -34,7 +34,7 @@ export class Body {
     for (const o of CIRC) {
       let cx = this.x + this.dx * o, cz = this.z + this.dz * o;
       if (!high) for (const [map, R] of [[w.walls, HALF], [w.posts, HALF], [w.shore, HALF]]) for (let i = Math.floor((cx - 1.8) / 16); i <= Math.floor((cx + 1.8) / 16); i++) for (let j = Math.floor((cz - 1.8) / 16); j <= Math.floor((cz + 1.8) / 16); j++) for (const s of map.get(i * 8192 + j) || []) {
-        const post = map === w.posts, shore = map === w.shore; if (shore && this.deck) continue; let [ex, ez] = post ? [cx - s[0], cz - s[1]] : near(cx, cz, s[0], s[1], s[2], s[3]), d = Math.hypot(ex, ez); const q = post ? R + s[2] : R; if (d >= q || d < 1e-4) continue; const past = !post && (s[2] - s[0]) * ez - (s[3] - s[1]) * ex > 0; if (past && shore) d = -d; else if (past && d > .5) continue; const k = this.push(ex / d, ez / d, q - d, cx - ex / d * HALF, cz - ez / d * HALF); if (k) this.contact = [cx - ex, cz - ez, k]; cx = this.x + this.dx * o; cz = this.z + this.dz * o; }
+        const post = map === w.posts, shore = map === w.shore; if (shore && this.deck) continue; let [ex, ez] = post ? [cx - s[0], cz - s[1]] : near(cx, cz, s[0], s[1], s[2], s[3]), d = Math.hypot(ex, ez); const q = post ? R + s[2] : R; if (d >= q || d < 1e-4) continue; const past = !post && (s[2] - s[0]) * ez - (s[3] - s[1]) * ex > 0; if (past && shore) d = -d; else if (past && d > .5) continue; const thing = post && w.loose && s[3]; if (thing && w.loose.give(s, this, cx - ex / d * HALF, cz - ez / d * HALF, ex / d, ez / d)) continue; const k = this.push(ex / d, ez / d, q - d, cx - ex / d * HALF, cz - ez / d * HALF); if (k) this.contact = [cx - ex, cz - ez, k]; if (thing && k > 1.2 && thing.kind === 'tree') w.loose.shake(thing, k, ex / d, ez / d); cx = this.x + this.dx * o; cz = this.z + this.dz * o; }
       w.floor(cx, cz, this.y, f); if (f.deck) { const d = f.deck, l = Math.hypot(d[3] - d[0], d[4] - d[1]), rx = -(d[4] - d[1]) / l, rz = (d[3] - d[0]) / l; if (d[8] && f.lat < -d[6] + HALF) { this.push(rx, rz, HALF - d[6] - f.lat, cx - rx * HALF, cz - rz * HALF); this.contact = [cx - rx, cz - rz, 1]; } else if (d[9] && f.lat > d[7] - HALF) { this.push(-rx, -rz, f.lat - d[7] + HALF, cx + rx * HALF, cz + rz * HALF); this.contact = [cx + rx, cz + rz, 1]; } }
     }
   }
@@ -54,8 +54,8 @@ export class Player extends Body {
     if (!this.rev && u < 1 && brk > .1 && gas < .1) this.rev = true; else if (this.rev && (gas > .1 && u > -1)) this.rev = false; if (this.rev) [gas, brk] = [brk, u < -.5 ? gas : gas];
     // steering slows down and gets smaller with speed, and leans into a slide on its own
     const beta = go > 4 ? Math.atan2(v, sp) : 0, lim = .6 / (1 + (go / 14) ** 1.5) + .035, aim = clamp(-inp.steer * lim + clamp(beta * .55, -.3, .3) * (this.rev ? 0 : 1), -.62, .62), rate = (3.2 - Math.min(1.6, go * .04)) * h; this.steer += clamp(aim - this.steer, -rate, rate);
-    // grip: dry road, wet road, grass
-    const green = this.deck ? 0 : C.roadDist(this.x, this.z) < -1.2 && C.A.green[(Math.floor((this.z - C.play[1]) / 2)) * C.map[0] + Math.floor((this.x - C.play[0]) / 2)] > 0 ? 1 : 0; this.surf = green; const mu = (green ? .62 : 1.12) * (1 - this.wet * .28);
+    // grip, by what is under the car
+    this.surf = this.deck ? 0 : surface(C, this.x, this.z); const on = GROUND[this.surf], mu = on.mu * (1 - this.wet * on.wet);
     const lt = clamp(this.ax * this.k.hcg / L / G, -.28, .28), Nf = M * G * (B / L - lt), Nr = M * G * (A / L + lt), air = this.air ? 0 : 1;
     // engine and automatic gearbox
     const ratio = (this.rev ? GEARS[0] * .93 : GEARS[this.gear - 1]) * FINAL, wr = sp / RW * ratio * 9.549; this.cut = Math.max(0, this.cut - h); const target = clamp(Math.max(wr, this.k.idle + gas * (sp < 7 && !this.k.ev ? 2600 : 0)) + this.slip * 1500, this.k.idle * .95, red); this.rpm += (target - this.rpm) * Math.min(1, h * 14);
@@ -68,7 +68,7 @@ export class Player extends Body {
     // below walking pace the wheels simply roll where they point: a tyre that is not rolling must not push the car round. A car sliding sideways is not slow
     const slow = clamp(1 - (go - 1.5) / 3.5, 0, 1), kr = u * Math.tan(this.steer) / L;
     let Fyf = (1 - slow) * tyre(af, circ(mu * Nf, Fxf * .85)), Fyr = (1 - slow) * tyre(ar, circ(mu * Nr * 1.04, Fxr * .85) * (1 - this.pull * .42)); this.skid = Math.max(0, Math.abs(ar) - .13) * sp * .3 + this.slip * .7 + (brk > .8 && sp > 5 ? .35 : 0);
-    const drag = .46 * u * Math.abs(u) + (green ? 900 : 190) * sgn * Math.min(1, sp), cs = Math.cos(this.steer), sn = Math.sin(this.steer), slope = this.deck || !air ? 0 : 1, gx = slope * (C.ground(this.x + dx * 1.4, this.z + dz * 1.4) - C.ground(this.x - dx * 1.4, this.z - dz * 1.4)) / 2.8;
+    const drag = .46 * u * Math.abs(u) + on.drag * sgn * Math.min(1, sp), cs = Math.cos(this.steer), sn = Math.sin(this.steer), slope = this.deck || !air ? 0 : 1, gx = slope * (C.ground(this.x + dx * 1.4, this.z + dz * 1.4) - C.ground(this.x - dx * 1.4, this.z - dz * 1.4)) / 2.8;
     let ax = (Fxf * cs - Fyf * sn + Fxr - drag) * air / M - gx * G * .55 * (still && brk + (gas < .05) > 0 ? 0 : 1), ay = (Fyf * cs + Fxf * sn * (1 - slow) + Fyr) * air / M + slow * u * kr, rr = (A * (Fyf * cs + Fxf * sn * (1 - slow)) - B * Fyr) * air / IZ; if (this.sink) { ax = -u * 2; ay = -v * 2; rr = -this.r * 2; }
     if (still && gas < .05) { u *= Math.exp(-h * 9); if (Math.abs(u) < .03) u = 0; } this.ax = lerp(this.ax, ax, Math.min(1, h * 12)); this.ay = lerp(this.ay, ay, Math.min(1, h * 12));
     // in the car's turning frame
@@ -77,7 +77,7 @@ export class Player extends Body {
     this.yaw += this.r * h; const c = Math.sin(this.yaw), d = Math.cos(this.yaw); this.vx = c * u + d * v; this.vz = d * u - c * v; this.x += this.vx * h; this.z += this.vz * h; this.dx = c; this.dz = d; this.fwd = u; this.lat = v; this.speed = Math.hypot(this.vx, this.vz); this.brake = brk; this.thr = gas; const whirl = Math.sign(drive) * this.slip * 6; this.spin += (u + (fr > .5 ? whirl : 0)) / RW * h; this.spinR += (inp.hand ? 0 : (u + (fr > .5 ? 0 : whirl)) / RW) * h;
   }
   // how far a wheel drops into the ground: a tyre is too big to touch the bottom of a narrow crack
-  tread(x, z) { const f = this.w.C.relief, d = .1; return f ? Math.max(f(x, z), f(x + this.dx * d, z + this.dz * d), f(x - this.dx * d, z - this.dz * d)) : 0; }
+  tread(x, z) { const f = this.w.C.relief, d = .1, b = GROUND[this.surf].bump; return f ? Math.max(f(x, z), f(x + this.dx * d, z + this.dz * d), f(x - this.dx * d, z - this.dz * d)) - (b && b * (.5 + .25 * (Math.sin(x * 9.7 + z * 3.1) + Math.sin(z * 10.9 - x * 2.3)))) : 0; }
   // springs: wheels follow the surface, the body floats above them
   settle(dt) {
     const { w } = this, { A, B, track: t } = this.k, C = w.C, q = this.wh, f = {}, rx = this.dz, rz = -this.dx; let s = 0, i = 0; for (const [a, b] of [[A, t], [A, -t], [-B, t], [-B, -t]]) { q[i] = w.floor(this.x + this.dx * a + rx * b, this.z + this.dz * a + rz * b, this.y, f); s += q[i++]; } const flo = s / 4; this.deck = w.floor(this.x, this.z, this.y, f) && f.deck;

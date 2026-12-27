@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CITY, target } from './gpu.js';
+import { soft } from './data.js';
 // Live tyre tracks. A hidden height picture lies over the ground round the car; every wheel stamps its tread into it, and the ground (ground.js) reads it:
 // below nought the soil is pushed down, above it is lifted. A place always lands on the same texel, modulo the picture's size, so nothing slides when the
 // car moves: only the strips that come into range are wiped. Drive far enough and the tracks are gone.
@@ -9,7 +10,7 @@ const MAX = 512, FAR = SPAN / 2, HALF = .2;      // a stamp is .4 m wide: the ty
 const vert = () => `attribute vec4 aSet; attribute vec3 aAt; varying vec4 s; varying vec3 q; void main(){ s = aSet; q = aAt; gl_Position = vec4(position.xy, 0., 1.); }`;
 
 // how deep a wheel sinks here, 0…1: only soil gives way, wet soil more
-export const sink = (C, x, z, wet) => C.roadDist(x, z) < -1.2 && C.A.green[Math.floor((z - C.play[1]) / 2) * C.map[0] + Math.floor((x - C.play[0]) / 2)] > 0 ? .5 + .45 * wet : 0;
+export const sink = (C, x, z, wet) => soft(C, x, z) ? .5 + .45 * wet : 0;
 
 export class Tracks {
   constructor(renderer, C, size) {

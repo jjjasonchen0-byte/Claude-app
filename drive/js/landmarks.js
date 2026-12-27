@@ -33,11 +33,17 @@ export function buildLandmarks(C) {
     steel.beam(at(t, lo(t), s), at(t, hi(t), s), 1., i === 0 || i === P ? 2.4 : 1.4, grey, sx); if (lo(t) > y + 2) steel.beam(at(t, y - 1, s), at(t, lo(t), s), .5, .5, grey, sx); else if (lo(t) < y - 3) steel.beam(at(t, lo(t), s), at(t, y - 1.5, s), .9, .9, grey, sx);
   }
   for (let i = 0; i <= P; i++) { const t = i / P, u = (i + 1) / P, b = (a, c, d, e) => steel.beam(at(a, c, -W), at(d, e, W), .7, .9, grey); b(t, hi(t), t, hi(t)); if (Math.abs(lo(t) - deckY(t)) > 9) b(t, lo(t), t, lo(t)); if (i < P) { b(t, hi(t), u, hi(u)); b(u, hi(u), t, hi(t)); } steel.beam(at(t, deckY(t) - 2.6, -25), at(t, deckY(t) - 2.6, 25), 1.2, 2.6, grey); }
-  // the full 49 m deck under the separate carriageways, with its footway fences, and the approach spans
-  for (let i = -8; i < P + 8; i++) { const t = i / P, u = (i + 1) / P, y0 = deckY(t) - .5, y1 = deckY(u) - .5; steel.beam(at(t, y0, 0), at(u, y1, 0), 49, .7, [.2, .2, .2], up); for (const s of [-24.4, 24.4]) { steel.beam(at(t, y0 - 1, s), at(u, y1 - 1, s), .5, 3, grey, sx); for (const h of [1.6, 2.4, 3.2]) steel.beam(at(t, y0 + h, s), at(u, y1 + h, s), .07, .07, grey); for (let k = 0; k < 6; k++) { const q = t + k / 6 / P, y = deckY(q) - .5; steel.beam(at(q, y, s), at(q, y + 3.2, s), .09, .09, grey, sx); } } }
-  for (const [t, dir] of [[-.05, -1], [1.05, 1]]) for (const s of [-20.4, 20.4]) {                 // granite pylons
-    const o = at(t + dir * .012, 0, s), k = [.52, .47, .40], b = (y0, y1, a, c, d = a, e = c) => stone.block(o, sx, ax, y0, y1, a, c, d, e, k);
-    b(-3, 24, 7.6, 12.5, 7.3, 12); b(24, 56, 6.6, 10.6, 6.2, 9.9); b(56, 78, 5.9, 9.2, 5.5, 8.6); b(78, 80, 6.3, 9.4); b(80, 86, 5, 7.8, 4.7, 7.3); b(86, 89, 3.7, 6, 3.3, 5.4);
+  // The full deck lies under the lowest of the carriageways, tracks and paths, so that it never comes up through one; plates close the gaps between them (tools/city.py: DECK)
+  const under = (t) => { let y = 1e9; for (const [u, h] of line) if (Math.abs(u - t) < 1.1 / P) y = Math.min(y, h); return (y > 1e8 ? 55 : y) - 1.6; };
+  for (let i = -8; i < P + 8; i++) {
+    const t = i / P, u = (i + 1) / P, y0 = under(t), y1 = under(u), a0 = deckY(t) + .45, a1 = deckY(u) + .45, k2 = [.2, .2, .2]; steel.beam(at(t, y0, 0), at(u, y1, 0), 49, .7, k2, up);
+    if (i >= -2 && i < P + 2) for (const [s, w] of [[-21.1, .6], [-14.9, 1.9], [-8.45, .75], [15, 2.1], [20.3, .7]]) steel.beam(at(t, a0 - .22, s), at(u, a1 - .22, s), w, .3, k2, up);
+    for (const s of [-24.9, 24.2]) { steel.beam(at(t, a0 - 1.6, s), at(u, a1 - 1.6, s), .5, 3, grey, sx); for (const h of [1.1, 1.9, 2.7]) steel.beam(at(t, a0 + h, s), at(u, a1 + h, s), .07, .07, grey); for (let k = 0; k < 6; k++) { const q = t + k / 6 / P, y = deckY(q) + .45; steel.beam(at(q, y - .2, s), at(q, y + 2.7, s), .09, .09, grey, sx); } }
+  }
+  for (const [t, dir] of [[-.05, -1], [1.05, 1]]) for (const s of [-20.9, 20.6]) {                 // granite pylons; a track or lane 8, and a path, go through each
+    const q = t + dir * .012, o = at(q, 0, s), k = [.52, .47, .40], y = under(q) - .4, b = (y0, y1, a, c, d = a, e = c) => stone.block(o, sx, ax, y0, y1, a, c, d, e, k), side = (r0, r1, y0, y1, c) => stone.block(at(q, 0, (r0 + r1) / 2), sx, ax, y0, y1, (r1 - r0) / 2, c, (r1 - r0) / 2, c, k), m = Math.sign(s);
+    b(-3, 24, 7.6, 12.5, 7.3, 12); b(24, y, 6.6, 10.6, 6.4, 10.3); for (const [r0, r1] of [[14.3, 15.8], [24.4, 27.2]]) side(...(m < 0 ? [-r1 - .3, -r0 - .1] : [r0, r1]), y, y + 9.6, 10.3); for (const [r0, r1, h] of [[15.7, 16.6, 8.2], [23.7, 24.5, 8.2], [15.7, 17.8, 9], [22.6, 24.5, 9]]) side(...(m < 0 ? [-r1 - .3, -r0 - .1] : [r0, r1]), y + h, y + 9.7, 10.2);
+    b(y + 9.6, 78, 6.3, 10, 5.5, 8.6); b(78, 80, 6.3, 9.4); b(80, 86, 5, 7.8, 4.7, 7.3); b(86, 89, 3.7, 6, 3.3, 5.4);
   }
   steel.beam(at(.5, 134, 0), at(.5, 153, 0), .25, .25, [.8, .8, .8], sx);
   G.add(steel.build(worn('steel', { roughness: .62, metalness: .1 }, 'vec2 r = fract(wu/.32) - .5; float rv = smoothstep(.2, .1, length(r))*clamp(.1/px, 0., 1.); diffuseColor.rgb *= 1. + .35*rv; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.20,.085,.035)*(.6 + s.b), smoothstep(.66, .9, t.r*.7 + s.g*.0 + n.g*.5)*.55);')));

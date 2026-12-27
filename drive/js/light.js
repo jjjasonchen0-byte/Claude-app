@@ -167,6 +167,6 @@ export class CityLight {
     const m = new THREE.ShaderMaterial({ uniforms: { cRect: CITY.cRect }, vertexShader: 'attribute vec3 a, c; uniform vec4 cRect; varying vec2 p; varying vec3 v; void main(){ p = position.xy; v = c; gl_Position = vec4(((a.xy + p*a.z - cRect.xy)*cRect.zw)*2. - 1., 0., 1.); }',
       fragmentShader: 'varying vec2 p; varying vec3 v; void main(){ float d = dot(p, p); if(d > 1.) discard; float f = (1. - d); gl_FragColor = vec4(v*f*f/(1. + d*5.), 1.); }', blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
     const q = new THREE.Mesh(g, m); q.frustumCulled = false; const s = new THREE.Scene(); s.add(q); const old = this.r.getRenderTarget();
-    this.r.setRenderTarget(rt); this.r.clear(); this.r.render(s, new THREE.Camera()); this.r.setRenderTarget(old); m.dispose(); g.dispose(); CITY.cLamp.value = rt.texture;
+    this.r.setRenderTarget(rt); this.r.clear(); this.r.render(s, new THREE.Camera()); this.r.setRenderTarget(old); m.dispose(); g.dispose(); this.pools?.dispose(); this.pools = rt; CITY.cLamp.value = rt.texture;
   }
 }

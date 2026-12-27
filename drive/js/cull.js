@@ -53,7 +53,7 @@ export function cullTiles(group, H) {
 export function tagTiles(group) { const b = new THREE.Box3(); for (const m of group.children) if (m.isMesh && !m.isInstancedMesh) { if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); if (m.geometry.boundingSphere.radius * m.scale.x > 1500) continue; m.updateMatrixWorld(); if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); b.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld); m.userData.cyl = [(b.min.x + b.max.x) / 2, (b.min.z + b.max.z) / 2, Math.hypot(b.max.x - b.min.x, b.max.z - b.min.z) / 2, b.max.y]; } }
 
 // Many copies of a few things: draw-call batching (one instanced draw per level of detail), culled per 48 m cell.
-//   items: rows of [x, y, z, yaw, scale, extra]   lods: [{ mesh: Mesh | Mesh[], to: metres }]
+//   items: rows of [x, y, z, yaw, scale, extra]; one that has fallen over carries its whole matrix in .m, see loose.js   lods: [{ mesh: Mesh | Mesh[], to: metres }]
 export class Scatter extends THREE.Group {
   constructor(items, lods, { cell = 48, height = 10, radius = 4, near = 45, colour = false, cap = 4096 } = {}) {
     super(); this.o = { cell, height, radius, near }; this.cells = new Map(); this.tick = Math.random() * 6 | 0;
@@ -63,12 +63,12 @@ export class Scatter extends THREE.Group {
     for (const l of this.lods) for (const m of l.m.slice(1)) { m.instanceMatrix = l.m[0].instanceMatrix; if (colour) m.instanceColor = l.m[0].instanceColor; } this.colour = colour;
   }
   update(eye, H, force) {
-    if (!force && this.tick++ % 5) return; const { cell, height, radius, near } = this.o, L = this.lods, far = L[L.length - 1].to, R = cell * .71 + radius; for (const l of L) l.n = 0;
+    if (!force && !this.dirty && this.tick++ % 5) return; this.dirty = false; const { cell, height, radius, near } = this.o, L = this.lods, far = L[L.length - 1].to, R = cell * .71 + radius; for (const l of L) l.n = 0;
     for (const c of this.cells) {
       const d = Math.hypot(c.x - eye.x, c.z - eye.z); if (d - R > far) continue;
       if (d > near + R && (!inFrustum(c.x, (c.y + c.lo + height) / 2, c.z, R + height / 2) || !H.sees(c.x, c.z, R, c.y + height))) continue;
       for (const it of c.it) { const e = Math.hypot(it[0] - eye.x, it[2] - eye.z); let l = 0; while (l < L.length && e > L[l].to) l++; if (l === L.length) continue; const t = L[l], cap = t.m[0].instanceMatrix.count; if (t.n >= cap) continue;
-        const a = t.m[0].instanceMatrix.array, o = t.n * 16, s = it[4], cs = Math.cos(it[3]) * s, sn = Math.sin(it[3]) * s; a[o] = cs; a[o + 1] = 0; a[o + 2] = -sn; a[o + 3] = 0; a[o + 4] = 0; a[o + 5] = s; a[o + 6] = 0; a[o + 7] = 0; a[o + 8] = sn; a[o + 9] = 0; a[o + 10] = cs; a[o + 11] = 0; a[o + 12] = it[0]; a[o + 13] = it[1]; a[o + 14] = it[2]; a[o + 15] = 1; if (this.colour) { const c3 = t.m[0].instanceColor.array; c3[t.n * 3] = it[5]; c3[t.n * 3 + 1] = it[6]; c3[t.n * 3 + 2] = it[7]; } t.n++; }
+        const a = t.m[0].instanceMatrix.array, o = t.n * 16, s = it[4], cs = Math.cos(it[3]) * s, sn = Math.sin(it[3]) * s; if (it.m) a.set(it.m, o); else { a[o] = cs; a[o + 1] = 0; a[o + 2] = -sn; a[o + 3] = 0; a[o + 4] = 0; a[o + 5] = s; a[o + 6] = 0; a[o + 7] = 0; a[o + 8] = sn; a[o + 9] = 0; a[o + 10] = cs; a[o + 11] = 0; a[o + 12] = it[0]; a[o + 13] = it[1]; a[o + 14] = it[2]; a[o + 15] = 1; } if (this.colour) { const c3 = t.m[0].instanceColor.array; c3[t.n * 3] = it[5]; c3[t.n * 3 + 1] = it[6]; c3[t.n * 3 + 2] = it[7]; } t.n++; }
     }
     for (const l of L) { const m0 = l.m[0]; m0.instanceMatrix.clearUpdateRanges(); m0.instanceMatrix.addUpdateRange(0, l.n * 16); m0.instanceMatrix.needsUpdate = true; if (this.colour) { m0.instanceColor.clearUpdateRanges(); m0.instanceColor.addUpdateRange(0, l.n * 3); m0.instanceColor.needsUpdate = true; } for (const m of l.m) { m.count = l.n; m.visible = l.n > 0; } }
   }

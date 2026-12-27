@@ -36,6 +36,19 @@ const DECODE = {
 
 // The maps below used to be 12 MB of data; they are quicker to work out than to download.
 //   top: height of the roof or ground (dm)   roadDist: distance to the kerb, or to the shore on water   green: 255 on grass
+// What a wheel meets: grip, how much of it rain takes, drag in newtons, bumps in metres, how it sounds (Hz against the road, loudness). In the order of the map's layers, and bare earth
+const PAVING = { name: 'Footpath', mu: 1.04, wet: .3, drag: 230, bump: .003, hiss: [70, 1.15] };
+export const GROUND = [
+  { name: 'Road', mu: 1.12, wet: .28, drag: 190, bump: 0, hiss: [0, 1] }, PAVING,
+  { name: 'Brick paving', mu: 1, wet: .34, drag: 270, bump: .006, hiss: [160, 1.4] },
+  { name: 'Grass', mu: .62, wet: .4, drag: 900, bump: 0, hiss: [300, 1], soft: true },
+  { name: 'Path', mu: .92, wet: .3, drag: 330, bump: .004, hiss: [240, 1.2] }, PAVING,
+  { name: 'Railway track', mu: .66, wet: .25, drag: 2400, bump: .05, hiss: [700, 2.1] },
+  { name: 'Timber wharf', mu: .86, wet: .5, drag: 260, bump: .008, hiss: [-60, 1.7] },
+  { name: 'Bare earth', mu: .58, wet: .42, drag: 1150, bump: .015, hiss: [420, 1.3], soft: true }];
+const cellOf = (C, x, z) => { const i = Math.floor((x - C.play[0]) / C.map[2]), j = Math.floor((z - C.play[1]) / C.map[2]); return i < 0 || j < 0 || i >= C.map[0] || j >= C.map[1] ? -1 : j * C.map[0] + i; };
+export const surface = (C, x, z) => { if (C.roadDist(x, z) > -.3) return 0; const c = cellOf(C, x, z); return C.bare?.[c] === 2 ? 8 : C.bare?.[c] === 3 ? 4 : C.A.green[c] ? 3 : C.A.kind?.[c] ?? 1; };
+export const soft = (C, x, z) => { if (C.roadDist(x, z) >= -1.2) return false; const c = cellOf(C, x, z); return C.A.green[c] > 0 || C.bare?.[c] === 2; };
 function buildMaps(C) {
   const { bb, bp, kerbs, quay, gv, gi, gt } = C.A, [X0, Z0] = C.play, [w, h, cell] = C.map, n = w * h, X = [];
   const fill = (rings, f) => {                                       // even-odd scanline fill at cell centres
@@ -55,8 +68,8 @@ function buildMaps(C) {
   const spread = (rings, d, R) => { for (const q of rings) for (let k = 0; k + 1 < q.length; k++) { const [ax, az] = q[k], [bx, bz] = q[k + 1], ex = bx - ax, ez = bz - az, l = ex * ex + ez * ez || 1; for (let j = Math.max(0, (Math.min(az, bz) - R - Z0) / cell | 0), je = Math.min(h - 1, (Math.max(az, bz) + R - Z0) / cell); j <= je; j++) for (let i = Math.max(0, (Math.min(ax, bx) - R - X0) / cell | 0), ie = Math.min(w - 1, (Math.max(ax, bx) + R - X0) / cell); i <= ie; i++) { const x = X0 + (i + .5) * cell - ax, z = Z0 + (j + .5) * cell - az; let t = (x * ex + z * ez) / l; t = t < 0 ? 0 : t > 1 ? 1 : t; const u = Math.hypot(x - ex * t, z - ez * t), c = j * w + i; if (u < d[c]) d[c] = u; } } };
   const K = [...C.rings('kerbs', 100)], Q = [...C.rings('quay', 100)]; fill(K, (c) => { road[c] = 1; }); fill(Q, (c) => { land[c] = 1; }); spread(K, near, 8); spread(Q, shore, 16);
   const dist = new Uint8Array(n); for (let i = 0; i < n; i++) dist[i] = Math.round(((road[i] ? Math.min(near[i], 7.9) : land[i] ? -near[i] : Math.min(shore[i], 15.8) / 2 - 8)) * 16 + 128);
-  const g = new Uint8Array(n), T = C.tile, grass = C.layers.indexOf('grass'); for (let r = 0; r < gt.length; r += 7) if (gt[r] === grass) { const ox = X0 + gt[r + 1] * T, oz = Z0 + gt[r + 2] * T, P = (i) => [ox + gv[gi[i] * 2] / 200, oz + gv[gi[i] * 2 + 1] / 200]; for (let i = gt[r + 5], e = i + gt[r + 6]; i < e; i += 3) fill([[P(i), P(i + 1), P(i + 2)]], (c) => { g[c] = 255; }); }
-  Object.assign(C.A, { top, roadDist: dist, green: g }); C.land = land;
+  const g = new Uint8Array(n), kind = new Uint8Array(n).fill(1), T = C.tile, grass = C.layers.indexOf('grass'); for (let r = 0; r < gt.length; r += 7) if (gt[r] > 1 && gt[r] !== 5) { const ox = X0 + gt[r + 1] * T, oz = Z0 + gt[r + 2] * T, P = (i) => [ox + gv[gi[i] * 2] / 200, oz + gv[gi[i] * 2 + 1] / 200]; for (let i = gt[r + 5], e = i + gt[r + 6]; i < e; i += 3) fill([[P(i), P(i + 1), P(i + 2)]], (c) => { kind[c] = gt[r]; if (gt[r] === grass) g[c] = 255; }); }
+  Object.assign(C.A, { top, roadDist: dist, green: g, kind }); C.land = land;
 }
 
 export const RAMP = 3.4;                                           // length of a tram platform's end ramp

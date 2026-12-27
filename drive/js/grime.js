@@ -1,3 +1,4 @@
+import { soft } from './data.js';
 import * as THREE from 'three';
 import { CITY } from './gpu.js';
 import { clamp } from './data.js';
@@ -47,7 +48,7 @@ export class Grime {
       vertexShader: 'attribute vec4 aMark; uniform float t; uniform vec4 w; varying vec4 m; varying float a; varying vec2 g; void main(){ m = aMark; g = position.xz; a = aMark.x*smoothstep(90., 45., t - aMark.z); vec2 d = abs(g - w.xy)*w.z; if(m.y > .5) a *= smoothstep(.40, .48, max(d.x, d.y)); gl_Position = projectionMatrix*viewMatrix*vec4(position, 1.); }',
       fragmentShader: 'uniform vec3 sun; varying vec4 m; varying float a; varying vec2 g; float h(vec2 p){ return fract(sin(dot(p, vec2(12.99, 78.2)))*437.58); } void main(){ float e = abs(m.w), k = a*smoothstep(1., .75, e)*(.6 + .4*h(floor(g*28.))); if(m.y > .5) k *= .35 + .65*step(.25, h(floor(g*13.) + 3.)); vec3 c = mix(vec3(.012), vec3(.17,.12,.075), step(.5, m.y))*(sun*.8 + .01); gl_FragColor = vec4(c, k); }' })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 2;
   }
-  on(x, z) { const C = this.C; return C.roadDist(x, z) < -1.2 && C.A.green[Math.floor((z - C.play[1]) / 2) * C.map[0] + Math.floor((x - C.play[0]) / 2)] > 0; }
+  on(x, z) { return soft(this.C, x, z); }
   wash() { this.mud = this.dust = 0; this.tyre.fill(0); this.wet = 1; }
   step(dt, me, rain, road) {
     const roll = Math.min(1, me.speed / 9), P = this.g.attributes.position, M = this.g.attributes.aMark; this.t += dt; this.u.t.value = this.t;

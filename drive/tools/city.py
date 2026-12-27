@@ -353,12 +353,27 @@ for o in roads + heavy + [t for t in tracks if t.up]:
         for j in range(1, k): seq.append(vert((o.id, i, j), (pa[0] + (pb[0] - pa[0]) * j / k, pa[1] + (pb[1] - pa[1]) * j / k)))
     seq.append(vert(('n', o.ids[-1]), rn[o.ids[-1]])); o.seq = seq; lines.append(o)
     for a, b in zip(seq, seq[1:]): nb[a].add(b); nb[b].add(a)
+# Harbour Bridge: OpenStreetMap draws its roads, tracks and paths by eye, some through each other and through the steel. They get the real cross-section, metres right of the
+# centre line going north: cycleway, track, arch (-14.9), track, six lanes, lane 7, arch (14.9), lane 8, footway. Off the bridge they return to where they are mapped
+BS, BN = (-3.4, -1580.6), (257.6, -2081.9)          # midpoints of the mapped pylon pairs
+DECK = dict(road=[(-4.3, -.9), (4.7, 10.2), (17.1, 18.)], rail=[(-19.8, -18.4), (-12.4, -11.4)], foot=[(-21.9, -22.9), (21.9, 22.1)])
+def on_bridge(p):                                    # how far along (0 and 1 are the pylons) and how far to the right
+    l = math.dist(BS, BN); ex, ez = (BN[0] - BS[0]) / l, (BN[1] - BS[1]) / l; x, z = p[0] - BS[0], p[1] - BS[1]; return (x * ex + z * ez) / l, z * ex - x * ez, (-ez, ex)
+def lay_deck(o, kind, V, moved):
+    mid = [on_bridge(V[i])[:2] for i in o.seq]; mid = [r for t, r in mid if .1 < t < .9 and abs(r) < 27]
+    if not mid: return
+    m = sum(mid) / len(mid); was, to = min(DECK[kind], key=lambda q: abs(q[0] - m))
+    for i in o.seq:
+        t, r, n = on_bridge(V[i]); w = min(1, max(0, (.17 - max(-t, t - 1)) / .12))
+        if w > 0 and i not in moved: moved.add(i); d = (to - r) * w; V[i] = (V[i][0] + n[0] * d, V[i][1] + n[1] * d)
+moved = set()
+for o in lines: lay_deck(o, 'rail' if o in heavy else 'road', V, moved)
+for o in lines: o.line = LineString([V[i] for i in o.seq])
 A = np.array(V); G = hgt(A[:, 0], A[:, 1]); Zv = G.copy()
 fixed = np.zeros(len(V), bool)
 for k, i in vid.items():
     if k[0] == 'n' and (k in pin or len(nb[i]) == 1): fixed[i] = True
 # Harbour Bridge: the deck between the pylons is 51 m up, rising a little to mid-span
-BS, BN = (-3.4, -1580.6), (257.6, -2081.9)          # midpoints of the mapped pylon pairs
 span = LineString([BS, BN])
 for i, p in enumerate(V):
     s = span.project(Point(p)); q = span.interpolate(s)
@@ -411,6 +426,8 @@ for w in rw.values():
     o = Way(); o.id, o.t, o.ids, o.lay, o.up, o.line = w['id'], t, ids, max(1, la), True, LineString([rn[n] for n in ids])
     o.wl = o.wr = min(5, num(t.get('width'), {'steps': 2.4, 'cycleway': 3.2, 'pedestrian': 5}.get(hw, 3)) / 2); o.k = 4 if hw == 'steps' else 3
     on = sum(min((road_up[j].line.distance(Point(q)) - max(road_up[j].wl, road_up[j].wr) for j in up_line.query(Point(q).buffer(16))), default=9) < -.8 for q in (o.line.interpolate(k / 8, normalized=True).coords[0] for k in range(9)))
+    climb = [r for t_, r in (on_bridge(rn[n])[:2] for n in ids) if .02 < t_ < .98 and abs(r) < 18.5]      # the BridgeClimb goes over the top of the arch, not along the deck
+    if len(climb) * 2 > len(ids): continue
     if on < 6: bridges.append(o)          # otherwise it is the footpath of a road bridge, which is drawn with the road
 fv, fid, fnb = [], {}, defaultdict(set)
 def fvert(key, q):
@@ -422,6 +439,9 @@ for o in bridges:
         pa, pb = rn[a], rn[b]; k = max(1, math.ceil(math.dist(pa, pb) / 5)); seq += [fvert(('n', a), pa)] + [fvert((o.id, i, j), (pa[0] + (pb[0] - pa[0]) * j / k, pa[1] + (pb[1] - pa[1]) * j / k)) for j in range(1, k)]
     o.seq = seq + [fvert(('n', o.ids[-1]), rn[o.ids[-1]])]
     for a, b in zip(o.seq, o.seq[1:]): fnb[a].add(b); fnb[b].add(a)
+moved = set()
+for o in bridges: lay_deck(o, 'foot', fv, moved)
+for o in bridges: o.line = LineString([fv[i] for i in o.seq])
 fA = np.array(fv); fG = hgt(fA[:, 0], fA[:, 1]); fz = fG + 1; ffix = np.zeros(len(fv), bool); flow = fG + 1; flay = np.ones(len(fv))
 for o in bridges:
     for i in o.seq: flay[i] = max(flay[i], o.lay)
@@ -475,9 +495,10 @@ for k, o in enumerate(lines):
     rl_, rr_ = [], []
     for i, p in enumerate(o.pts):
         for d_, out in ((-(o.wl - .1), rl_), (o.wr - .1, rr_)):
-            q = Point(offs(o.pts, i, d_)); hit = p[2] - float(hgt(p[0], p[1])) < .5
+            q = Point(offs(o.pts, i, d_)); hit = p[2] - float(hgt(p[0], p[1])) < .5; r_ = Point(offs(o.pts, i, d_ + math.copysign(.9, d_)))
+            if o in roads and any(j != k and lines[j] in roads and abs(min((math.dist(v[:2], p[:2]), v[2]) for v in lines[j].pts)[1] - p[2]) < .3 for j in dt.query(r_, predicate='intersects')): hit = True
             for j in dt.query(q, predicate='intersects'):
-                if j != k and abs(min((math.dist(v[:2], p[:2]), v[2]) for v in lines[j].pts)[1] - p[2]) < 2.5: hit = True
+                if j != k and not (o in roads and lines[j] in heavy) and abs(min((math.dist(v[:2], p[:2]), v[2]) for v in lines[j].pts)[1] - p[2]) < 2.5: hit = True
             out.append(0 if hit else 1)
     decks.append(dict(w=[round(o.wl, 2), round(o.wr, 2)], k=o.k if o in bridges else 1 if o in heavy else 2 if o in tracks else 0,
                       p=[round(v, 2) for p in o.pts for v in p], l=''.join(map(str, rl_)), r=''.join(map(str, rr_))))
