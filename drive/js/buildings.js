@@ -9,13 +9,15 @@ const PAL = [
   [0xd6cfc0, 0xc4b79f, 0xb9b4ab, 0xd9d2c8, 0xa99d8b, 0xcbb9a3], [0xc9c4ba, 0xb4aca0, 0xd5d0c6, 0x9d958b, 0xa8866c], [0xcfc3ae, 0xb58f73, 0xd8d2c4, 0x94705a, 0xbcc0bd, 0xc7a98f], [0x9a9a98], [0x9a9a98], [0x8d9294, 0xb7b7b2],
 ];
 const FPARS = /* glsl */`
-varying vec3 vW; varying vec4 vF; flat varying vec4 vC; flat varying vec3 vNw; flat varying vec2 vS; uniform sampler2D cSignTex;
+varying vec3 vW; varying vec4 vF; flat varying vec4 vC; flat varying vec3 vNw; flat varying vec2 vS; uniform sampler2D cTrim; uniform sampler2D cSignTex;
 #ifdef ROOFS
 uniform sampler2D cRoof; uniform vec4 cPlay;
 #endif
 float sSun = 1.; vec3 gGlass = vec3(0.); float gG = 0.;
 float px1(float a, float b, float x, float w){ return clamp((min(x-a, b-x))/w + .5, 0., 1.); }
 vec3 pal(float k){ return k < .25 ? vec3(.55,.12,.10) : k < .4 ? vec3(.10,.22,.42) : k < .55 ? vec3(.12,.30,.20) : k < .7 ? vec3(.62,.52,.30) : k < .85 ? vec3(.08) : vec3(.6,.58,.54); }
+// one strip of the trim sheet: which, metres along the wall, 0 to 1 up the strip
+void carve(float id, float x, float y, float near, inout vec3 alb, inout vec2 tilt, inout float ao){ vec4 t = texture2D(cTrim, vec2(x*.5, (floor(id + .5) + clamp(y, .05, .95))/8.)); alb *= .62 + .55*t.b; ao *= t.a; tilt += (t.rg - .5)*1.7*near; }
 #ifdef PHOTO
 // stonework that stands proud of the wall, as a height from 0 to 1 at q in the bay: sill, surround or arch ring, lintel and keystone, pilasters. One function gives its edges and its shadow
 vec2 rLo, rHi, rFw; vec4 rK; float rW, rArch;          // rK: sill overhang, surround width, lintel height, pilaster half width
@@ -77,6 +79,7 @@ const MAP = /* glsl */`
     #else
     alb *= .8 + .35*texture2D(cStone, vF.xy/1.9).b;
     #endif
+    if(vF.z >= 0. && vF.w <= 1.) carve(vF.z, vF.x, vF.w, near, alb, tilt, ao);
     alb *= 1. - .45*smoothstep(.45, .8, texture2D(cNoise, vec2(vF.x/2.3 + sd*9., vF.y/9.)).r)*step(abs(N0.y), .5); }
   else {
     float u = vF.x, v = vF.y, Ln = vF.z, H = vF.w;
@@ -126,7 +129,7 @@ const MAP = /* glsl */`
     #endif
      alb *= mix(.72, 1., smoothstep(0., 2.4, v + big.g*1.5)); alb *= mix(.8, 1., smoothstep(H, H - 1.6, v));
     // mouldings: string course above the shops, cornice at the top, sills
-    float mould = 0., my = 0.; if(st == 2 || st == 3 || st == 4){ float a = abs(v - gf - .1), b = H - 1.05 - v; if(a < .24){ mould = 1.; my = (v - gf - .1)/.24; } if(b < .5 && b > -.15){ mould = 1.; my = 1. - (b + .15)/.65*2.; } if(mould > 0.){ alb = base*(.95 + .3*sn.b); tilt = vec2(0., -sin(my*4.7)*.75*clamp(.3/pxm, 0., 1.)); ao *= .72 + .28*smoothstep(-1., .2, my); } }
+    float mould = 0., my = 0.; if(st == 2 || st == 3 || st == 4){ float a = abs(v - gf - .1), b = H - 1.05 - v; if(a < .24){ mould = 1.; my = (v - gf - .1)/.24; } if(b < .5 && b > -.15){ mould = 1.; my = 1. - (b + .15)/.65*2.; } if(mould > 0.){ alb = base*(.95 + .3*sn.b); tilt = vec2(0.); carve(st == 3 ? 3. : st == 4 ? (s4 < .5 ? 7. : 5.) : s4 < .3 ? 4. : s4 < .55 ? 5. : s4 < .8 ? 6. : 2., u, my*.5 + .5, near, alb, tilt, ao); } }
     // --- window: trace the view ray into the recess
     float lod = smoothstep(.32, 1.1, max(fw.x/w, fw.y/ch)); float area = clamp((hi.x - lo.x)*(hi.y - lo.y)/(w*ch), 0., 1.);
     #ifdef PHOTO
@@ -214,8 +217,8 @@ export function buildBuildings(C) {
     // cornice along the top and a string course above the shops, as real ledges with mitred corners
     const ledge = st === 9 || float ? 0 : [.0, .14, .55, .3, .36, .14, .34][st] || 0, gf = [0, 0, 5.2, 4.3, 4.4][st] || 0; if (ledge) for (const q of rings) {
       const N = q.map(([ax, az], k) => { const [bx, bz] = q[(k + 1) % q.length], l = Math.hypot(bx - ax, bz - az) || 1; return [(bz - az) / l, -(bx - ax) / l, l]; }), out = (k, d) => { const [ax, az] = N[(k + N.length - 1) % N.length], [bx, bz] = N[k], m = d / Math.max(.5, 1 + ax * bx + az * bz); return [q[k][0] + (ax + bx) * m, q[k][1] + (az + bz) * m]; };
-      const strip = (y0, y1, d) => { for (let k = 0; k < q.length; k++) { const e = (k + 1) % q.length, [nx, nz, l] = N[k]; if (l < .4) continue; const A = out(k, d), E = out(e, d), a = q[k], b = q[e], face = (p, n) => { const v = p.map(([x, y, z, u]) => vert(B, x, y, z, n, 10, [u, y - gnd, l, H], col, seed)); B.d.push(v[0], v[2], v[1], v[0], v[3], v[2]); }; face([[A[0], y0, A[1], 0], [E[0], y0, E[1], l], [E[0], y1, E[1], l], [A[0], y1, A[1], 0]], [nx, 0, nz]); face([[A[0], y1, A[1], 0], [E[0], y1, E[1], l], [b[0], y1, b[1], l], [a[0], y1, a[1], 0]], [0, 1, 0]); face([[a[0], y0, a[1], 0], [b[0], y0, b[1], l], [E[0], y0, E[1], l], [A[0], y0, A[1], 0]], [0, -1, 0]); } };
-      if (ledge > .2) { strip(eave - .72, eave - .42, ledge * .5); strip(eave - .42, eave - .06, ledge); } else strip(eave - .35, eave, ledge); if (gf && H > gf + 4) strip(gnd + gf - .06, gnd + gf + .24, ledge * .55);
+      const strip = (y0, y1, d, id) => { for (let k = 0; k < q.length; k++) { const e = (k + 1) % q.length, [nx, nz, l] = N[k]; if (l < .4) continue; const A = out(k, d), E = out(e, d), a = q[k], b = q[e], face = (p, n) => { const v = p.map(([x, y, z, u], i) => vert(B, x, y, z, n, 10, [u, y - gnd, n[1] ? -1 : id, i >> 1], col, seed)); B.d.push(v[0], v[2], v[1], v[0], v[3], v[2]); }; face([[A[0], y0, A[1], 0], [E[0], y0, E[1], l], [E[0], y1, E[1], l], [A[0], y1, A[1], 0]], [nx, 0, nz]); face([[A[0], y1, A[1], 0], [E[0], y1, E[1], l], [b[0], y1, b[1], l], [a[0], y1, a[1], 0]], [0, 1, 0]); face([[a[0], y0, a[1], 0], [b[0], y0, b[1], l], [E[0], y0, E[1], l], [A[0], y0, A[1], 0]], [0, -1, 0]); } };
+      if (ledge > .2) { strip(eave - .72, eave - .42, ledge * .5, st === 3 ? 3 : 0); strip(eave - .42, eave - .06, ledge, st === 2 && seed & 1 ? 1 : 7); } else strip(eave - .35, eave, ledge, 7); if (gf && H > gf + 4) strip(gnd + gf - .06, gnd + gf + .24, ledge * .55, st === 2 ? [2, 1, 6, 7][seed & 3] : 7);
     }
     const rc = roofCol || 0x000000, ry = st === 9 || pitched ? eave : top - .9;
     const f = [0, 0, 0, 0];
