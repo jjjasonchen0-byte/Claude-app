@@ -18,17 +18,24 @@ export const SKY_UV = /* glsl */`
 vec2 skyUV(vec3 d){ float e = asin(clamp(d.y, -1., 1.))/1.5707963; return vec2(atan(d.x, -d.z)/6.2831853 + .5, .5 + .5*sign(e)*sqrt(abs(e))); }`;
 
 export class Sky {
-  constructor(renderer, noise, size = 1536) {
+  constructor(renderer, noise, q = {}) {
+    const size = q.steps > 9 ? 2048 : q.steps > 6 ? 1536 : 1024, n = q.steps > 9 ? 64 : q.steps > 6 ? 40 : 24;
     this.r = renderer; this.map = target(size, size / 2, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, wrapS: THREE.RepeatWrapping });
     const f3 = (a) => `vec3(${a.map((v) => v.toExponential(4)).join(',')})`;
-    this.mat = pass(`precision highp float; uniform vec3 sun; uniform vec3 sunT; uniform float night, cover; uniform sampler2D noise;
+    this.mat = pass(`precision highp float; uniform vec3 sun; uniform vec3 sunT, moon, moonT; uniform float night, cover; uniform sampler2D noise;
       const vec3 BR = ${f3(BR)}, OZ = ${f3(OZ)}; const float BM = ${BM.toExponential(3)}, RE = 6360e3, RT = 6460e3;
       float ext(vec3 o, vec3 d){ float b = dot(o, d); return -b + sqrt(max(b*b - dot(o,o) + RT*RT, 0.)); }
       vec3 dens(float h){ return vec3(exp(-h/8000.), exp(-h/1200.), max(0., 1. - abs(h-25000.)/15000.)); }
       vec3 od(vec3 o, vec3 d){ float t = ext(o, d)/8.; vec3 s = vec3(0.); for(int i=0;i<8;i++){ vec3 p = o + d*t*(float(i)+.5); s += dens(max(length(p)-RE, 0.))*t; } return s; }
       vec3 T(vec3 o){ return exp(-(BR*o.x + BM*1.1*o.y + OZ*o.z)); }
       float fb(vec2 p){ return texture2D(noise, p).r*.52 + texture2D(noise, p*2.13 + .3).g*.27 + texture2D(noise, p*4.7 + .7).r*.14 + texture2D(noise, p*11.).g*.07; }
-      float cumulus(vec2 p){ float c = fb(p) + .22*(texture2D(noise, p*.31 + .1).r - .5); return smoothstep(1. - cover, 1. - cover + .2, c + .22); }
+      // clouds: a layer 1.1-2.9 km up, ray-marched, with a second short march to the sun (or moon) for self-shadowing
+      float up(vec3 d, float h){ float b = RE*d.y; return -b + sqrt(b*b + 2.*RE*h + h*h); }
+      vec4 tx(vec2 p){ return textureLod(noise, p, 0.); }   // no mip guessing inside a march
+      float body(vec2 q){ vec2 p = q/8600. + vec2(.37,.11); float c = tx(p).r*.55 + tx(p*2.13 + .3).g*.30 + tx(p*4.7 + .7).r*.15 + .5*(tx(q/52000. + .1).r - .5); return smoothstep(.98 - cover, 1.2 - cover, c); }
+      float puff(vec3 p, float s, float dz){ float z = p.y/dz, i = floor(z), f = z - i; f = f*f*(3. - 2.*f); vec2 u = p.xz/s; return mix(tx(u + i*vec2(.371,.713)).g, tx(u + (i + 1.)*vec2(.371,.713)).g, f); }   // 2D noise stacked into 3D
+      float cloud(vec3 p, bool fine){ float h = (p.y - 1100.)/1800.; if(h < 0. || h > 1.) return 0.; float b = body(p.xz); if(b < .01) return 0.;
+        float c = b*smoothstep(0., .07, h)*smoothstep(.25 + .75*b, .1 + .3*b, h); float e = puff(p, 4300., 420.)*.6 + (fine ? puff(p, 1500., 150.)*.4 : .2); return clamp((c - (e - .12)*.75)*2.6, 0., 1.); }
       void main(){
         float az = (vUv.x - .5)*6.2831853, v = vUv.y*2. - 1., e = sign(v)*v*v*1.5707963;
         vec3 d = vec3(sin(az)*cos(e), sin(e), -cos(az)*cos(e)); bool below = d.y < 0.; vec3 dd = d; if(below) dd = normalize(vec3(d.x, .004, d.z));
@@ -42,23 +49,23 @@ export class Sky {
         // night: city glow at the horizon
         col += night*(vec3(.0035,.005,.011) + vec3(.034,.021,.012)*exp(-max(dd.y,0.)*7.));
         if(!below && d.y > .015){
-          float ty = 1./(d.y + .045); vec2 p = d.xz*ty*.17 + vec2(.37,.11); float c = cumulus(p), sh = 0.;
-          vec2 sd = normalize(sun.xz + 1e-4)*.014/(max(sun.y, .12) + .35);
-          for(int i=1;i<=4;i++) sh += cumulus(p + sd*float(i));
-          vec3 amb = mix(col, vec3(dot(col, vec3(.33))), .55) + night*vec3(.012,.010,.009);
-          float edge = exp(-sh*.62)*(.75 + .5*pow(max(mu,0.), 6.)); vec3 lit = sunT*edge*1.75 + amb*(.82 - .3*c);
-          float a = c*smoothstep(.02, .16, d.y); col = mix(col, mix(lit, col, exp(-d.y*7.)*.75), a*.96);
+          float ty = 1./(d.y + .045), t0 = up(d, 1100.), t1 = min(up(d, 2900.), t0 + 14000.), dt = (t1 - t0)/${n}., tr = 1., mm = dot(d, moon), hg = .55 + .9*pow(max(mm, 0.), 5.) + 1.6*pow(max(mm, 0.), 40.);
+          vec3 amb = mix(col, vec3(dot(col, vec3(.33))), .55) + night*vec3(.012,.010,.009), glow = night*vec3(.013,.0085,.005), got = vec3(0.); float j = .3 + .4*fract(dot(floor(gl_FragCoord.xy), vec2(.7548777, .5698403)));
+          for(int i=0;i<${n};i++){ vec3 p = d*(t0 + (float(i) + j)*dt); p.y = 1100. + 1800.*(float(i) + j)/${n}.*min(1., (t1 - t0)/max(up(d, 2900.) - t0, 1.)); float c = cloud(p, true); if(c < .005) continue;
+            float od = 0., s = 70.; vec3 q = p; for(int k=0;k<5;k++){ q += moon*s; od += cloud(q, false)*s; s *= 1.7; }
+            float lit = exp(-od*.011) + .38*exp(-od*.0028), hh = (p.y - 1100.)/1800., a = 1. - exp(-c*dt*.0075); vec3 e = moonT*(lit*hg*1.25 + .10 + .16*hh) + amb*(.42 + .6*hh) + glow*(1. - hh); got += e*a*tr; tr *= 1. - a; if(tr < .02) break; }
+          float a = 1. - tr, far = exp(-max(t0 - 4000., 0.)/26000.); col = mix(col, got + col*tr, far*smoothstep(.012, .06, d.y)); a *= far;
           float ci = smoothstep(.52, .95, texture2D(noise, d.xz*ty*vec2(.05,.11) + .2).g*.6 + texture2D(noise, d.xz*ty*vec2(.13,.4)).r*.4); col += ci*(1.-a)*(sunT*.42 + amb*.1)*smoothstep(.05,.3,d.y);
         }
         if(below) col = mix(col, col*.35, smoothstep(0., -.12, d.y));
         gl_FragColor = vec4(min(col, vec3(60.)), 1.);
-      }`, { sun: V(new THREE.Vector3()), sunT: V(new THREE.Color()), night: V(0), cover: V(.42), noise: V(noise) });
+      }`, { sun: V(new THREE.Vector3()), sunT: V(new THREE.Color()), moon: V(new THREE.Vector3()), moonT: V(new THREE.Color()), night: V(0), cover: V(.42), noise: V(noise) });
     this.uniforms = { skyMap: V(this.map.texture), sun: CITY.cSunDir, sunT: V(new THREE.Color()), disc: V(1), star: V(0), low: V(new THREE.Color()) };
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: this.uniforms,
       vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix*vec4(mat3(viewMatrix)*position*100., 1.); gl_Position.z = gl_Position.w*.99999; }',
       fragmentShader: `precision highp float; uniform sampler2D skyMap; uniform vec3 sun, sunT, low; uniform float disc, star; varying vec3 d;${SKY_UV}
         float h(vec3 p){ p = fract(p*.3183099+.1); p *= 17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
-        void main(){ vec3 n = normalize(d); vec2 u = skyUV(n); vec3 c = textureLod(skyMap, u, 0.).rgb;
+        void main(){ vec3 n = normalize(d); vec2 u = skyUV(n); vec3 c = textureLod(skyMap, u, .8).rgb;
           // the copy used for reflections in cars also shows a street: road below, façades with windows either side
           if(disc < .5){ float az = atan(n.x, n.z), id = floor(az*3.5), top = .16 + .42*fract(sin(id*91.7 + 4.)*437.5); vec2 w = vec2(az*28., n.y*26.); float win = step(.3, fract(w.x))*step(.35, fract(w.y)), on = step(.62, fract(sin(dot(floor(w), vec2(12.99, 78.2)))*437.58));
             vec3 wall = low*(1.6 + 1.5*fract(id*.37)); wall = mix(wall, mix(c*.55, vec3(.5,.35,.2)*on, star), win*.75); c = mix(c, wall, smoothstep(top + .01, top - .01, n.y)); c = mix(c, low, smoothstep(.02, -.05, n.y)); }
@@ -72,10 +79,10 @@ export class Sky {
     const d = sunAt(hour), night = 1 - THREE.MathUtils.smoothstep(d.y, -.1, .06), T = d.y > -.03 ? transmittance(new THREE.Vector3(d.x, Math.max(d.y, .005), d.z).normalize()) : [0, 0, 0];
     const fade = THREE.MathUtils.smoothstep(d.y, -.03, .03), sun = new THREE.Color(T[0] * fade, T[1] * fade, T[2] * fade).multiplyScalar(I0);
     const u = this.mat.uniforms; u.sun.value.copy(d); u.sunT.value.copy(sun).multiplyScalar(1 / I0 * 3); u.night.value = night; u.cover.value = cover;
-    blit(this.r, this.mat, this.map);
     // after dusk the one shadow-casting light becomes the moon
     const moon = d.y < -.03, dir = moon ? new THREE.Vector3(.45, .62, -.64).normalize() : new THREE.Vector3(d.x, Math.max(d.y, .02), d.z).normalize();
     const col = moon ? new THREE.Color(.032, .042, .065).multiplyScalar(night) : sun;
+    u.moon.value.copy(dir); moon ? u.moonT.value.setRGB(.075, .092, .125).multiplyScalar(night) : u.moonT.value.copy(u.sunT.value); blit(this.r, this.mat, this.map);
     CITY.cSunDir.value.copy(dir); CITY.cSunCol.value.copy(col); CITY.cNight.value = night;
     this.uniforms.sunT.value.copy(moon ? new THREE.Color(.25, .28, .33) : sun); this.uniforms.star.value = night;
     // average sky radiance, read back from a tiny copy

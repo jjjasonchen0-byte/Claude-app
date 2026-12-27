@@ -37,7 +37,7 @@ export class Post {
         float z = -viewPos(u, d).z;
         ${q.ao ? 'vec2 h = px*2.; float a = 0., w = 0.; for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 s = texture2D(tAO, u + vec2(x,y)*h).rg; float k = 1./(.02*z + .05 + abs(s.g - z)); a += s.r*k; w += k; } a /= w; float l = dot(c, vec3(.3,.6,.1)); c *= mix(a, 1., smoothstep(1.2, 5., l)*.6);' : ''}
         vec4 v = vec4(0.); float vw = 0.; for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ float k = (x==0?2.:1.)*(y==0?2.:1.); v += texture2D(tV, u + vec2(x,y)*vpx)*k; vw += k; } v /= vw; c = c*v.a + v.rgb;
-        c += texture2D(tB, u).rgb*bloom; c *= exposure; c *= 1. - .34*smoothstep(.25, .85, length(q*vec2(1.05, .9)));
+        c += texture2D(tB, u).rgb*bloom; c *= exposure; c *= 1. - .24*smoothstep(.3, .9, length(q*vec2(1.05, .9)));
         // grade: a little warmth in the lights, teal in the shadows, gentle contrast
         float y = dot(c, vec3(.2126,.7152,.0722)); c *= mix(vec3(.94,1.0,1.06), vec3(1.05,1.0,.94), smoothstep(.02, .7, y)); c = mix(vec3(y), c, 1.08); c = aces(max(c, 0.)*1.18);
         c = mix(c*12.92, 1.055*pow(c, vec3(1./2.4)) - .055, step(.0031308, c)); c += (ign(gl_FragCoord.xy + fract(time)*61.) - .5)*.014; gl_FragColor = vec4(c*fade, 1.); }`,

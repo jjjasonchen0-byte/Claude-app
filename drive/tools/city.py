@@ -592,12 +592,35 @@ def colour(s):
     elif re.match(r'^#[0-9a-f]{6}$', s): r = tuple(int(s[i:i + 2], 16) for i in (1, 3, 5))
     else: return 0
     return r[0] << 16 | r[1] << 8 | r[2] or 1
+# How the best-known buildings really look: name -> style, wall colour, roof colour, and the window proportions s2-s4 of js/buildings.js
+G = 0x6f9a86     # weathered copper
+LOOK = [(re.compile(k), v) for k, v in {
+    r'Queen Victoria Building': (2, 0xc49f68, G, .3, .9, .3), r'^Sydney Town Hall': (2, 0xc6a26a, G, .5, .9, .3), r'General Post Office|^GPO|^No\.? 1 Martin': (2, 0xc3a16f, 0, .3, .9, .3),
+    r'Customs House': (2, 0xcbb083, 0, .4, .9, .3), r'Department of Lands': (2, 0xc7a570, G, .4, .9, .3), r'Chief Secretary|^Department of Education|Treasury|Challis House|Darlinghurst Law': (2, 0xc8a878, 0, .4, .9, .3),
+    r'St Mary.s Cathedral$|St Andrew.?s Cathedral|Great Synagogue|Uniting Church|Scots Presb|Garrison Church': (2, 0xc4a57a, 0x55595c, .8, .9, .3), r'State Library|Mitchell Library|Art Gallery of|^Australian Museum|Government House|Conservatorium|Sydney Hospital|Royal Automobile': (2, 0xcdb084, 0, .6, .4, .3),
+    r'^Central$|Central Station': (2, 0xc9a874, 0, .5, .9, .3), r'State Theatre': (2, 0xcabb9c, 0, .2, .9, .3), r'Dymocks': (4, 0xe3dac6, 0, .2, .3, .5), r'Strand': (4, 0xd9c3a5, 0, .2, .3, .5), r'David Jones': (2, 0xccb58c, 0, .7, .2, .3),
+    r'Commonwealth Bank Building|Commonwealth Savings': (2, 0xcfbd9b, 0, .3, .2, .3), r'Hyde Park Barracks|St James.? Church': (3, 0xb8754c, 0x5b5148, .8, .9, .3), r'Parliament of New|^The Mint|Sydney Mint': (4, 0xe0d3b4, 0, .8, .3, .5),
+    r'BMA House': (4, 0xd7c29a, 0, .2, .2, .5), r'^Astor Ap': (4, 0xbfb39e, 0, .3, .3, .5), r'Paddy': (3, 0x9a5b40, 0, .8, .3, .3), r'Museum of Contemporary': (2, 0xc9ab77, 0, .5, .2, .3), r'Radisson (Blu|Plaza)': (2, 0xc2a57d, 0, .4, .9, .3),
+    r'Town Hall House': (1, 0xa79e91, 0, .3, .8, .2), r'Australia Square': (1, 0xdcd7cb, 0, .1, .7, .2), r'25 Martin Place|MLC Centre': (1, 0xe3ded3, 0, .6, .9, .2), r'IBM Building': (1, 0xbcb7ac, 0, .0, .9, .2), r'Grosvenor Place': (1, 0xdad8d1, 0, .3, .9, .2), r'Royal Exchange B': (1, 0x9d8f80, 0, .3, .6, .6),
+    r'Norwich House|Federal Law Courts': (1, 0xa99e90, 0, .3, .7, .6), r'Shangri-La|Four Seasons|Intercontinental|InterContinental': (1, 0xc6b7a2, 0, .3, .3, .6), r'Quay Quarter': (1, 0xdedfdb, 0, .4, .9, .2), r'Governor (Phillip|Macquarie)': (1, 0xa8a8a0, 0, .2, .3, .6),
+    r'Chifley Tower': (1, 0xb39b90, 0, .2, .2, .6), r'Citigroup|Angel Place|Darling Park': (1, 0xa3a5a1, 0, .1, .2, .2), r'Bennelong Apartments|Opera Quays|Quay Grand': (5, 0xd3c7b1, 0, .2, .3, .5),
+    r'Aurora Place': (0, 0xdde6e5, 0, .4, .3, .2), r'Deutsche Bank': (0, 0xa9b6bc, 0, .7, .3, .7), r'1 Bligh|One Bligh': (0, 0xb6cad0, 0, .4, .3, .8), r'Salesforce': (0, 0x5a86ad, 0, .7, .3, .7), r'^Tower [123]$|International Tower': (0, 0x87a19a, 0, .5, .8, .7),
+    r'Crown (Sydney|Towers)': (0, 0xa6bccb, 0, .3, .3, .8), r'Westpac Place|EY Centre|Ernst': (0, 0x8297a5, 0, .4, .3, .7), r'^Gateway': (0, 0x2f8c96, 0, .4, .3, .3), r'Waldorf Astoria|One Circular Quay': (0, 0xb88d4a, 0, .4, .3, .7), r'Capitol Theatre|Grace Hotel': (4, 0xd8c39c, 0, .2, .3, .5), r'Reserve Bank': (1, 0x6d6a66, 0, .3, .9, .2), r'Hilton Sydney': (0, 0x8b98a0, 0, .4, .3, .3), r'AMP Building': (0, 0x8f9488, 0, .3, .8, .2), r'Qantas House': (0, 0x5e8f86, 0, .3, .3, .3), r'The Ribbon': (0, 0x8d8a80, 0, .3, .8, .8),
+}.items()]
+def look(name):
+    v = next((v for k, v in LOOK if name and k.search(name)), None)
+    if not v: return None
+    fr = lambda x: x - math.floor(x)
+    return *v[:3], min(range(1, 256), key=lambda i: sum((fr(i / 255 * m) - w) ** 2 for m, w in zip((7.31, 13.7, 29.3), v[3:])))
 ROOF = {'flat': 0, 'gabled': 1, 'hipped': 1, 'pyramidal': 2, 'dome': 3, 'round': 3, 'spherical': 3, 'skillion': 0, 'saltbox': 1}
 bb, bp = [], []     # per-building records, and ring points
 solid = []
 walls = []          # (ax, az, bx, bz, building) for awnings and signs
+named = [i for i in items if i[1].get('name')]; nt = STRtree([i[2] for i in named]); seen_looks = defaultdict(int)
 for e, t, a, h in sorted(bl, key=lambda b: b[3]):
-    st = style(t, h, a, e); mh = num(t.get('min_height'), (num(t.get('building:min_level'), 0)) * 3.6)
+    # a part takes the name of the building it belongs to
+    own = t.get('name') or next((n for i in nt.query(a.representative_point(), predicate='within') for n in [tags(named[i][0])['name']] if look(n)), ''); lk = look(own); seen_looks[own] += bool(lk)
+    st = style(t, h, a, e); st = lk[0] if lk and st != 9 else st; mh = num(t.get('min_height'), (num(t.get('building:min_level'), 0)) * 3.6)
     if st == 9: h = min(h, 5.0) if not num(t.get('height')) else h; mh = max(mh, h - .35)
     rs_ = t.get('roof:shape')
     for p in polys(a.simplify(.12)):
@@ -606,7 +629,7 @@ for e, t, a, h in sorted(bl, key=lambda b: b[3]):
         roof = ROOF.get(rs_, 1 if st == 6 and p.area < 400 and h01(e['id'], 2) < .8 else 0)
         if len(p.interiors) or (roof == 1 and len(c) > 8): roof = 0 if roof == 1 else roof
         i = len(bb); rings = [p.exterior, *p.interiors]
-        bb.append([len(bp) // 2, len(rings), round(base * 10), round((float(np.median(gh)) + mh) * 10) if mh else round(base * 10) - 5, round(top * 10), st, roof, colour(t.get('building:colour') or t.get('colour')), colour(t.get('roof:colour')), round(h01(e['id'], 3) * 255), round(float(np.median(gh)) * 10)])
+        bb.append([len(bp) // 2, len(rings), round(base * 10), round((float(np.median(gh)) + mh) * 10) if mh else round(base * 10) - 5, round(top * 10), st, roof, lk[1] if lk else colour(t.get('building:colour') or t.get('colour')), lk[2] if lk and lk[2] else colour(t.get('roof:colour')), lk[3] if lk else round(h01(e['id'], 3) * 255), round(float(np.median(gh)) * 10)])
         for r in rings:
             q = np.array(r.coords)[:-1]; bp.append(len(q)); bp.append(0)
             for x, z in q: bp.append(round((x - X0 + 300) * 12)); bp.append(round((z - Z0 + 300) * 12))
@@ -615,6 +638,7 @@ for e, t, a, h in sorted(bl, key=lambda b: b[3]):
             for q, r in zip(p.exterior.coords, p.exterior.coords[1:]):
                 if math.dist(q, r) > 3.5: walls.append((q, r, i, st, h))
 print(sorted([(round(b[3]), tags(b[0]).get('name', '?')[:24]) for b in bl], reverse=True)[:26])
+log('known looks', sum(seen_looks.values()), 'pieces', sorted(k for k, v in seen_looks.items() if v))
 log('buildings', len(bb), 'points', len(bp) // 2, 'tallest', max(b[4] for b in bb) / 10)
 
 # ------------------------------------------------------------------ awnings and shop signs

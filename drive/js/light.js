@@ -8,12 +8,12 @@ import { CITY, HASH, blit, pass, target } from './gpu.js';
 const V = (v) => ({ value: v });
 Object.assign(CITY, {
   cField: V(null), cMap: V(null), cLamp: V(null), cNoise: V(null), cStone: V(null), cRect: V(new THREE.Vector4()), cSize: V(new THREE.Vector2()),
-  cSunDir: V(new THREE.Vector3(0, 1, 0)), cSunCol: V(new THREE.Color()), cSkyCol: V(new THREE.Color()), cNight: V(0), cTime: V(0), cWet: V(0), cSway: V(1), cHeadPos: V(new THREE.Vector3()), cHeadDir: V(new THREE.Vector3(0, 0, 1)), cHead: V(0),
+  cSunDir: V(new THREE.Vector3(0, 1, 0)), cSunCol: V(new THREE.Color()), cSkyCol: V(new THREE.Color()), cNight: V(0), cTime: V(0), cWet: V(0), cSway: V(1), cHeadPos: V(new THREE.Vector3()), cHeadDir: V(new THREE.Vector3(0, 0, 1)), cHead: V(0), cTail: V(new THREE.Vector4()),
 });
 
 export const CITY_PARS = /* glsl */`
 uniform highp sampler2D cField; uniform sampler2D cMap, cLamp, cNoise, cStone; uniform vec4 cRect; uniform vec2 cSize;
-uniform vec3 cSunDir, cSunCol, cSkyCol, cHeadPos, cHeadDir; uniform float cNight, cTime, cWet, cHead;
+uniform vec3 cSunDir, cSunCol, cSkyCol, cHeadPos, cHeadDir; uniform float cNight, cTime, cWet, cHead; uniform vec4 cTail;
 vec2 cityUV(vec2 p){ return (p - cRect.xy)*cRect.zw; }
 bool cityIn(vec2 u){ return u.x > 0. && u.y > 0. && u.x < 1. && u.y < 1.; }
 // 1 in sunlight. Four comparisons blended bilinearly give a soft edge about as wide as a real tower's penumbra.
@@ -46,17 +46,26 @@ void cityBegin(vec3 viewPos, vec3 n){
     gBounce += cNight*vec3(.030,.026,.024)*(1. + 1.5*exp2(-up*.12));
   } else { gBounce = cSunCol*.03 + cSkyCol*.12; gLamp = vec3(0.); }
   if(cHead > 0.){ vec3 h = gP - cHeadPos; float d = length(h); h /= d; float c = dot(h, cHeadDir); gLamp += vec3(1.,.95,.86)*cHead*smoothstep(.86, .985, c)*(.35 + .65*max(dot(gN, -h), 0.))/(1. + d*d*.0035)*smoothstep(75., 20., d)*smoothstep(1.2, 3.5, d); }
+  // tail and brake lights redden the road behind
+  if(cTail.w > 0.){ vec3 h = gP - cTail.xyz; float b = -dot(h, cHeadDir); gLamp += vec3(1.,.035,.02)*cTail.w*smoothstep(-.1, .5, b)*(.2 + max(dot(gN, -normalize(h)), 0.))/(1. + dot(h, h)*.55)*smoothstep(14., 4., b); }
+}
+// …and stretch into long streaks on a wet one
+vec3 tailStreak(vec3 p, vec3 r, float rough){
+  if(cTail.w <= 0. || dot(p - cTail.xyz, cHeadDir) > -.3 || p.y > cTail.y - .2) return vec3(0.); vec3 s = vec3(-cHeadDir.z, 0., cHeadDir.x)*.68; float g = 0.;
+  for(int k = -1; k < 2; k += 2){ vec3 l = cTail.xyz + s*float(k) - p; float t = max(dot(l, r), 0.); vec3 d = l - r*t; d.y *= .3; float w = .13 + rough*t*.35; g += exp(-dot(d, d)/(w*w))*.0169/(w*w) + exp(-dot(d, d)/(w*w))*.12; }
+  return vec3(1.,.05,.03)*cTail.w*g*2.2;
 }
 vec3 cityIrradiance(vec3 e){ return (e*mix(gVis, 1., .06) + 3.14159*gBounce*(1. - .35*max(gN.y, 0.)) + gLamp)*gAO; }
 // what a ray sees when it hits the skyline: wall colour, floors, sun or shade, lit windows at night
-vec3 cityWall(vec3 q, vec3 r){
-  vec2 u = cityUV(q.xz - r.xz*3.); vec4 F = texture2D(cField, u); vec2 b = floor(q.xz/26.);
-  float k = h21(b), win = smoothstep(.35, .55, abs(fract((q.y)/3.7) - .5)*2.)*.75 + .25;
+vec3 cityWall(vec3 q, vec3 r, float rough){
+  vec2 u = cityUV(q.xz - r.xz*3.); vec4 F = textureLod(cField, u, 0.); vec2 b = floor(q.xz/26.); float far = max(smoothstep(.25, 1.6, fwidth(q.y)), smoothstep(.06, .4, rough));   // windows melt together once a pixel spans one
+  float k = h21(b), win = mix(smoothstep(.35, .55, abs(fract((q.y)/3.7) - .5)*2.)*.75 + .25, .66, far);
   vec3 a = mix(vec3(.34,.31,.27), mix(vec3(.12,.15,.17), vec3(.42,.33,.22), step(.72, k)), step(.4, k));
   float lit = smoothstep(-1., 2., q.y - F.r);
   vec3 c = a*win*(cSunCol*.22*lit*max(dot(-r, cSunDir)*.5 + .55, 0.) + cSkyCol*.55*mix(.35, 1., smoothstep(0., 60., q.y - F.b)));
-  float w = step(.62, h21(floor(vec2(q.x+q.z, q.y)/vec2(4.,3.7)) + b));
-  return c + cNight*w*mix(vec3(1.,.74,.42), vec3(.85,.93,1.), step(.6, k))*.34;
+  vec2 g = vec2(q.x+q.z, q.y)/vec2(2.6,3.7), e = smoothstep(vec2(.5), vec2(.3), abs(fract(g) - .5)); float w = step(.62, h21(floor(g) + b))*e.x*e.y; w = mix(w, .2, far);
+  float shop = smoothstep(5.5, 3.2, q.y - F.b)*smoothstep(-.5, .6, q.y - F.b)*step(.3, h21(floor((q.xz + q.zx)/9.) + 5.));   // lit shopfronts at street level
+  return c + a*textureLod(cLamp, u, 0.).rgb*cNight*.5 + cNight*(w*.34 + shop*.75)*mix(vec3(1.,.74,.42), vec3(.85,.93,1.), step(.6, k));
 }
 #ifndef CITY_STEPS
 #define CITY_STEPS 9
@@ -75,11 +84,11 @@ vec3 cityReflect(vec3 p, vec3 r, float rough, vec3 env){
       was = t; t *= GROW;
     }
     if(near < 0.) for(int i = 0; i < 4; i++){ float mid = (was + t)*.5; vec3 q = o + r*mid; vec4 F = textureLod(cField, cityUV(q.xz), 0.); if(q.y < F.a){ t = mid; at = q; road = F.a < F.b + .3; } else was = mid; }
-    float a = smoothstep(.035, 0., near); vec2 hu = cityUV(at.xz);
-    vec3 hit = road ? vec3(.055)*(cSunCol*.3*textureLod(cField, hu, 0.).g + cSkyCol*.8*gVis) + texture2D(cLamp, hu).rgb*cNight*.09 : cityWall(at, r);
+    float a = smoothstep(.05 + rough*.25, -.012, near); vec2 hu = cityUV(at.xz);
+    vec3 hit = road ? vec3(.055)*(cSunCol*.3*textureLod(cField, hu, 0.).g + cSkyCol*.8*gVis) + texture2D(cLamp, hu).rgb*cNight*.09 : cityWall(at, r, rough);
     // near the horizon a miss is haze between towers, not open sky
     vec3 c = mix(env, hit, a);
-    return mix(c*mix(gAO, 1., .4), dim, smoothstep(.25, .55, rough));
+    return mix(c*mix(gAO, 1., .4) + tailStreak(p, r, rough), dim, smoothstep(.25, .55, rough));
   }
   #endif
   return dim;
