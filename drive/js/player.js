@@ -2,6 +2,7 @@ import { clamp, lerp } from './data.js';
 import { Path } from './path.js';
 import { CARS } from './cars.js';
 import { shoreline } from './bounds.js';
+import { RUT, sink } from './tracks.js';
 // The car you drive: a tyre-slip bicycle model with an engine, gearbox, load transfer and springs, and everything it can hit.
 const G = 9.81;
 const near = (x, z, ax, az, bx, bz) => { const ex = bx - ax, ez = bz - az, t = clamp(((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1), 0, 1); return [x - ax - ex * t, z - az - ez * t, t]; };
@@ -27,17 +28,17 @@ export class Player {
   constructor(world, k = CARS.concept) { this.w = world; this.fit(k); Object.assign(this, { x: 0, y: 0, z: 0, yaw: 0, vx: 0, vz: 0, r: 0, vy: 0, steer: 0, rpm: 900, gear: 1, rev: false, cut: 0, slip: 0, spin: 0, spinR: 0, pitch: 0, roll: 0, pv: 0, rv: 0, py: 0, ry: 0, ax: 0, ay: 0, wh: [0, 0, 0, 0], dent: [0, 0, 0, 0], heave: 0, hv: 0, jolt: 0, brake: 0, thr: 0, wet: 0, air: false, sink: 0, hitK: 0, scrape: 0, fwd: 0, lat: 0, speed: 0, dx: 0, dz: 1, surf: 0, km: 0 }); }
   // sit in another car; the body is three circles in a row
   fit(k) { this.k = k; this.half = k.wide + .02; const c = (k.nose + k.tail) / 2, h = (k.nose - k.tail) / 2 - this.half; this.circ = [c + h, c, c - h]; }
-  place(x, z, y, yaw) { Object.assign(this, { x, z, y: this.w.floor(x, z, y + .5), yaw, vx: 0, vz: 0, r: 0, vy: 0, gear: 1, rev: false, pitch: 0, roll: 0, pv: 0, rv: 0, py: 0, ry: 0, sink: 0, steer: 0, slip: 0, brake: 0, thr: 0, heave: 0, hv: 0, jolt: 0 }); this.dx = Math.sin(yaw); this.dz = Math.cos(yaw); this.fwd = this.lat = this.speed = 0; }
+  place(x, z, y, yaw) { Object.assign(this, { x, z, y: this.w.floor(x, z, y + .5), yaw, vx: 0, vz: 0, r: 0, vy: 0, gear: 1, rev: false, pitch: 0, roll: 0, pv: 0, rv: 0, py: 0, ry: 0, sink: 0, steer: 0, slip: 0, brake: 0, thr: 0, heave: 0, hv: 0, jolt: 0, pull: 0, give: [0, 0, 0, 0] }); this.dx = Math.sin(yaw); this.dz = Math.cos(yaw); this.fwd = this.lat = this.speed = 0; }
   // input: steer −1 (left) … 1, gas 0…1, brake 0…1, hand true/false
   step(dt, inp, cars, traffic) {
     this.hitK = 0; this.scrape = 0; const n = Math.max(1, Math.ceil(dt / (1 / 120))); for (let i = 0; i < n; i++) this.sub(dt / n, inp); this.collide(cars, traffic); this.settle(dt); this.km += Math.abs(this.fwd) * dt / 1000;
   }
   sub(h, inp) {
     const { M, IZ, A, B, rw: RW, gears: GEARS, final: FINAL, red } = this.k, L = A + B, C = this.w.C, dx = this.dx = Math.sin(this.yaw), dz = this.dz = Math.cos(this.yaw); let u = this.vx * dx + this.vz * dz, v = this.vx * dz - this.vz * dx;       // forward, and sideways to the left (+x when facing +z)
-    const sp = Math.abs(u); let gas = inp.gas, brk = inp.brake; if (this.sink) gas = 0;
+    const sp = Math.abs(u), go = Math.hypot(u, v); let gas = inp.gas, brk = inp.brake; if (this.sink) gas = 0;
     if (!this.rev && u < 1 && brk > .1 && gas < .1) this.rev = true; else if (this.rev && (gas > .1 && u > -1)) this.rev = false; if (this.rev) [gas, brk] = [brk, u < -.5 ? gas : gas];
     // steering slows down and gets smaller with speed, and leans into a slide on its own
-    const beta = sp > 4 ? Math.atan2(v, sp) : 0, lim = .6 / (1 + (sp / 14) ** 1.5) + .035, aim = clamp(-inp.steer * lim + clamp(beta * .55, -.3, .3) * (this.rev ? 0 : 1), -.62, .62), rate = (3.2 - Math.min(1.6, sp * .04)) * h; this.steer += clamp(aim - this.steer, -rate, rate);
+    const beta = go > 4 ? Math.atan2(v, sp) : 0, lim = .6 / (1 + (go / 14) ** 1.5) + .035, aim = clamp(-inp.steer * lim + clamp(beta * .55, -.3, .3) * (this.rev ? 0 : 1), -.62, .62), rate = (3.2 - Math.min(1.6, go * .04)) * h; this.steer += clamp(aim - this.steer, -rate, rate);
     // grip: dry road, wet road, grass
     const green = this.deck ? 0 : C.roadDist(this.x, this.z) < -1.2 && C.A.green[(Math.floor((this.z - C.play[1]) / 2)) * C.map[0] + Math.floor((this.x - C.play[0]) / 2)] > 0 ? 1 : 0; this.surf = green; const mu = (green ? .62 : 1.12) * (1 - this.wet * .28);
     const lt = clamp(this.ax * this.k.hcg / L / G, -.28, .28), Nf = M * G * (B / L - lt), Nr = M * G * (A / L + lt), air = this.air ? 0 : 1;
@@ -45,19 +46,19 @@ export class Player {
     const ratio = (this.rev ? GEARS[0] * .93 : GEARS[this.gear - 1]) * FINAL, wr = sp / RW * ratio * 9.549; this.cut = Math.max(0, this.cut - h); const target = clamp(Math.max(wr, this.k.idle + gas * (sp < 7 && !this.k.ev ? 2600 : 0)) + this.slip * 1500, this.k.idle * .95, red); this.rpm += (target - this.rpm) * Math.min(1, h * 14);
     if (!this.rev && !this.cut) { if (this.rpm > lerp(3300, red - 400, gas) && this.gear < GEARS.length && this.slip < .5) { this.gear++; this.cut = .16; } else if (this.gear > 1 && wr < lerp(1500, 3300, gas) && sp / RW * GEARS[this.gear - 2] * FINAL * 9.549 < red - 900) { this.gear--; this.cut = .1; } }
     let drive = this.cut || this.rpm > red - 50 ? 0 : this.k.torque(this.rpm) * ratio * .88 / RW * gas; if (this.rev) drive = -drive * .6 * (sp > 9 ? 0 : 1);
-    const fr = this.k.fd, heavy = M / 1680; let fd = drive * fr, rd = drive * (1 - fr), bf = brk * 11500 * heavy, br = brk * 6200 * heavy; const hand = inp.hand ? 7200 * heavy : 0; const engineBrake = gas < .05 && sp > 1 ? this.k.ev ? M * .8 : 500 : 0;
-    const sgn = u > .05 ? 1 : u < -.05 ? -1 : 0, still = sp < .35; let Fxf = fd - sgn * Math.min(bf, mu * Nf * .97), Fxr = rd - sgn * (Math.min(br, mu * Nr * .95) + engineBrake + hand); const over = fr > .5 ? Math.abs(fd) - mu * Nf * .98 : Math.abs(rd) - mu * Nr * .98; this.slip = lerp(this.slip, clamp(over / 3500, 0, 1.4) + (inp.hand && sp > 2 ? .9 : 0), Math.min(1, h * 9));
+    const fr = this.k.fd, heavy = M / 1680; let fd = drive * fr, rd = drive * (1 - fr), bf = brk * 11500 * heavy, br = brk * 6200 * heavy; this.pull = clamp(this.pull + (inp.hand ? 2.2 : -7) * h, 0, 1); const hand = this.pull * 5600 * heavy; const engineBrake = gas < .05 && sp > 1 ? this.k.ev ? M * .8 : 500 : 0;
+    const sgn = u > .05 ? 1 : u < -.05 ? -1 : 0, still = go < .35; let Fxf = fd - sgn * Math.min(bf, mu * Nf * .97), Fxr = rd - sgn * (Math.min(br, mu * Nr * .95) + engineBrake + hand); const over = fr > .5 ? Math.abs(fd) - mu * Nf * .98 : Math.abs(rd) - mu * Nr * .98; this.slip = lerp(this.slip, clamp(over / 3500, 0, 1.4) + (sp > 2 ? this.pull * .9 : 0), Math.min(1, h * 9));
     Fxf = clamp(Fxf, -mu * Nf, mu * Nf); Fxr = clamp(Fxr, -mu * Nr, mu * Nr);
     const af = Math.atan2(v + A * this.r, Math.max(sp, .6)) * 1 - this.steer * (u < -.3 ? -1 : 1), ar = Math.atan2(v - B * this.r, Math.max(sp, .6)), tyre = (a, D) => -D * Math.sin(1.42 * Math.atan(10.5 * a)), circ = (D, F) => Math.sqrt(Math.max(.06 * D * D, D * D - F * F));
-    // below walking pace the wheels simply roll where they point: a tyre that is not rolling must not push the car round
-    const slow = clamp(1 - (sp - 1.5) / 3.5, 0, 1), kr = u * Math.tan(this.steer) / L;
-    let Fyf = (1 - slow) * tyre(af, circ(mu * Nf, Fxf * .85)), Fyr = (1 - slow) * tyre(ar, circ(mu * Nr * 1.04, Fxr * .85) * (inp.hand ? .42 : 1)); this.skid = Math.max(0, Math.abs(ar) - .13) * sp * .3 + this.slip * .7 + (brk > .8 && sp > 5 ? .35 : 0);
+    // below walking pace the wheels simply roll where they point: a tyre that is not rolling must not push the car round. A car sliding sideways is not slow
+    const slow = clamp(1 - (go - 1.5) / 3.5, 0, 1), kr = u * Math.tan(this.steer) / L;
+    let Fyf = (1 - slow) * tyre(af, circ(mu * Nf, Fxf * .85)), Fyr = (1 - slow) * tyre(ar, circ(mu * Nr * 1.04, Fxr * .85) * (1 - this.pull * .42)); this.skid = Math.max(0, Math.abs(ar) - .13) * sp * .3 + this.slip * .7 + (brk > .8 && sp > 5 ? .35 : 0);
     const drag = .46 * u * Math.abs(u) + (green ? 900 : 190) * sgn * Math.min(1, sp), cs = Math.cos(this.steer), sn = Math.sin(this.steer), slope = this.deck || !air ? 0 : 1, gx = slope * (C.ground(this.x + dx * 1.4, this.z + dz * 1.4) - C.ground(this.x - dx * 1.4, this.z - dz * 1.4)) / 2.8;
     let ax = (Fxf * cs - Fyf * sn + Fxr - drag) * air / M - gx * G * .55 * (still && brk + (gas < .05) > 0 ? 0 : 1), ay = (Fyf * cs + Fxf * sn * (1 - slow) + Fyr) * air / M + slow * u * kr, rr = (A * (Fyf * cs + Fxf * sn * (1 - slow)) - B * Fyr) * air / IZ; if (this.sink) { ax = -u * 2; ay = -v * 2; rr = -this.r * 2; }
     if (still && gas < .05) { u *= Math.exp(-h * 9); if (Math.abs(u) < .03) u = 0; } this.ax = lerp(this.ax, ax, Math.min(1, h * 12)); this.ay = lerp(this.ay, ay, Math.min(1, h * 12));
     // in the car's turning frame
     const u1 = u + (ax + v * this.r) * h; let v1 = v + (ay - u * this.r) * h; this.r += rr * h; if (brk > 0 && sgn && Math.sign(u1) !== sgn && !gas) u = 0; else u = u1;
-    if (slow > 0 && air) { const k = 1 - Math.exp(-h * 18 * slow); this.r += (kr - this.r) * k; v1 += (kr * B - v1) * k; } this.r *= 1 - h * .35; v = v1;
+    if (slow > 0 && air) { const k = 1 - Math.exp(-h * 18 * slow), most = mu * G * .7 * slow * h, turn = most * L / 2 * M / IZ; this.r += clamp((kr - this.r) * k, -turn, turn); v1 += clamp((kr * B - v1) * k, -most, most); } this.r *= 1 - h * (.35 + this.pull * 1.3); v = v1;
     this.yaw += this.r * h; const c = Math.sin(this.yaw), d = Math.cos(this.yaw); this.vx = c * u + d * v; this.vz = d * u - c * v; this.x += this.vx * h; this.z += this.vz * h; this.dx = c; this.dz = d; this.fwd = u; this.lat = v; this.speed = Math.hypot(this.vx, this.vz); this.brake = brk; this.thr = gas; const whirl = Math.sign(drive) * this.slip * 6; this.spin += (u + (fr > .5 ? whirl : 0)) / RW * h; this.spinR += (inp.hand ? 0 : (u + (fr > .5 ? 0 : whirl)) / RW) * h;
   }
   push(nx, nz, depth, cx, cz, e = .1, mass = 1) {      // resolve one contact; n points out of the obstacle
@@ -82,7 +83,7 @@ export class Player {
     const drop = this.y - flo; if (drop > .28) { this.air = true; this.vy -= G * dt; this.y = Math.max(flo, this.y + this.vy * dt); if (this.y <= flo + .001) { this.hitK = Math.max(this.hitK, -this.vy * .4); this.vy = 0; } } else { this.air = false; const o = this.y; this.y += (flo - this.y) * (1 - Math.exp(-dt * 16)); this.vy = (this.y - o) / Math.max(dt, .001); }
     const gp = -Math.atan2((q[0] + q[1] - q[2] - q[3]) / 2, A + B), gr = Math.atan2((q[0] + q[2] - q[1] - q[3]) / 2, t * 2); this.py += (gp - this.py) * (1 - Math.exp(-dt * 12)); this.ry += (gr - this.ry) * (1 - Math.exp(-dt * 12));
     // dents: the wheels go down into them at once, the body follows on its springs and dampers
-    const e = this.dent, was = [...e]; let jolt = 0; i = 0; for (const [a, b] of [[A, t], [A, -t], [-B, t], [-B, -t]]) { const x = this.x + this.dx * a + rx * b, z = this.z + this.dz * a + rz * b; w.floor(x, z, this.y, f); e[i] = this.air || f.deck || this.sink || !C.inPlay(x, z, 3) ? 0 : this.tread(x, z); if (this.speed > 1) jolt = Math.max(jolt, Math.abs(e[i] - was[i]) / Math.max(dt, .008)); i++; } this.jolt = jolt;
+    const e = this.dent, was = [...e]; let jolt = 0; i = 0; for (const [a, b] of [[A, t], [A, -t], [-B, t], [-B, -t]]) { const x = this.x + this.dx * a + rx * b, z = this.z + this.dz * a + rz * b; w.floor(x, z, this.y, f); const off = this.air || f.deck || this.sink || !C.inPlay(x, z, 3); this.give[i] += ((off || !C.land ? 0 : sink(C, x, z, this.wet || 0) * RUT * .8) - this.give[i]) * Math.min(1, dt * 6); e[i] = (off ? 0 : this.tread(x, z)) - this.give[i]; if (this.speed > 1) jolt = Math.max(jolt, Math.abs(e[i] - was[i]) / Math.max(dt, .008)); i++; } this.jolt = jolt;
     const up = (e[0] + e[1] + e[2] + e[3]) / 4, nod = -(e[0] + e[1] - e[2] - e[3]) / 2 / (A + B), lean = (e[0] + e[2] - e[1] - e[3]) / 4 / t, o = was, rate = 1 / Math.max(dt, .008), dU = (up - (o[0] + o[1] + o[2] + o[3]) / 4) * rate, dN = (nod + (o[0] + o[1] - o[2] - o[3]) / 2 / (A + B)) * rate, dL = (lean - (o[0] + o[2] - o[1] - o[3]) / 4 / t) * rate;
     for (let k = 0, h = dt / 3; k < 3; k++) { this.pv += ((nod - this.ax * .0052 - this.pitch) * 95 - (this.pv - dN * .5) * 11) * h; this.pitch += this.pv * h; this.rv += ((lean + this.ay * .0062 - this.roll) * 90 - (this.rv - dL * .5) * 10) * h; this.roll += this.rv * h; this.hv += ((up - this.heave) * 110 - (this.hv - dU) * 7) * h; this.heave += this.hv * h; }
     // harbour

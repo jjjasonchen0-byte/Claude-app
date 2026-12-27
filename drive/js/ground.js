@@ -3,6 +3,7 @@ import { material } from './gpu.js';
 import { Path } from './path.js';
 import { rng } from './data.js';
 import { RELIEF } from './relief.js';
+import { TRACK } from './tracks.js';
 // Roads, footpaths, plazas, parks, kerbs, quay walls, elevated roads, painted lines and the land beyond the map.
 // Layers 0-7 come from the data; the extra ones are: 8 kerb face, 9 quay wall, 10 elevated road, 11 its concrete, 12 elevated track
 const KERB = .15;
@@ -33,6 +34,14 @@ const FRAG = /* glsl */`
     slope = vec2(HILL(g + ex) - HILL(g - ex), HILL(g + ey) - HILL(g - ey))*2.2/e*near*(1. - .6*cWet);     // shown steeper than it is: flat light hides real swells, a wet road does not
     if(L == 0){ vec2 k = vec2(thing(g + ex, lod).x - thing(g - ex, lod).x, thing(g + ey, lod).x - thing(g - ey, lod).x)/(2.*e)*near; slope += k; side = smoothstep(.25, .8, length(k))*fine; }
     slope = slope*G*fine; hole *= fine;
+  }
+  // tyre tracks (tracks.js): the eye follows them down as well, and their edges turn the light
+  vec4 tr = vec4(0.); if(gn.y > .5 && L < 7 && L != 5) tr = track(P, px); 
+  if(tr.a > .004){
+    #ifdef DEEP
+    if(L == 3 && px < .04){ vec3 v = W - cameraPosition; vec2 d = v.xz/max(-v.y, .12*length(v))*RUT; float was = 0., at = 0.; for(float i = 0.; i <= 12.; i++){ float t = i/8. - .5, h = -track(P + d*t, px).r; if(h <= t){ at = i == 0. ? t : t - .125*(t - h)/max(t - h + was, 1e-4); break; } was = h - t; at = t; } P += d*at; tr = track(P, px); }
+    #endif
+    vec2 e = vec2(max(.012, px), 0.); slope += vec2(track(P + e, px).r - track(P - e, px).r, track(P + e.yx, px).r - track(P - e.yx, px).r)*RUT/(2.*e.x);
   }
   vec4 n1 = texture2D(cNoise, P/83.), n2 = texture2D(cNoise, P/13.); vec3 alb = vec3(.1); float rough = .9, ao = 1., grow = 0.; vec2 bump = vec2(0.);
   const float A = -.042; mat2 R = mat2(cos(A), -sin(A), sin(A), cos(A)); vec2 Q = R*P;
@@ -97,12 +106,12 @@ const FRAG = /* glsl */`
     #else
     vec4 a = texture2D(tGrass, P/1.7), b = texture2D(tGrass, (R*R*P)/4.9);
     #endif
-    float h = a.a*.6 + b.a*.4; float dirt = smoothstep(.55, .8, n2.r*.6 + n1.g*.5 + (1. - smoothstep(.55, 1., M.b))*.55 - h*.35);
+    float h = a.a*.6 + b.a*.4; float dirt = smoothstep(.55, .8, n2.r*.6 + n1.g*.5 + (1. - smoothstep(.55, 1., M.b))*.55 - h*.35), press = smoothstep(.08, .4, -tr.r); dirt = max(dirt, max(press, .85*smoothstep(.12, .45, tr.r)));
     vec3 g = mix(vec3(.045,.082,.016), vec3(.115,.145,.034), n1.r*.7 + n2.b*.35)*(.45 + 1.15*mix(a.b, b.b, .4)); vec3 d = vec3(.19,.135,.082)*(.5 + texture2D(cStone, P/.9).b);
     #ifdef PHOTO
     if(dirt > .01){ vec3 t = gTint; photo(10., P/2.35); d = vec3(.13,.095,.06)*gTint; g *= t; gTint = vec3(1.); } else { g *= gTint; gTint = vec3(1.); }
     #endif
-    alb = mix(g, d, dirt); bump = (a.rg - .5)*1.3*detail + (b.rg - .5)*.5; rough = .95; ao = mix(.6 + .5*h, 1., dirt);
+    alb = mix(g, d, dirt); bump = (a.rg - .5)*1.3*detail + (b.rg - .5)*.5; ao = mix(.6 + .5*h, 1., dirt)*(1. - .4*press); alb = mix(alb, mix(vec3(.030,.021,.013), vec3(.115,.080,.050), smoothstep(-.95, -.3, tr.r))*(.7 + .6*n2.r), press*.85); rough = .95 - .25*press; bump *= 1. - .8*press;
   } else if(L == 4){ vec4 s = GRAIN(1., P/4.04, P/.8); vec3 c = units(Q, vec2(1.8, 1.8), 0.); alb = vec3(.235,.215,.185)*(.6 + .8*s.b)*(.7 + .5*n2.r)*(1. - .45*joint(c.xy, .007, px)); bump = (s.rg - .5)*.5*detail; rough = .9;
   } else if(L == 5 || L == 8){
     // kerbstones: sawn joints, chipped and polished arrises (edge wear), tyre scuffs on the face
@@ -125,8 +134,9 @@ const FRAG = /* glsl */`
   #ifdef PHOTO
   alb *= gTint; rough = clamp(rough*gRgh, .3, 1.); bump *= 1.5;
   #endif
-  // rain: darker, glossy, puddles in the low spots
-  if(cWet > 0. && gn.y > .5){ float pool = smoothstep(.014, .024, -hole.x), pud = max(smoothstep(.6, .72, n2.r*.5 + n1.r*.3 + (1. - low)*.3 + (L == 0 ? smoothstep(1.4, .2, rd)*.18 : 0.))*(L == 3 ? .2 : 1.), pool); alb = mix(alb, vec3(.06,.052,.04), pool*cWet*.9); ao = mix(ao, 1., pool*cWet); slope *= 1. - pud*cWet; float w = cWet*(L == 3 ? .5 : 1.); alb *= mix(1., .55, w); rough = mix(rough, mix(.34, .045, pud), w); bump *= mix(1., mix(.35, .02, pud), w); }
+  if(L != 3){ float m = min(.94, tr.g*1.2); alb = mix(alb, vec3(.125,.088,.054)*(.65 + .7*n2.r), m); rough = mix(rough, .92, m); }     // mud off the tyres
+  // rain: darker, glossy, puddles in the low spots, pressed off the road for a moment by every tyre
+  if(cWet > 0. && gn.y > .5){ float pool = max(smoothstep(.014, .024, -hole.x), L == 3 ? .8*smoothstep(.4, .8, -tr.r) : 0.), pud = max(smoothstep(.6, .72, n2.r*.5 + n1.r*.3 + (1. - low)*.3 + (L == 0 ? smoothstep(1.4, .2, rd)*.18 : 0.))*(L == 3 ? .2 : 1.), pool); alb = mix(alb, vec3(.06,.052,.04), pool*cWet*.9); ao = mix(ao, 1., pool*cWet); slope *= 1. - pud*cWet; pud *= 1. - .7*tr.b; float w = cWet*(L == 3 ? .5 : 1. - .75*tr.b); alb *= mix(1., .55, w); rough = mix(rough, mix(.34, .045, pud), w); bump *= mix(1., mix(.35, .02, pud), w); }
   if(gn.y > .5 && L < 3) alb *= 1. - .2*smoothstep(.5, .15, low);     // dirt settles in the dips
   bump += slope; diffuseColor.rgb = alb;
 `;
@@ -140,7 +150,7 @@ vec4 grain(float k, vec2 p){ vec4 s = photo(k, p); s.rg = 1. - s.rg; return s; }
 #define GRAIN(k, p, q) texture2D(cStone, q)
 #endif
 vec4 crack(vec2 p){ vec2 i = floor(p), f = fract(p); vec4 r = vec4(9.,9.,0.,0.); for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g = vec2(x,y); vec2 o = fract(sin(vec2(dot(i+g,vec2(127.1,311.7)),dot(i+g,vec2(269.5,183.3))))*43758.5453); float d = length(g+o-f); if(d<r.x){ r.y=r.x; r.x=d; r.zw=o; } else if(d<r.y) r.y=d; } return r; }
-` + PAVE + RELIEF;
+` + PAVE + RELIEF + TRACK;
 
 export function groundMaterial(tex, deep) {
   return material('ground', { roughness: 1 }, {

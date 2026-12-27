@@ -15,7 +15,7 @@ Cars: BMW i4, Mercedes-AMG EQE 53, Audi Q4 e-tron, Mini Cooper S and a concept c
 
 Keys: W A S D or arrows, Space handbrake, C camera, Esc menu. Gamepads and touch work too.
 
-## Where the techniques from the five videos are
+## Where the techniques from the six videos are
 
 **Map** – displacement `ground.js` · procedural texture `textures.js` · alpha mask, fractal trees, subsurface light `trees.js` · soft shadows, screen-space AO, volumetric light `post.js`, `main.js` · planar reflection, flow map `water.js` · particles `fx.js` · Poisson-disc planting `tools/city.py` · texture splatting `ground.js` · turbulence `textures.js`, `sky.js` · edge wear `buildings.js` · baked bounce light `light.js`
 
@@ -26,6 +26,8 @@ Keys: W A S D or arrows, Space handbrake, C camera, Esc menu. Gamepads and touch
 **Ten terms** – mesh detail (cut wheel arches) `vehicles.js` · texture mapping `ground.js` · instanced trees `trees.js` · ray-marched clouds lit by sun or moon `sky.js` · PBR paint `car.js` · tail lights that redden the road, inverse-square headlights `light.js` · tyre smoke `fx.js` · skid-mark ribbons `grime.js` · linked steering wheel `car.js` · motion blur `post.js`
 
 **Dirt** – `grime.js`. Each wheel checks what it stands on. Dry grass raises dust, wet grass raises mud, a painted mask puts it on wheels and lower panels first, and it is part of the paint, glass and tyre materials. It stays until you wash the car (menu); rain rinses dust and beads on the paint.
+
+**Tyre tracks** – `tracks.js`, after the sixth reel. Nothing is modelled: a hidden height picture (32 m wide, 1.6 cm to the pixel) lies over the ground round the car, every wheel stamps its tread into it, and `ground.js` reads it. Soil goes down under the tyre and up at both sides, wet soil deeper; the ruts fill in rain, muddy tyres print on the road, and on a wet road each tyre, traffic's too, leaves a dry line that closes in seconds. Drive 16 m on and the ruts are gone; long mud marks (`grime.js`) take over from there.
 
 **Photographed surfaces** (High, Ultra and Max) – road, footpath granite, concrete, sandstone, brick, render, turf, soil and bark are photo scans with normal and roughness maps, in one texture array: `gpu.js`, `textures.js`, packed by `tools/mats.py`. High loads them at 1024 px, Ultra and Max at 2048 px (about 0.5 GB of video memory). Low and Medium keep the generated surfaces and skip the 22 MB download.
 
