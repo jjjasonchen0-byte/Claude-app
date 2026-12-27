@@ -17,7 +17,7 @@ app.whenReady().then(() => {
     return file.startsWith(root + sep) ? net.fetch(pathToFileURL(file).href) : new Response('', { status: 404 });
   });
   Menu.setApplicationMenu(null);
-  const w = new BrowserWindow({ width: 1600, height: 900, fullscreen: !process.argv.includes('--windowed'), backgroundColor: '#0d1a21', autoHideMenuBar: true, icon: join(import.meta.dirname, 'icon.png'), webPreferences: { sandbox: true, contextIsolation: true, backgroundThrottling: true } });
+  const w = new BrowserWindow({ width: 1600, height: 900, fullscreen: !process.argv.includes('--windowed'), backgroundColor: '#0d1a21', autoHideMenuBar: true, icon: join(import.meta.dirname, 'icon.png'), webPreferences: { sandbox: true, contextIsolation: true, backgroundThrottling: true, spellcheck: false } });
   w.webContents.on('before-input-event', (e, k) => {
     if (k.type === 'keyDown' && (k.key === 'F11' || (k.key === 'Enter' && k.alt))) { w.setFullScreen(!w.isFullScreen()); e.preventDefault(); }
   });

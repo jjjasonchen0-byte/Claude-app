@@ -8,6 +8,6 @@ for (const f of ['index.html', 'js', 'assets', 'vendor']) cpSync(join(here, '..'
 const platforms = process.argv.slice(2).filter((p) => p !== 'copy');
 if (platforms.length) {
   const { packager } = await import('@electron/packager');
-  const out = await packager({ dir: here, out: join(here, 'dist'), overwrite: true, platform: platforms, arch: 'x64', asar: false, prune: true, icon: join(here, 'icon'), ignore: [/^\/dist/, /^\/build\.mjs/, /^\/icon\.ico/, /^\/package-lock/], appCopyright: 'Map data © OpenStreetMap contributors' });
+  const out = await packager({ dir: here, out: join(here, 'dist'), overwrite: true, platform: platforms, arch: 'x64', asar: false, prune: true, icon: join(here, 'icon'), ignore: [/^\/dist/, /^\/node_modules/, /^\/build\.mjs/, /^\/icon\.ico/, /^\/package-lock/], appCopyright: 'Map data © OpenStreetMap contributors' });
   console.log(out.join('\n'));
 }
