@@ -8,7 +8,7 @@ import { CITY, HASH, blit, pass, target } from './gpu.js';
 const V = (v) => ({ value: v });
 Object.assign(CITY, {
   cField: V(null), cMap: V(null), cLamp: V(null), cNoise: V(null), cStone: V(null), cRect: V(new THREE.Vector4()), cSize: V(new THREE.Vector2()),
-  cSunDir: V(new THREE.Vector3(0, 1, 0)), cSunCol: V(new THREE.Color()), cSkyCol: V(new THREE.Color()), cNight: V(0), cTime: V(0), cWet: V(0), cSway: V(1), cHeadPos: V(new THREE.Vector3()), cHeadDir: V(new THREE.Vector3(0, 0, 1)), cHead: V(0), cHeadX: V(.7), cTail: V(new THREE.Vector4()),
+  cSunDir: V(new THREE.Vector3(0, 1, 0)), cSunCol: V(new THREE.Color()), cSkyCol: V(new THREE.Color()), cNight: V(0), cTime: V(0), cLawn: V(0), cWet: V(0), cSway: V(1), cHeadPos: V(new THREE.Vector3()), cHeadDir: V(new THREE.Vector3(0, 0, 1)), cHead: V(0), cHeadX: V(.7), cTail: V(new THREE.Vector4()),
 });
 
 export const CITY_PARS = /* glsl */`

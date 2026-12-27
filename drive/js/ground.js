@@ -112,6 +112,8 @@ const FRAG = /* glsl */`
     if(dirt > .01){ vec3 t = gTint; photo(10., P/2.35); d = vec3(.13,.095,.06)*gTint; g *= t; gTint = vec3(1.); } else { g *= gTint; gTint = vec3(1.); }
     #endif
     alb = mix(g, d, dirt); bump = (a.rg - .5)*1.3*detail + (b.rg - .5)*.5; ao = mix(.6 + .5*h, 1., dirt)*(1. - .4*press); alb = mix(alb, mix(vec3(.030,.021,.013), vec3(.115,.080,.050), smoothstep(-.95, -.3, tr.r))*(.7 + .6*n2.r), press*.85); rough = .95 - .25*press; bump *= 1. - .8*press;
+    // between standing blades (grass.js) it is dark; where they end, the painted grass takes over
+    if(cLawn > 0.) alb *= mix(.62, 1., max(dirt*.7, smoothstep(cLawn*.3, cLawn*.95, distance(W.xz, cameraPosition.xz))));
   } else if(L == 4){ vec4 s = GRAIN(1., P/4.04, P/.8); vec3 c = units(Q, vec2(1.8, 1.8), 0.); alb = vec3(.235,.215,.185)*(.6 + .8*s.b)*(.7 + .5*n2.r)*(1. - .45*joint(c.xy, .007, px)); bump = (s.rg - .5)*.5*detail; rough = .9;
   } else if(L == 5 || L == 8){
     // kerbstones: sawn joints, chipped and polished arrises (edge wear), tyre scuffs on the face
@@ -141,7 +143,7 @@ const FRAG = /* glsl */`
   bump += slope; diffuseColor.rgb = alb;
 `;
 const FPARS = /* glsl */`
-uniform sampler2D tAsphalt, tGrass; varying vec3 vW, vN; varying float vK; flat varying float vL;
+uniform sampler2D tAsphalt, tGrass; uniform float cLawn; varying vec3 vW, vN; varying float vK; flat varying float vL;
 
 #ifdef PHOTO
 vec4 grain(float k, vec2 p){ vec4 s = photo(k, p); s.rg = 1. - s.rg; return s; }
