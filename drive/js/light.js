@@ -35,7 +35,7 @@ float cityBeam(vec3 p, vec3 n){
     float a = dot(h, s)/z, v = h.y/z - cHeadDir.y;
     sum += (.72*exp(-a*a*30.) + .28*exp(-a*a*4.))*smoothstep(.055 + max(-a, 0.)*.12, .015, v)*exp(min(v - .02, 0.)*5.5)*(.35 + .65*max(dot(n, -h/d), 0.))/(1. + d*d*.0035)*smoothstep(75., 25., d);
   }
-  return sum*.62;
+  return sum*1.5;
 }
 vec3 gP, gN, gBounce, gLamp; float gSunK = 1., gSun = 1., gVis = 1., gAO = 1., gInside = 0.;
 void cityBegin(vec3 viewPos, vec3 n){
