@@ -72,7 +72,7 @@ function wheelGeo(seg) {
 }
 
 export class Vehicles extends THREE.Group {
-  constructor(max = 48) {
+  constructor(max = 90) {
     super(); this.spec = T; const sheet = drawSheet(); this.kinds = {}; this.max = max;
     const mk = (t) => material('traffic' + (t.accent || 0), { roughness: .3 }, { uniforms: { sheet: { value: sheet }, acc: { value: new THREE.Color(t.accent || 0x222222) } }, vpars: 'attribute vec4 aLamp; varying vec4 vLamp; varying vec3 vO; varying vec2 vS;', vertex: { project_vertex: 'vLamp = aLamp; vO = position; vS = uv;' }, defines: { USE_UV: '' },
       fragment: { clipping_planes_pars_fragment: 'uniform sampler2D sheet; uniform vec3 acc; varying vec4 vLamp; varying vec3 vO; varying vec2 vS;', map_fragment: 'vec3 k = texture2D(sheet, vS).rgb; float kg = k.g*(1.-k.r), kl = k.b*(1.-k.r), kw = k.r*k.g, ka = k.r*k.b, kp = max(k.r - kw - ka, 0.);',

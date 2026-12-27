@@ -8,12 +8,12 @@ import { CITY, HASH, blit, pass, target } from './gpu.js';
 const V = (v) => ({ value: v });
 Object.assign(CITY, {
   cField: V(null), cMap: V(null), cLamp: V(null), cNoise: V(null), cStone: V(null), cRect: V(new THREE.Vector4()), cSize: V(new THREE.Vector2()),
-  cSunDir: V(new THREE.Vector3(0, 1, 0)), cSunCol: V(new THREE.Color()), cSkyCol: V(new THREE.Color()), cNight: V(0), cTime: V(0), cWet: V(0), cSway: V(1),
+  cSunDir: V(new THREE.Vector3(0, 1, 0)), cSunCol: V(new THREE.Color()), cSkyCol: V(new THREE.Color()), cNight: V(0), cTime: V(0), cWet: V(0), cSway: V(1), cHeadPos: V(new THREE.Vector3()), cHeadDir: V(new THREE.Vector3(0, 0, 1)), cHead: V(0),
 });
 
 export const CITY_PARS = /* glsl */`
 uniform highp sampler2D cField; uniform sampler2D cMap, cLamp, cNoise, cStone; uniform vec4 cRect; uniform vec2 cSize;
-uniform vec3 cSunDir, cSunCol, cSkyCol; uniform float cNight, cTime, cWet;
+uniform vec3 cSunDir, cSunCol, cSkyCol, cHeadPos, cHeadDir; uniform float cNight, cTime, cWet, cHead;
 vec2 cityUV(vec2 p){ return (p - cRect.xy)*cRect.zw; }
 bool cityIn(vec2 u){ return u.x > 0. && u.y > 0. && u.x < 1. && u.y < 1.; }
 // 1 in sunlight. Four comparisons blended bilinearly give a soft edge about as wide as a real tower's penumbra.
@@ -42,7 +42,10 @@ void cityBegin(vec3 viewPos, vec3 n){
     gBounce = cSunCol*vec3(1.,.94,.85)*(.045*lit + .026*(1. - gVis)*smoothstep(.0, .35, cSunDir.y)) + cSkyCol*(.15*gVis + .10*(1. - gVis));
     vec3 L = texture2D(cLamp, u).rgb; float near = exp2(-max(up - 5.5, 0.)*.45);
     gLamp = L*L*cNight*9.*near*(.75 + .25*gN.y);
+      // the glow of ten thousand windows, so no street is ever black
+    gBounce += cNight*vec3(.030,.026,.024)*(1. + 1.5*exp2(-up*.12));
   } else { gBounce = cSunCol*.03 + cSkyCol*.12; gLamp = vec3(0.); }
+  if(cHead > 0.){ vec3 h = gP - cHeadPos; float d = length(h); h /= d; float c = dot(h, cHeadDir); gLamp += vec3(1.,.95,.86)*cHead*smoothstep(.86, .985, c)*(.35 + .65*max(dot(gN, -h), 0.))/(1. + d*d*.0035)*smoothstep(75., 20., d)*smoothstep(1.2, 3.5, d); }
 }
 vec3 cityIrradiance(vec3 e){ return (e*mix(gVis, 1., .06) + 3.14159*gBounce*(1. - .35*max(gN.y, 0.)) + gLamp)*gAO; }
 // what a ray sees when it hits the skyline: wall colour, floors, sun or shade, lit windows at night

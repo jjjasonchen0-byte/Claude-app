@@ -1,0 +1,160 @@
+import { Path } from './path.js';
+import { clamp, rng } from './data.js';
+// Traffic, traffic lights and people on foot. Pure logic with no three.js, so tests/sim.test.mjs can run it in Node.
+const CELL = 64, key = (x, z) => Math.floor(x / CELL) * 4096 + Math.floor(z / CELL);
+const LEN = { sedan: 4.86, hatch: 4.12, suv: 4.68, ute: 5.35, van: 5.25, bus: 12.4, truck: 7.4, tram: 13.2 }, WB = { sedan: 2.84, hatch: 2.55, suv: 2.72, ute: 3.22, van: 3.1, bus: 6, truck: 4.2 }, FRONT = { sedan: 1.01, hatch: .79, suv: .98, ute: .95, van: 1, bus: 2.95, truck: 1.25 }, HALF = { bus: 1.25, truck: 1.15, tram: 1.33 };
+export const CYCLE = [24, 3.5, 2, 20, 3.5, 2], PERIOD = CYCLE.reduce((a, b) => a + b);
+
+// ---------------------------------------------------------------- lanes, turns and lights
+export class Roads {
+  constructor(C) {
+    this.C = C; this.lanes = []; this.time = 0; const sides = new Map(), sig = new Map(); for (const [e, end, p] of C.phases) sig.set(e * 2 + end, p);
+    C.edges.forEach((e, i) => {
+      const [ja, jb, F, B, cls, kmh, name, , , lw, , up, sa, sb, pts] = e; if (cls > 12) return; const P = new Path(pts), L = P.length;
+      for (const [dir, n] of [[1, F], [0, B]]) for (let l = 0; l < n; l++) {
+        let a = dir ? sa : sb, b = L - (dir ? sb : sa); if (b - a < 1) { a = Math.max(0, (a + b) / 2 - .5); b = a + 1; }
+        const off = dir ? (B ? -F * lw + (l + .5) * lw : (l + .5 - F / 2) * lw) : -(B * lw - (l + .5) * lw), t = { lane: true, id: this.lanes.length, e: i, dir, l, n, P, off, a, len: b - a, up, cls, name, v: kmh / 3.6, j: dir ? jb : ja, from: dir ? ja : jb, phase: C.junctions[dir ? jb : ja][2] ? sig.get(i * 2 + dir) ?? -1 : -1, out: [], cars: [] };
+        this.lanes.push(t); const k = i * 2 + dir; if (!sides.has(k)) sides.set(k, []); sides.get(k).push(t);
+      }
+    });
+    this.sides = sides; this.turns = []; this.byJ = new Map();
+    const join = (a, b, ang) => { const A = this.at(a, a.len), B = this.at(b, 0), d = Math.hypot(B.x - A.x, B.z - A.z), u = Math.abs(ang) > 2.6, h = u ? 7 : d * (.33 + .11 * Math.min(1, Math.abs(ang))), p = [], n = d < 3 && !u ? 3 : 11; for (let i = 0; i < n; i++) { const t = i / (n - 1), q = 1 - t, c0 = q * q * q, c1 = 3 * q * q * t, c2 = 3 * q * t * t, c3 = t * t * t; p.push(c0 * A.x + c1 * (A.x + A.dx * h) + c2 * (B.x - B.dx * h) + c3 * B.x, c0 * A.z + c1 * (A.z + A.dz * h) + c2 * (B.z - B.dz * h) + c3 * B.z, A.y * q + B.y * t); }
+      const P = new Path(p), len = Math.max(P.length, .1), t = { P, len, off: 0, a: 0, dir: 1, up: a.up || b.up, from: a, to: b, ang, j: a.j, v: Math.abs(ang) < .3 ? 60 : clamp(Math.sqrt(2.3 * len / Math.abs(ang)), 2.6, 60), cars: [], held: new Set(), hit: null, cls: a.cls }; a.out.push(t); this.turns.push(t); if (!this.byJ.has(a.j)) this.byJ.set(a.j, []); this.byJ.get(a.j).push(t); };
+    for (const [ei, end, eo, oe, ang] of C.turns) {
+      const A = sides.get(ei * 2 + end), B = sides.get(eo * 2 + (oe ? 0 : 1)); if (!A || !B) continue;
+      if (ang < -.6) join(A[0], B[0], ang); else if (ang > .6) join(A[A.length - 1], B[B.length - 1], ang); else for (let l = 0; l < A.length; l++) join(A[l], B[Math.min(l, B.length - 1)], ang);
+    }
+    for (const a of this.lanes) if (!a.out.length) { const k = sides.get(a.e * 2 + 1 - a.dir), b = a.out.length ? 0 : k?.[k.length - 1]; if (b && a.l === a.n - 1) join(a, b, 3.1); }      // dead end: turn round
+    // lights that belong to one crossing of two dual roads must change together
+    const sj = C.junctions.map((j, i) => [j, i]).filter(([j]) => j[2]), root = new Map(sj.map(([, i]) => [i, i])), find = (i) => { while (root.get(i) !== i) i = root.get(i); return i; };
+    for (let a = 0; a < sj.length; a++) for (let b = a + 1; b < sj.length; b++) if (Math.hypot(sj[a][0][0] - sj[b][0][0], sj[a][0][1] - sj[b][0][1]) < 34) root.set(find(sj[a][1]), find(sj[b][1]));
+    this.shift = new Map(sj.map(([, i]) => [i, (find(i) * 17.3) % PERIOD]));
+    this.spots = new Map(); for (const t of this.lanes) for (let s = 6; s < t.len - 4; s += 24) { const q = this.at(t, s), k = key(q.x, q.z); if (!this.spots.has(k)) this.spots.set(k, []); this.spots.get(k).push([t, s, q.x, q.z]); }
+  }
+  at(t, s, o = {}) {
+    const P = t.P; P.at(clamp(t.dir ? t.a + s : P.length - t.a - s, 0, P.length), t.dir ? t.off : -t.off, o); if (!t.dir) { o.dx = -o.dx; o.dz = -o.dz; } if (!t.up) o.y = this.C.ground(o.x, o.z); return o;
+  }
+  // 0 green, 1 amber, 2 red
+  light(j, phase) { if (phase < 0) return 0; let t = (this.time + this.shift.get(j)) % PERIOD; for (let i = 0; i < 6; i++) { if (t < CYCLE[i]) return (i / 3 | 0) === phase ? i % 3 : 2; t -= CYCLE[i]; } return 2; }
+  // green man: 1 walk, 2 flashing (do not start), 0 wait
+  walk(j, phase) { let t = (this.time + this.shift.get(j)) % PERIOD - (phase ? CYCLE[0] + CYCLE[1] + CYCLE[2] : 0); const g = CYCLE[phase * 3]; return t < 0 || t > g ? 0 : t < g - 11 ? 1 : 2; }
+  // which other turns through this junction cross or join this one
+  crossing(t) {
+    if (t.hit) return t.hit; const near = (u) => { for (let s = 0; s <= t.len; s += 1.6) { const a = t.P.at(s); for (let r = 0; r <= u.len; r += 1.6) { const b = u.P.at(r); if ((a.x - b.x) ** 2 + (a.z - b.z) ** 2 < 4.4) return true; } } return false; };
+    return t.hit = this.byJ.get(t.j).filter((u) => u.from !== t.from && near(u));
+  }
+}
+
+// ---------------------------------------------------------------- cars, buses, trucks and trams
+const MIX = [['sedan', 26], ['hatch', 22], ['suv', 26], ['ute', 9], ['van', 8], ['bus', 6], ['truck', 3]], SUM = MIX.reduce((a, m) => a + m[1], 0);
+export class Traffic {
+  constructor(roads, { max = 40, seed = 1, paint = () => [.8, .8, .8] } = {}) {
+    this.roads = roads; this.max = max; this.R = rng(seed); this.paint = paint; this.cars = []; this.pool = []; this.obs = []; this.sees = () => false; this.first = true; this.honk = null; this.o = {};
+    const T = roads.C.trams.filter((t) => t[0] > 440).map((t) => ({ P: new Path(t.slice(1)), t }));
+    this.trams = T.map(({ P }, i) => {                                        // keep left: the other track must be on the right
+      const m = P.at(P.length / 2); let best = 14, side = 1; T.forEach((q, j) => { if (j !== i) for (let s = 0; s < q.P.length; s += 6) { const a = q.P.at(s), d = Math.hypot(a.x - m.x, a.z - m.z); if (d < best) { best = d; side = (a.x - m.x) * -m.dz + (a.z - m.z) * m.dx; } } }); return { P, rev: side < 0, s: this.R() * P.length, v: 8, dwell: 0, next: 200 + this.R() * 300, parts: Array.from({ length: P.length > 900 ? 5 : 3 }, () => ({ type: 'tram', x: 0, y: 0, z: 0, yaw: 0, pitch: 0, r: .78, g: .78, b: .76, seed: 0, half: 1.33, len: 13.2 })) };
+    });
+  }
+  spawn(px, pz) {
+    const { roads, R } = this, near = this.first ? 14 : 70, far = 270; for (let k = 0; k < 12; k++) {
+      const a = R() * 6.283, d = Math.sqrt(near * near + R() * (far * far - near * near)), c = roads.spots.get(key(px + Math.cos(a) * d, pz + Math.sin(a) * d)); if (!c) continue; const [t, s0, x, z] = c[R() * c.length | 0], e = Math.hypot(x - px, z - pz); if (e < near || e > far || R() > [1, .8, 1, .8, 1, .8, 1, .7, .8, .6, .35, .22, .06][t.cls]) continue;
+      if (!this.first && e < 170 && this.sees(x, z)) continue; if (t.cars.some((c) => Math.abs(c.s - s0) < 13 + c.len / 2)) continue;
+      let m = R() * SUM, type = 'sedan'; for (const [n, w] of MIX) if ((m -= w) <= 0) { type = n; break; } if ((type === 'bus' || type === 'truck') && (t.cls > 8 || t.len < 22 || t.l)) type = 'hatch'; const v = this.pool.pop() || {}, taxi = type === 'sedan' && R() < .3, col = type === 'bus' ? [.62, .74, .80] : type === 'truck' ? [.75, .75, .73] : type === 'van' ? [.78, .78, .77] : taxi ? [.82, .82, .80] : this.paint(R()), q = roads.at(t, s0);
+      Object.assign(v, { type, len: LEN[type], wb: WB[type], front: FRONT[type], half: HALF[type] || .93, seg: t, s: s0, v: t.v * .6, a: 0, x: q.x, z: q.z, y: q.y, dx: q.dx, dz: q.dz, rx: q.x - q.dx * WB[type], rz: q.z - q.dz * WB[type], yaw: Math.atan2(q.dx, q.dz), pitch: 0, roll: 0, steer: 0, spin: 0, r: col[0], g: col[1], b: col[2], keen: .82 + R() * .26, next: null, go: false, wait: 0, still: 0, brake: false, left: false, right: false, seed: R(), hx: 0, hz: 0, hyaw: 0, ux: 0, uz: 0, uyaw: 0, hurt: 0, cross: 0 });
+      this.pick(v); t.cars.push(v); this.cars.push(v); return true;
+    } return false;
+  }
+  drop(v) { const c = v.seg.cars, i = c.indexOf(v); if (i >= 0) c.splice(i, 1); v.next?.held?.delete(v); this.cars.splice(this.cars.indexOf(v), 1); this.pool.push(v); }
+  pick(v) { const o = v.seg.out; if (!o.length) { v.next = null; return; } let w = 0; const f = (t) => (Math.abs(t.ang) > .6 ? 1 : 3) * (t.to.cls > 10 ? .3 : 1) * (v.len > 7 && (t.to.cls > 9 || Math.abs(t.ang) > 1.9) ? .02 : 1) * (Math.abs(t.ang) > 2.6 ? .1 : 1); for (const t of o) w += f(t); let r = this.R() * w; for (const t of o) if ((r -= f(t)) <= 0) { v.next = t; return; } v.next = o[0]; }
+  clear(v, t, d) {                                             // may v drive into turn t, whose start is d metres away?
+    const { roads } = this, a = t.from, L = roads.light(a.j, a.phase); if (L === 2 || L === 1 && v.v * v.v / 6 < d) return false;
+    const exit = t.to.cars.reduce((m, c) => Math.min(m, c.s - c.len + c.v * 1.5), 99); if (exit < v.len * .7 && t.len > 6) return false;
+    const pat = v.wait > 14; for (const u of roads.crossing(t)) {
+      if (u.cars.length || u.held.size) { for (const c of u.cars) if (c.v > .3 || !pat) return false; for (const c of u.held) if (c !== v) return false; }
+      const yields = a.phase >= 0 ? t.ang > .6 && u.ang < .6 && u.from.phase === a.phase : a.cls > u.from.cls || a.cls === u.from.cls && t.ang > .6 && u.ang < .6; if (!yields || pat) continue;
+      if (roads.light(u.from.j, u.from.phase) < 2) for (const c of u.from.cars) if (c.next === u && c.v > .5 && (u.from.len - c.s) / c.v < 3.4 + t.len / 9) return false;
+    }
+    return true;
+  }
+  step(dt, px, pz) {
+    const { roads, cars, obs } = this, out = this.o; this.honk = null;
+    if (this.first) for (let i = 0; i < this.max * 3 && cars.length < this.max; i++) this.spawn(px, pz); else if (cars.length < this.max) this.spawn(px, pz); this.first = false;
+    for (let i = cars.length - 1; i >= 0; i--) {
+      const v = cars[i], seg = v.seg, pd = Math.hypot(v.x - px, v.z - pz); if (pd > 330 || !v.next && v.s > seg.len - 2 || v.still > 45 && !this.sees(v.x, v.z) && pd > 60) { this.drop(v); continue; }
+      let want = seg.v * v.keen, gap = 1e9, vl = 0; const nose = v.s + v.front, look = 12 + v.v * 3.2;
+      if (seg.lane) { const t = v.next, d = seg.len - nose - .3; if (t) { want = Math.min(want, Math.sqrt(t.v * t.v + 2 * 1.9 * Math.max(0, d))); if (!v.go && d < Math.max(5, v.v * v.v / 4.2 + 3)) { if (this.clear(v, t, Math.max(d, 0))) { v.go = true; t.held.add(v); } else if (d > -v.front - 1) { gap = Math.max(d, .01); } } } }
+      for (const c of seg.cars) if (c !== v && c.s > v.s) { const g = c.s - c.len + c.front - nose; if (g < gap) { gap = Math.max(g, .01); vl = c.v; } }
+      let d = seg.len - nose, n = v.next, sg = seg; for (let h = 0; h < 2 && n && d < look; h++) { for (const c of n.cars) { const g = d + c.s - c.len + c.front; if (g < gap && c !== v) { gap = Math.max(g, .01); vl = c.v; } } d += n.len; sg = n; n = n.lane ? null : n.to; }
+      // the player, trams and people in the way
+      let blocked = null; if (pd < 190) { const reach = Math.min(gap, 3 + v.v * .5 + v.v * v.v / 5.5); for (let e = .4; e < reach && !blocked; e += 1.8) { const s = nose + e; if (s <= seg.len || !v.next) roads.at(seg, s, out); else if (s - seg.len <= v.next.len || v.next.lane) roads.at(v.next, s - seg.len, out); else roads.at(v.next.to, s - seg.len - v.next.len, out); for (const b of obs) { const q = b.r + v.half; if ((b.x - out.x) ** 2 + (b.z - out.z) ** 2 < q * q && Math.abs(b.y - out.y) < 3 && !(b.soft && e < v.v * v.v / 7)) { gap = Math.max(.01, e - (b.soft ? 1 : .6)); vl = 0; blocked = b; break; } } } }
+      if (v.hurt > 0) { v.hurt -= dt; want = 0; }
+      const s = 2.1 + Math.max(0, v.v * 1.25 + v.v * (v.v - vl) / (2 * Math.sqrt(1.7 * 2.4))), am = v.len > 7 ? 1.1 : 1.9; let a = am * (1 - (v.v / Math.max(want, .1)) ** 4 - (s / gap) ** 2); a = clamp(a, -8, am); v.a += (a - v.a) * Math.min(1, dt * 7); v.v = Math.max(0, v.v + (a < -4 ? a : v.a) * dt); if (gap < .25) v.v = 0;
+      v.brake = v.a < -.7 || v.v < .15; v.wait = v.v < .4 && seg.lane && seg.len - nose < 6 && roads.light(seg.j, seg.phase) === 0 ? v.wait + dt : 0; v.still = v.v < .3 ? v.still + dt : 0; if (blocked?.player && v.v < .5) { v.cross += dt; if (v.cross > 3.5 && !this.honk) { this.honk = v; v.cross = -4 - this.R() * 5; } } else v.cross = Math.min(v.cross, 0) + (v.cross < 0 ? dt : 0);
+      v.s += v.v * dt; v.spin += v.v * dt / .34; const tn = seg.lane ? v.next : seg, on = tn && (!seg.lane || seg.len - v.s < 38); v.left = v.hurt > 0 || on && tn.ang < -.6; v.right = v.hurt > 0 || on && tn.ang > .6;
+      if (v.s > seg.len) { const n = seg.lane ? v.next : seg.to; seg.cars.splice(seg.cars.indexOf(v), 1); v.s -= seg.len; v.seg = n; n.cars.push(v); if (n.lane) { v.go = false; this.pick(v); } else { n.held.delete(v); v.next = n.to; } }
+      // the front axle follows the lane, the rear axle trails it
+      roads.at(v.seg, v.s, out); v.dx = out.dx; v.dz = out.dz; let ex = out.x - v.rx, ez = out.z - v.rz; const l = Math.hypot(ex, ez) || 1; ex /= l; ez /= l; v.rx = out.x - ex * v.wb; v.rz = out.z - ez * v.wb; v.steer = clamp(Math.atan2(out.dx * ez - out.dz * ex, out.dx * ex + out.dz * ez), -.6, .6);
+      const back = roads.C.ground(v.rx, v.rz), yb = v.seg.up ? out.y - (v.seg.P.p.length ? this.grade(v) * v.wb : 0) : back; v.x = out.x - ex * v.wb / 2; v.z = out.z - ez * v.wb / 2; v.y = (out.y + yb) / 2; v.pitch = -Math.atan2(out.y - yb, v.wb) + clamp(v.a * -.004, -.02, .03); v.yaw = Math.atan2(ex, ez);
+      if (v.hurt > 0 || v.hx || v.hz || v.hyaw) { const k = Math.exp(-dt * 2.2), q = v.hurt > 0 ? 0 : 1.1; v.ux *= k; v.uz *= k; v.uyaw *= k; v.hx += (v.ux - v.hx * q) * dt; v.hz += (v.uz - v.hz * q) * dt; v.hyaw += (v.uyaw - v.hyaw * q) * dt; if (v.hurt <= 0 && Math.abs(v.hx) + Math.abs(v.hz) + Math.abs(v.hyaw) < .02) v.hx = v.hz = v.hyaw = v.ux = v.uz = v.uyaw = 0; v.x += v.hx; v.z += v.hz; v.yaw += v.hyaw; }
+    }
+    for (const t of this.trams) {
+      const P = t.P, n = t.parts.length, L = n * 13.2, pos = (s) => { const q = P.at(clamp(t.rev ? P.length - s : s, 0, P.length)); if (t.rev) { q.dx = -q.dx; q.dz = -q.dz; } return q; }; let want = 11, stop = 1e9;
+      if (t.dwell > 0) { t.dwell -= dt; want = 0; } else { t.next -= t.v * dt; want = Math.min(want, Math.sqrt(Math.max(.05, t.next) * 2 * .9)); if (t.next < .3) { t.dwell = 7; t.next = 380 + this.R() * 160; } }
+      const h = pos(t.s); if (Math.hypot(h.x - px, h.z - pz) < 260) { for (let e = 1; e < 6 + t.v * t.v / 2.4; e += 2) { const q = pos(t.s + 1 + e); for (const b of obs) if (!b.tram && !b.soft && (b.x - q.x) ** 2 + (b.z - q.z) ** 2 < (b.r + 1.5) ** 2) stop = Math.min(stop, e); for (const c of cars) if ((c.x - q.x) ** 2 + (c.z - q.z) ** 2 < 7) stop = Math.min(stop, e); if (stop < 1e9) break; } }
+      if (stop < 1e9) want = Math.min(want, Math.sqrt(Math.max(0, stop - 2) * 2.4)); t.v += clamp(want - t.v, -3 * dt, 1 * dt); t.s += Math.max(0, t.v) * dt; if (t.s > P.length) { t.s = L; t.next = 30; } if (t.s < L) t.s = L;
+      for (let i = 0; i < n; i++) { const a = pos(t.s - i * 13.2 - 1.6), b = pos(t.s - i * 13.2 - 11.6), p = t.parts[i], flip = i === n - 1; p.x = (a.x + b.x) / 2; p.y = (a.y + b.y) / 2 + .02; p.z = (a.z + b.z) / 2; const s = flip ? -1 : 1; p.yaw = Math.atan2((a.x - b.x) * s, (a.z - b.z) * s); p.pitch = -Math.atan2((a.y - b.y) * s, 10); p.brake = want < t.v - .3; p.head = false; p.v = t.v; p.dx = a.dx; p.dz = a.dz; p.nose = i === 0; }
+    }
+  }
+  grade(v) { const o = this.g ||= {}, s = v.s; this.roads.at(v.seg, Math.max(0, s - 1.5), o); const y = o.y; this.roads.at(v.seg, Math.min(v.seg.len, s + 1.5), o); return (o.y - y) / 3; }
+  // the player hit car v with impulse direction (nx, nz) and closing speed k
+  bump(v, nx, nz, k, spin) { v.ux += nx * k * .5; v.uz += nz * k * .5; v.uyaw += clamp(spin, -1.4, 1.4); v.hurt = Math.max(v.hurt, 2.5 + k * .3); v.v *= .3; }
+}
+
+// ---------------------------------------------------------------- people
+export class Walkers {
+  constructor(roads, { max = 80, people = 16, seed = 2 } = {}) {
+    this.roads = roads; this.max = max; this.kinds = people; this.R = rng(seed); this.list = []; this.pool = []; this.first = true; this.sees = () => false; this.ticks = [];
+    const { n, e } = roads.C.foot, N = this.n = n, adj = this.adj = n.map(() => []); for (const [kind, cx, ...p] of e) for (let i = 0; i + 1 < p.length; i++) { const l = Math.hypot(N[p[i]][0] - N[p[i + 1]][0], N[p[i]][1] - N[p[i + 1]][1]); if (l < .05) continue; adj[p[i]].push({ to: p[i + 1], kind, cx, l }); adj[p[i + 1]].push({ to: p[i], kind, cx, l }); }
+    this.spots = new Map(); const shops = new Set(roads.C.signs.map((s) => Math.floor(s[0] / 20) * 8192 + Math.floor(s[1] / 20))); adj.forEach((a, i) => { for (const w of a) if (w.to > i && w.kind !== 1) { const [x, z] = N[i], [u, v] = N[w.to], busy = shops.has(Math.floor((x + u) / 40) * 8192 + Math.floor((z + v) / 40)), c = Math.max(1, Math.round(w.l / 9 * (w.kind === 2 ? 4 : busy ? 3 : 1))); for (let k = 0; k < c; k++) { const t = (k + .5) / c, q = key(x + (u - x) * t, z + (v - z) * t); if (!this.spots.has(q)) this.spots.set(q, []); this.spots.get(q).push([i, w, t]); } } });
+    this.on = roads.C.crossings.map(() => 0); this.want = roads.C.crossings.map(() => 0);
+  }
+  spawn(px, pz) {
+    const { R, n } = this, far = 125; for (let k = 0; k < 10; k++) { const a = R() * 6.283, d = 6 + Math.sqrt(R()) * (far - 6), c = this.spots.get(key(px + Math.cos(a) * d, pz + Math.sin(a) * d)); if (!c) continue; const [i, w, t] = c[R() * c.length | 0], A = n[i], B = n[w.to], x = A[0] + (B[0] - A[0]) * t, z = A[1] + (B[1] - A[1]) * t, e = Math.hypot(x - px, z - pz); if (e > far || e < 5 || !this.first && e < 75 && this.sees(x, z)) continue;
+      const rev = R() < .5, p = this.pool.pop() || {}; Object.assign(p, { x, z, y: 0, from: rev ? w.to : i, w: rev ? this.adj[w.to].find((q) => q.to === i && q.cx === w.cx) || w : w, off: (R() < .75 ? -1 : 1) * (.2 + R() * (w.kind === 2 ? 3 : .75)), v: 0, pace: 1.12 + R() * .5, yaw: R() * 6.28, who: R() * this.kinds | 0, t: R() * 9, clip: 0, mix: 0, idle: R() < .05 ? 5 + R() * 20 : 0, flee: 0, fx: 0, fz: 0, road: false, wait: false, size: .94 + R() * .11, tone: R(), stuck: 0 }); p.yaw = Math.atan2(n[p.w.to][0] - x, n[p.w.to][1] - z); this.list.push(p); return true; } return false;
+  }
+  drop(i) { const p = this.list[i]; this.list[i] = this.list[this.list.length - 1]; this.list.pop(); this.pool.push(p); }
+  // may this person step off the kerb onto crossing c?
+  may(c, cars, player) {
+    const X = this.roads.C.crossings[c]; if (!X) return true; if (X[5] >= 0) return this.roads.walk(X[5], X[6]) === 1; const mx = (X[0] + X[2]) / 2, mz = (X[1] + X[3]) / 2, reach = X[4] === 2 ? 2.2 : 4.6; this.want[c] = .4;
+    for (const v of cars) { const d = Math.hypot(v.x - mx, v.z - mz); if (d < 45 && v.v > .8 && (mx - v.x) * v.dx + (mz - v.z) * v.dz > 0 && d / v.v < reach) return false; } if (player) { const d = Math.hypot(player.x - mx, player.z - mz); if (player.speed > 1.5 && d < 40 && d / player.speed < reach && (mx - player.x) * player.vx + (mz - player.z) * player.vz > 0) return false; } return true;
+  }
+  step(dt, px, pz, cars, player) {
+    const { list, n, R, on, want } = this, C = this.roads.C; if (this.first) for (let i = 0; i < this.max * 4 && list.length < this.max; i++) this.spawn(px, pz); else for (let i = 0; i < 2 && list.length < this.max; i++) this.spawn(px, pz); this.first = false; for (let i = 0; i < want.length; i++) { on[i] = 0; if (want[i] > 0) want[i] -= dt; }
+    this.k = (this.k || 0) + 1;
+    for (let i = list.length - 1; i >= 0; i--) {
+      const p = list[i], pd = Math.hypot(p.x - px, p.z - pz); if (pd > 150 || p.stuck > 6 && pd > 30 && !this.sees(p.x, p.z)) { this.drop(i); continue; }
+      let A = n[p.from], B = n[p.w.to]; const l = p.w.l, ux = (B[0] - A[0]) / l, uz = (B[1] - A[1]) / l; let s = (p.x - A[0]) * ux + (p.z - A[1]) * uz;
+      p.wait = false; if (s > l - .7) {                                       // reached the node: choose where next
+        const o = this.adj[p.w.to]; let pick = null, w = 0; for (const q of o) { if (q.to === p.from && o.length > 1) continue; const c = n[q.to], d = ((c[0] - B[0]) * ux + (c[1] - B[1]) * uz) / q.l, k = (1.15 + d) * (q.kind === 1 ? 1.3 : 1); w += k; if (R() * w < k) pick = q; } pick ||= p.plan || o[0]; pick = p.plan || pick;
+        if (pick.kind === 1 && pick.cx !== p.w.cx && !this.may(pick.cx, cars, player)) { p.plan = pick; p.wait = true; } else { p.plan = null; p.from = p.w.to; p.w = pick; if (pick.kind !== 2 && Math.abs(p.off) > 1.1) p.off = Math.sign(p.off) * R(); if (R() < .015 && pick.kind !== 1) p.idle = 3 + R() * 9; }
+      }
+      A = n[p.from]; B = n[p.w.to]; const cx = (B[0] - A[0]) / p.w.l, cz = (B[1] - A[1]) / p.w.l; s = clamp((p.x - A[0]) * cx + (p.z - A[1]) * cz, 0, p.w.l); const t = Math.min(s + 1.6, p.w.l + .4); let gx = A[0] + cx * t - cz * p.off - p.x, gz = A[1] + cz * t + cx * p.off - p.z, g = Math.hypot(gx, gz) || 1; gx /= g; gz /= g;
+      p.road = C.roadDist(p.x, p.z) > 0; let pace = p.pace; if (p.w.kind === 1 && p.w.cx >= 0) { on[p.w.cx]++; const X = C.crossings[p.w.cx]; if (X[5] >= 0 && this.roads.walk(X[5], X[6]) !== 1) pace = 2.6; }
+      if (p.wait) pace = 0; if (p.idle > 0) { p.idle -= dt; pace = 0; }
+      // keep a little personal space
+      if ((i + this.k) % 3 === 0) { p.sx = p.sz = 0; for (const q of list) if (q !== p) { const dx = p.x - q.x, dz = p.z - q.z, d = dx * dx + dz * dz; if (d < .8 && d > 1e-4) { const k = (.9 - Math.sqrt(d)) / Math.sqrt(d); p.sx += dx * k; p.sz += dz * k; } } }
+      let vx = gx * pace + (p.sx || 0) * 1.2, vz = gz * pace + (p.sz || 0) * 1.2;
+      // jump clear of the player's car; nobody is ever hit
+      if (player && Math.abs(p.y - player.y) < 3) {
+        const dx = p.x - player.x, dz = p.z - player.z, sp = player.speed, hx = player.dx, hz = player.dz, sg = player.fwd < 0 ? -1 : 1, al = (dx * hx + dz * hz) * sg, la = -dx * hz + dz * hx;
+        if (al > -2.6 && al < 3.2 + sp * 1.25 && Math.abs(la) < 1.75 && sp > 1.2) { const k = la >= 0 ? 1 : -1; p.flee = .55; p.fx = -hz * k + hx * sg * .25; p.fz = hx * k + hz * sg * .25; }
+        if (Math.abs(al) < 2.75 && Math.abs(la) < 1.42) { const k = la >= 0 ? 1 : -1, push = 1.44 - Math.abs(la); p.x += -hz * k * push; p.z += hx * k * push; }
+      }
+      if (p.flee > 0) { p.flee -= dt; vx = p.fx * 4.8; vz = p.fz * 4.8; p.idle = 0; }
+      const k = Math.min(1, dt * (p.flee > 0 ? 14 : 6)); p.vx = (p.vx || 0) + (vx - (p.vx || 0)) * k; p.vz = (p.vz || 0) + (vz - (p.vz || 0)) * k; p.x += p.vx * dt; p.z += p.vz * dt; p.v = Math.hypot(p.vx, p.vz); p.stuck = p.v < .2 && !p.wait && p.idle <= 0 ? p.stuck + dt : 0;
+      if (p.v > .25) { let d = Math.atan2(p.vx, p.vz) - p.yaw; d -= Math.round(d / 6.28319) * 6.28319; p.yaw += d * Math.min(1, dt * 8); }
+      const kerb = C.roadDist(p.x, p.z); p.y += (C.ground(p.x, p.z) + .15 * clamp(.5 - kerb * 2, 0, 1) - p.y) * (p.y ? Math.min(1, dt * 14) : 1);
+      const clip = p.v > 2.2 ? 2 : p.v > .3 ? 0 : 1; if (clip !== p.clip) { p.was = p.clip; p.wt = p.t; p.clip = clip; p.mix = 1; if (clip === 1) p.t = p.tone * 9; } p.mix = Math.max(0, p.mix - dt * 5); p.t += dt * (clip === 0 ? p.v / 1.38 : clip === 2 ? p.v / 3.6 : 1);
+    }
+  }
+}

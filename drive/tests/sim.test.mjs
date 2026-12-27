@@ -1,0 +1,28 @@
+// node --import ./tests/three.mjs tests/sim.test.mjs   – runs the city for three minutes without a screen
+import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
+import { loadCity } from '../js/data.js'; import { Path } from '../js/path.js'; import { Roads, Traffic, Walkers, PERIOD } from '../js/sim.js';
+globalThis.fetch = async (u) => new Response(readFileSync(new URL('../' + u, import.meta.url)));
+const C = await loadCity(), roads = new Roads(C);
+// data: George Street is on land and between kerbs, Hyde Park is not a road, the QVB has a roof
+assert(C.roadDist(-57, -964) > 0); assert(C.roadDist(180, 330) < 0); assert(C.topAt(-241, 328) > 40); const P = new Path([0, 0, 0, 10, 0, 1, 10, 10, 2]); assert.equal(P.length, 20); assert.equal(P.at(15).z, 5);
+// lights: never two greens at once, and people only walk while the road they cross is red
+const J = [...roads.shift.keys()]; for (let t = 0; t < PERIOD; t += .5) { roads.time = t; for (const j of J) { assert(!(roads.light(j, 0) < 2 && roads.light(j, 1) < 2)); for (const p of [0, 1]) if (roads.walk(j, p)) assert.equal(roads.light(j, 1 - p), 2); } }
+let worst = 0, moved = 0, hits = 0, red = 0, off = 0, n = 0, peds = 0, wet = 0, stuck = 0;
+for (const [px, pz] of [[-110, -783], [-121, 664], [336, 212], [129, -592]]) {
+  const T = new Traffic(roads, { max: 45, seed: 3 }), W = new Walkers(roads, { max: 80 }); for (const l of [...roads.lanes, ...roads.turns]) { l.cars.length = 0; l.held?.clear(); } roads.time = 0; const seen = new Map();
+  for (let i = 0; i < 45 * 30; i++) {
+    const dt = 1 / 30; roads.time += dt; T.obs = W.list.filter((p) => p.road).map((p) => ({ x: p.x, y: p.y, z: p.z, r: .45 })); const was = new Map(T.cars.map((c) => [c, c.seg])); const t0 = performance.now(); T.step(dt, px, pz); W.step(dt, px, pz, T.cars, null); worst = Math.max(worst, i > 60 ? performance.now() - t0 : 0);
+    for (const c of T.cars) { n++; moved += c.v * dt; if (!c.seg.lane && was.get(c)?.lane && roads.light(c.seg.from.j, c.seg.from.phase) === 2) red++; if (!c.seg.up && C.roadDist(c.x, c.z) < -.6) off++; if (c.still > 40) stuck++; assert(Number.isFinite(c.x + c.z + c.yaw + c.v)); }
+    if (i % 15 === 0) for (let a = 0; a < T.cars.length; a++) for (let b = a + 1; b < T.cars.length; b++) { const p = T.cars[a], q = T.cars[b]; if (p.seg === q.seg && Math.hypot(p.x - q.x, p.z - q.z) < 2.2) hits++; }
+    for (const w of W.list) { peds++; if (!C.land[Math.floor((w.z - C.play[1]) / 2) * C.map[0] + Math.floor((w.x - C.play[0]) / 2)]) wet++; assert(Number.isFinite(w.x + w.z + w.y)); }
+  }
+  assert(T.cars.length > 20, 'few cars at ' + px); assert(W.list.length > 40, 'few people at ' + px);
+}
+console.log({ meanSpeedKmh: +(moved / n * 30 * 3.6).toFixed(1), ranRed: red, offRoadPct: +(off / n * 100).toFixed(2), overlaps: hits, stuckPct: +(stuck / n * 100).toFixed(2), pedsInWaterPct: +(wet / peds * 100).toFixed(2), worstStepMs: +worst.toFixed(2) });
+assert(moved / n * 30 > 1.5, 'traffic is jammed'); assert(off / n < .06); assert(hits < 25); assert(wet / peds < .02); assert(red < 5); console.log('ok');
+// the car: about five seconds to 100 km/h, stops in about 40 m, corners without spinning, bounces off walls, falls off nothing
+import { Player, World } from '../js/player.js'; C.walls ||= [[20, -100, 20, 100], [20, 100, 20, -100]]; C.posts ||= []; C.trunks ||= [];
+const flat = { ...C, ground: () => 10, roadDist: () => 4, decks: [], land: new Uint8Array(C.land.length).fill(1) }, w = new World(flat), p = new Player(w), go = (s, inp) => { for (let i = 0; i < s * 60; i++) p.step(1 / 60, { steer: 0, gas: 0, brake: 0, ...inp }, [], T0); }, T0 = null;
+p.place(0, 0, 10, Math.PI / 2 * 0); let t = 0; while (p.fwd < 27.78 && t < 15) { go(1 / 60, { gas: 1 }); t += 1 / 60; } const z0 = p.z; while (p.fwd > .1) go(1 / 60, { brake: 1 }); const stop = p.z - z0; p.place(-900, 0, 10, 0); go(3, { gas: .6 }); const v = p.speed; go(2, { gas: .35, steer: .6 }); const drift = Math.abs(p.lat / p.fwd), turned = p.yaw; p.place(0, 0, 10, Math.PI / 2); go(4, { gas: 1 }); const wallX = p.x;
+p.place(-900, 0, 10, 0); go(2, { brake: 1 }); console.log({ zeroTo100: +t.toFixed(2), stopM: +stop.toFixed(1), v: +v.toFixed(1), drift: +drift.toFixed(2), turned: +turned.toFixed(2), wallX: +wallX.toFixed(2), reverse: +p.fwd.toFixed(1) });
+assert(t > 3.5 && t < 7); assert(stop > 30 && stop < 50); assert(drift < .25); assert(turned < -.6, 'right turn'); assert(wallX < 20); assert(p.fwd < -2); console.log('car ok');

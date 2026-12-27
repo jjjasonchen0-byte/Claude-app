@@ -129,7 +129,7 @@ function decks(C, mat) {
     for (let i = 0; i < n; i++) {
       const L = P.at(P.c[i], -wl), R = P.at(P.c[i], wr), y = L.y, nx = -L.dz, nz = L.dx, h = .95, T = 1.15, row = [];
       const add = (q, yy, a, b, c, l) => row.push(B.v(q.x, yy, q.z, a, b, c, l));
-      add(L, y, 0, 1, 0, top); add(R, y, 0, 1, 0, top);                                                  // 0 1 surface
+      add(L, y - d.k * .2, 0, 1, 0, top); add(R, y - d.k * .2, 0, 1, 0, top);                                                  // 0 1 surface
       const lo = { x: L.x - nx * .3, z: L.z - nz * .3 }, ro = { x: R.x + nx * .3, z: R.z + nz * .3 };
       add(L, y, nx, 0, nz, 11); add(L, y + h, nx, 0, nz, 11); add(L, y + h, 0, 1, 0, 11); add(lo, y + h, 0, 1, 0, 11); add(lo, y + h, -nx, 0, -nz, 11); add(lo, y - T, -nx, 0, -nz, 11);      // 2-7 left parapet
       add(R, y, -nx, 0, -nz, 11); add(R, y + h, -nx, 0, -nz, 11); add(R, y + h, 0, 1, 0, 11); add(ro, y + h, 0, 1, 0, 11); add(ro, y + h, nx, 0, nz, 11); add(ro, y - T, nx, 0, nz, 11);        // 8-13 right

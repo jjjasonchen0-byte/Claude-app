@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { material } from './gpu.js';
 // The Harbour Bridge, the Opera House, Sydney Tower, the Town Hall clock and St Mary's spires, modelled by hand.
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
-class Mesh {
+export class Mesh {
   constructor() { this.p = []; this.n = []; this.c = []; this.i = []; }
   v(p, n, c) { this.p.push(p.x, p.y, p.z); this.n.push(n.x, n.y, n.z); this.c.push(...c); return this.p.length / 3 - 1; }
   tri(a, b, c, k) { const n = b.clone().sub(a).cross(c.clone().sub(a)).normalize(); this.i.push(this.v(a, n, k), this.v(b, n, k), this.v(c, n, k)); }
@@ -23,8 +23,10 @@ export function buildLandmarks(C) {
     diffuseColor.rgb *= (.72 + .5*s.b)*(.7 + .5*t.r)*(.85 + .3*n.r); ${extra}` } });
 
   // --- Harbour Bridge: 503 m arch, 134 m at the crown, deck about 55 m up, 28 panels
-  const [xs, zs, xn, zn] = M.bridge, S = v3(xs, 0, zs), N = v3(xn, 0, zn), ax = N.clone().sub(S).normalize(), sx = ax.clone().cross(up).normalize(), mid = S.clone().add(N).multiplyScalar(.5), L = 503, P = 28, W = 15.2, grey = [.30, .32, .33];
-  const deckY = (t) => 52.5 + 6 * (1 - (2 * t - 1) ** 2), lo = (t) => 9 + 105 * (1 - (2 * t - 1) ** 2), hi = (t) => { const e = Math.abs(2 * t - 1); return 134 - 66 * e ** 2.15 - 2 * e; };
+  const [xs, zs, xn, zn] = M.bridge, S = v3(xs, 0, zs), N = v3(xn, 0, zn), ax = N.clone().sub(S).normalize(), sx = ax.clone().cross(up).normalize(), mid = S.clone().add(N).multiplyScalar(.5), L = 503, P = 28, W = 14.9, grey = [.30, .32, .33];
+  // the steel follows the height of the road that is really driven on
+  const line = []; for (const d of C.decks) for (let i = 0; i < d.p.length; i += 3) { const x = d.p[i] - mid.x, z = d.p[i + 1] - mid.z; if (Math.abs(x * ax.z - z * ax.x) < 26) line.push([(x * ax.x + z * ax.z) / L + .5, d.p[i + 2]]); }
+  const deckY = (t) => { let y = 0, w = 0; for (const [u, h] of line) { const k = Math.exp(-(((u - t) * 45) ** 2)); y += h * k; w += k; } return w > 1e-6 ? y / w - .45 : 55; }, lo = (t) => 9 + 105 * (1 - (2 * t - 1) ** 2), hi = (t) => { const e = Math.abs(2 * t - 1); return 134 - 66 * e ** 2.15 - 2 * e; };
   const at = (t, y, s) => mid.clone().addScaledVector(ax, (t - .5) * L).addScaledVector(sx, s).setY(y);
   for (const s of [-W, W]) for (let i = 0; i <= P; i++) {
     const t = i / P, u = (i + 1) / P, y = deckY(t); if (i < P) { steel.beam(at(t, lo(t), s), at(u, lo(u), s), 1.9, 2.5, grey, sx); steel.beam(at(t, hi(t), s), at(u, hi(u), s), 1.7, 2.1, grey, sx); const f = t < .5; steel.beam(at(f ? t : u, hi(f ? t : u), s), at(f ? u : t, lo(f ? u : t), s), 1., 1.5, grey, sx); }
@@ -32,8 +34,8 @@ export function buildLandmarks(C) {
   }
   for (let i = 0; i <= P; i++) { const t = i / P, u = (i + 1) / P, b = (a, c, d, e) => steel.beam(at(a, c, -W), at(d, e, W), .7, .9, grey); b(t, hi(t), t, hi(t)); if (Math.abs(lo(t) - deckY(t)) > 9) b(t, lo(t), t, lo(t)); if (i < P) { b(t, hi(t), u, hi(u)); b(u, hi(u), t, hi(t)); } steel.beam(at(t, deckY(t) - 2.6, -25), at(t, deckY(t) - 2.6, 25), 1.2, 2.6, grey); }
   // the full 49 m deck under the separate carriageways, with its footway fences, and the approach spans
-  for (let i = -8; i < P + 8; i++) { const t = i / P, u = (i + 1) / P, yy = (q) => q < 0 ? deckY(0) + q * 24 : q > 1 ? deckY(1) - (q - 1) * 24 : deckY(q), y0 = yy(t) - 1.4, y1 = yy(u) - 1.4; steel.beam(at(t, y0, 0), at(u, y1, 0), 49, .7, [.2, .2, .2], up); for (const s of [-24.4, 24.4]) { steel.beam(at(t, y0 - 1, s), at(u, y1 - 1, s), .5, 3, grey, sx); for (const h of [1.6, 2.4, 3.2]) steel.beam(at(t, y0 + h, s), at(u, y1 + h, s), .07, .07, grey); for (let k = 0; k < 6; k++) { const q = t + k / 6 / P, y = yy(q) - 1.4; steel.beam(at(q, y, s), at(q, y + 3.2, s), .09, .09, grey, sx); } } }
-  for (const [t, dir] of [[-.028, -1], [1.028, 1]]) for (const s of [-19.5, 19.5]) {                 // granite pylons
+  for (let i = -8; i < P + 8; i++) { const t = i / P, u = (i + 1) / P, y0 = deckY(t) - .5, y1 = deckY(u) - .5; steel.beam(at(t, y0, 0), at(u, y1, 0), 49, .7, [.2, .2, .2], up); for (const s of [-24.4, 24.4]) { steel.beam(at(t, y0 - 1, s), at(u, y1 - 1, s), .5, 3, grey, sx); for (const h of [1.6, 2.4, 3.2]) steel.beam(at(t, y0 + h, s), at(u, y1 + h, s), .07, .07, grey); for (let k = 0; k < 6; k++) { const q = t + k / 6 / P, y = deckY(q) - .5; steel.beam(at(q, y, s), at(q, y + 3.2, s), .09, .09, grey, sx); } } }
+  for (const [t, dir] of [[-.05, -1], [1.05, 1]]) for (const s of [-20.4, 20.4]) {                 // granite pylons
     const o = at(t + dir * .012, 0, s), k = [.52, .47, .40], b = (y0, y1, a, c, d = a, e = c) => stone.block(o, sx, ax, y0, y1, a, c, d, e, k);
     b(-3, 24, 7.6, 12.5, 7.3, 12); b(24, 56, 6.6, 10.6, 6.2, 9.9); b(56, 78, 5.9, 9.2, 5.5, 8.6); b(78, 80, 6.3, 9.4); b(80, 86, 5, 7.8, 4.7, 7.3); b(86, 89, 3.7, 6, 3.3, 5.4);
   }

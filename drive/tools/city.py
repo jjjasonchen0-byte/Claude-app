@@ -208,7 +208,7 @@ fixed = np.zeros(len(V), bool)
 for k, i in vid.items():
     if k[0] == 'n' and (k in pin or len(nb[i]) == 1): fixed[i] = True
 # Harbour Bridge: the deck between the pylons is 51 m up, rising a little to mid-span
-BS, BN = xy(151.20836, -33.85440), xy(151.21275, -33.84995)
+BS, BN = (-3.4, -1580.6), (257.6, -2081.9)          # midpoints of the mapped pylon pairs
 span = LineString([BS, BN])
 for i, p in enumerate(V):
     s = span.project(Point(p)); q = span.interpolate(s)

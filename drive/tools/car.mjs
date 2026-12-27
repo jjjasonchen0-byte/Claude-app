@@ -36,7 +36,7 @@ for (const n of root.listNodes()) n.setMatrix(n.getMatrix().map((v, i) => ((i % 
 await doc.transform(prune(), dedup(), weld(),
   simplify({ simplifier: MeshoptSimplifier, ratio: 0.42, error: 0.0012 }),
   textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [1024, 1024], quality: 82 }),
-  prune(), unpartition(), meshopt({ encoder: MeshoptEncoder, level: 'high' }));
+  prune(), unpartition(), meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
 let tris = 0; for (const m of root.listMeshes()) for (const p of m.listPrimitives()) tris += p.getIndices().getCount() / 3;
 await io.write(out, doc);
 console.log('triangles', tris, 'textures', root.listTextures().map((t) => t.getName() || t.getURI()).join(' '));
