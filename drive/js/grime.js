@@ -5,8 +5,8 @@ import { clamp } from './data.js';
 // each wheel checks what it stands on, the amounts rise, a mask painted into the mesh turns them into dirt, and it stays until it is washed.
 const U = { gMud: { value: 0 }, gDust: { value: 0 }, gRain: { value: 0 }, gFlow: { value: 0 } }, ss = THREE.MathUtils.smoothstep;
 // the painted mask: x how readily mud sticks here, y 1 on the wheels
-export function mask(x, y, z, wheel) {
-  if (wheel) return 1; let m = .75 * (1 - ss(y, .12, .95)); for (const w of [1.36, -1.44]) { const d = Math.hypot(z - w, y - .38); m += .55 * (1 - ss(d, .42, .8)); if (z < w) m += .3 * (1 - ss(w - z, .4, 1.3)) * (1 - ss(y, .3, .8)); } return Math.min(1, m + (z < -1.9 ? .4 * (1 - ss(y, .35, 1.05)) : 0));
+export function mask(x, y, z, wheel, arches = [1.36, -1.44], tail = -2.39) {
+  if (wheel) return 1; let m = .75 * (1 - ss(y, .12, .95)); for (const w of arches) { const d = Math.hypot(z - w, y - .38); m += .55 * (1 - ss(d, .42, .8)); if (z < w) m += .3 * (1 - ss(w - z, .4, 1.3)) * (1 - ss(y, .3, .8)); } return Math.min(1, m + (z < tail + .49 ? .4 * (1 - ss(y, .35, 1.05)) : 0));
 }
 const PARS = /* glsl */`
 uniform float gMud, gDust, gRain, gFlow; uniform highp mat3 normalMatrix; varying vec3 vG, vGn; varying float vGm; float gDirt = 0., gWet = 0.; vec3 gBump = vec3(0.);

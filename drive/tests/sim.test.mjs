@@ -34,3 +34,13 @@ import { Grime, mask } from '../js/grime.js'; let grass = true; const soil = { .
 const drive = (s, rain, wet) => { for (let i = 0; i < s * 30; i++) { car.z += 14 / 30; G.step(1 / 30, car, rain, wet); } return [G.mud, G.dust]; };
 const [m1, d1] = drive(6, 0, 0), [m2] = drive(8, 1, 1); assert(m1 < .15 && d1 > .15, 'dry grass is dust'); assert(m2 > .5, 'wet grass is mud'); grass = false; const [m3] = drive(10, 0, 0); assert(m3 > m2 - .01, 'mud stays'); const [m4, d4] = drive(20, 1, 1); assert(m4 < m3 && m4 > .3 && d4 < .05, 'rain rinses dust, not mud'); G.wash(); assert.deepEqual([G.mud, G.dust], [0, 0]);
 assert(mask(0, .3, -2, 0) > mask(0, 1.2, 0, 0) + .5 && mask(0, 0, 0, 1) === 1); assert([...G.g.attributes.position.array].every(Number.isFinite)); console.log('dirt ok', { m1, d1, m2, m3, m4 });
+// every car: the maker's 0-100 time and top speed, a sane stop and corner, and a model whose wheels sit where the driving maths has them
+import { CARS } from '../js/cars.js';
+for (const k of Object.values(CARS)) {
+  const q = new Player(w, k), run = (s, inp) => { for (let i = 0; i < s * 60; i++) q.step(1 / 60, { steer: 0, gas: 0, brake: 0, ...inp }, [], null); }; q.place(-900, 0, 10, 0); let t = 0; while (q.fwd < 27.78 && t < 15) { run(1 / 60, { gas: 1 }); t += 1 / 60; } const z = q.z; while (q.fwd > .1) run(1 / 60, { brake: 1 }); const stop = q.z - z;
+  q.place(-900, 0, 10, 0); for (let i = 0; i < 50; i++) { q.z = 0; run(1, { gas: 1 }); } const top = q.fwd * 3.6; q.place(-900, 0, 10, 0); run(3, { gas: .5 }); run(2, { gas: .2, steer: .6 }); const turn = q.yaw, slide = Math.abs(q.lat / q.fwd); q.place(-900, 0, 10, 0); run(2, { brake: 1 });
+  console.log(k.name, { t100: +t.toFixed(2), stop: +stop.toFixed(1), top: Math.round(top), turn: +turn.toFixed(2), slide: +slide.toFixed(2), reverse: +q.fwd.toFixed(1) });
+  if (k.t100) assert(Math.abs(t / k.t100 - 1) < .05, `0-100 in ${t.toFixed(2)} s, should be ${k.t100}`); if (k.vmax) assert(Math.abs(top / k.vmax - 1) < .04, `top speed ${top}`); assert(stop > 30 && stop < 45); assert(turn < -.5 && slide < .25); assert(q.fwd < -1.5);
+  const glb = readFileSync(new URL('../' + k.file, import.meta.url)), G = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12))), at = (n) => G.nodes.find((o) => o.name === n)?.translation; assert(Math.abs(glb.length / k.bytes - 1) < .02, 'size for the progress bar');
+  if (k.id !== 'concept') { const [x, y, z] = at('WheelFrontL'), r = at('WheelRearR'); assert(Math.hypot(x - k.track, y - k.rw, z - k.A) < .01 && Math.abs(r[2] + k.B) < .03 && r[0] < 0, k.name + ' wheels'); assert(!!at('InteriorSteeringCylinder') === !!k.eye); assert(/CC-BY-4.0/.test(G.asset.copyright)); }
+} console.log('cars ok');

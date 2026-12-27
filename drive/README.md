@@ -11,6 +11,8 @@ A driving game set in the real Sydney CBD: three.js and WebGL2, no build step, a
 - Windows and Linux folders for a Steam depot: `cd desktop && npm run build`, then look in `desktop/dist/`.
 - Test: `node --import ./tests/three.mjs tests/sim.test.mjs` runs traffic, signals, people, the car and the dirt logic without a screen.
 
+Cars: BMW i4, Mercedes-AMG EQE 53, Audi Q4 e-tron, Mini Cooper S and a concept car, chosen in the menu. `js/cars.js` holds their weight, power and grip; the test checks each one's 0–100 time and top speed against the maker's figures. The Mercedes model has no cabin, so it has no driver's-seat view.
+
 Keys: W A S D or arrows, Space handbrake, C camera, Esc menu. Gamepads and touch work too.
 
 ## Where the techniques from the five videos are
@@ -31,13 +33,18 @@ Measured on the way: the view from the Harbour Bridge went from 859 draw calls a
 
 ## Rebuild the data
 
-`tools/city.py` (OpenStreetMap extracts + elevation grid → tables) then `tools/pack.mjs` → `assets/city.bin`. `tools/car.mjs`, `tools/people.py` and `tools/vendor.mjs` make the car, the people and `vendor/three.js`; `tools/mats.py` packs the surfaces.
+`tools/city.py` (OpenStreetMap extracts + elevation grid → tables) then `tools/pack.mjs` → `assets/city.bin`. `tools/car.mjs`, `tools/people.py` and `tools/vendor.mjs` make the concept car, the people and `vendor/three.js`; `tools/realcars.mjs` makes the four real cars in `assets/cars/`; `tools/mats.py` packs the surfaces.
 
 ## Credits and licences
 
 - Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. `assets/city.bin` is a derived database under the same licence.
 - Elevation © Commonwealth of Australia (Geoscience Australia), CC BY 4.0.
-- Car: "Car Concept", Darmstadt Graphics Group and Eric Chadwick, via Khronos glTF sample assets, CC BY 4.0, modified.
+- Cars, all [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and modified (cabin moved to right-hand drive, plates replaced, parts split so the wheels steer, meshes and textures compressed). The files came from the public project `amirrezaalasti/dasauto` and still carry their author and licence:
+  - "[2022 BMW i4](https://sketchfab.com/3d-models/2022-bmw-i4-1f23525ab55746899e3645e3352981c2)" and "[2022 Audi Q4 e-tron](https://sketchfab.com/3d-models/2022-audi-q4-e-tron-5d34f3e7141d4562b4f0c257ff54326b)" by tonielpro520
+  - "[Mercedes-Benz EQE](https://sketchfab.com/3d-models/mercedes-benz-eqe-43643cf5bc26471083d66d0d3b85de4f)" by Emre Çınar (emrecnarr)
+  - "[Mini Cooper S Facelift](https://sketchfab.com/3d-models/mini-cooper-s-facelift-2baca439d2494e02b99596014b49ebd3)" by Mona x Supercars (Car2022)
+  - "Car Concept" by Darmstadt Graphics Group and Eric Chadwick, via Khronos glTF sample assets
+- The licence above is the uploader's. It does not cover the makers' trade marks or designs (BMW, Mercedes-Benz, Audi, Mini). Get their permission, or ship only the concept car, before selling the game.
 - Surfaces: [Poly Haven](https://polyhaven.com), CC0: tarred_gravel, asphalt_04, granite_tile_03, sandstone_blocks_05, marble_01, red_brick_03, painted_plaster_wall, sparse_grass, bark_platanus, bark_bluegum, mud_forest, concrete_wall_009.
 - People: Microsoft Rocketbox, MIT. three.js, MIT. Overpass font, OFL 1.1.
 - Shop and building names are real and belong to their owners. Get advice, or remove them, before selling the game.

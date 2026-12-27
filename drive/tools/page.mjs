@@ -1,7 +1,7 @@
-// The game as a claude.ai page: same files, with the three binary ones as base64 text because that host may refuse to serve unknown types.
+// The game as a claude.ai page: same files, with the binary ones as base64 text because that host may refuse to serve unknown types.
 //   node page.mjs <drive folder> <out folder>
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync, renameSync } from 'node:fs';
+import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync, renameSync } from 'node:fs';
 const [dir, out] = process.argv.slice(2); mkdirSync(out, { recursive: true });
 for (const f of ['index.html', 'js', 'vendor', 'assets']) cpSync(`${dir}/${f}`, `${out}/${f}`, { recursive: true });
-for (const f of ['car.glb', 'city.bin', 'people.bin']) { writeFileSync(`${out}/assets/${f}.txt`, readFileSync(`${out}/assets/${f}`).toString('base64')); rmSync(`${out}/assets/${f}`); }
+for (const f of ['car.glb', 'city.bin', 'people.bin', ...readdirSync(`${dir}/assets/cars`).map((f) => 'cars/' + f)]) { writeFileSync(`${out}/assets/${f}.txt`, readFileSync(`${out}/assets/${f}`).toString('base64')); rmSync(`${out}/assets/${f}`); }
 for (const f of ['vendor', 'assets/fonts']) renameSync(`${out}/${f}/LICENSE`, `${out}/${f}/LICENSE.txt`);
