@@ -24,14 +24,29 @@ World.prototype.wall = function (x, z, r) {             // the way out of a wall
     const [ex, ez] = post ? [x - s[0], z - s[1]] : near(x, z, s[0], s[1], s[2], s[3]), d = Math.hypot(ex, ez), q = r + (post ? s[2] : 0) - d; if (q <= best || d < 1e-4) continue; if (!post && (s[2] - s[0]) * ez - (s[3] - s[1]) * ex > 0 && d > .5) continue; best = q; out = [ex / d * q, ez / d * q]; } return out;
 };
 
-export class Player {
-  constructor(world, k = CARS.concept) { this.w = world; this.fit(k); Object.assign(this, { x: 0, y: 0, z: 0, yaw: 0, vx: 0, vz: 0, r: 0, vy: 0, steer: 0, rpm: 900, gear: 1, rev: false, cut: 0, slip: 0, spin: 0, spinR: 0, pitch: 0, roll: 0, pv: 0, rv: 0, py: 0, ry: 0, ax: 0, ay: 0, wh: [0, 0, 0, 0], dent: [0, 0, 0, 0], heave: 0, hv: 0, jolt: 0, brake: 0, thr: 0, wet: 0, air: false, sink: 0, hitK: 0, scrape: 0, fwd: 0, lat: 0, speed: 0, dx: 0, dz: 1, surf: 0, km: 0 }); }
+// What a car's body does when it meets something that does not move. Used for the player's car and for cars knocked loose (crash.js)
+export class Body {
+  push(nx, nz, depth, cx, cz, e = .1) {      // resolve one contact; n points out of the obstacle
+    const { M, IZ } = this.k; this.x += nx * depth; this.z += nz * depth; const rx = cx - this.x, rz = cz - this.z, vx = this.vx + this.r * rz, vz = this.vz - this.r * rx, vn = vx * nx + vz * nz; if (vn >= 0) return 0; const cr = rz * nx - rx * nz, j = -(1 + e) * vn / (1 + cr * cr * M / IZ), tx = -nz, tz = nx, vt = vx * tx + vz * tz, f = clamp(-vt * .25, -j * .35, j * .35); this.vx += nx * j + tx * f; this.vz += nz * j + tz * f; this.r += clamp((cr * j + (rz * tx - rx * tz) * f) * M / IZ, -2.2, 2.2); this.scrape = Math.max(this.scrape, Math.abs(vt)); this.hitK = Math.max(this.hitK, -vn); return -vn;
+  }
+  solid() {
+    const { w, half: HALF, circ: CIRC } = this, C = w.C, high = this.y - C.ground(this.x, this.z) > 2.5, f = {};
+    for (const o of CIRC) {
+      let cx = this.x + this.dx * o, cz = this.z + this.dz * o;
+      if (!high) for (const [map, R] of [[w.walls, HALF], [w.posts, HALF], [w.shore, HALF]]) for (let i = Math.floor((cx - 1.8) / 16); i <= Math.floor((cx + 1.8) / 16); i++) for (let j = Math.floor((cz - 1.8) / 16); j <= Math.floor((cz + 1.8) / 16); j++) for (const s of map.get(i * 8192 + j) || []) {
+        const post = map === w.posts, shore = map === w.shore; if (shore && this.deck) continue; let [ex, ez] = post ? [cx - s[0], cz - s[1]] : near(cx, cz, s[0], s[1], s[2], s[3]), d = Math.hypot(ex, ez); const q = post ? R + s[2] : R; if (d >= q || d < 1e-4) continue; const past = !post && (s[2] - s[0]) * ez - (s[3] - s[1]) * ex > 0; if (past && shore) d = -d; else if (past && d > .5) continue; const k = this.push(ex / d, ez / d, q - d, cx - ex / d * HALF, cz - ez / d * HALF); if (k) this.contact = [cx - ex, cz - ez, k]; cx = this.x + this.dx * o; cz = this.z + this.dz * o; }
+      w.floor(cx, cz, this.y, f); if (f.deck) { const d = f.deck, l = Math.hypot(d[3] - d[0], d[4] - d[1]), rx = -(d[4] - d[1]) / l, rz = (d[3] - d[0]) / l; if (d[8] && f.lat < -d[6] + HALF) { this.push(rx, rz, HALF - d[6] - f.lat, cx - rx * HALF, cz - rz * HALF); this.contact = [cx - rx, cz - rz, 1]; } else if (d[9] && f.lat > d[7] - HALF) { this.push(-rx, -rz, f.lat - d[7] + HALF, cx + rx * HALF, cz + rz * HALF); this.contact = [cx + rx, cz + rz, 1]; } }
+    }
+  }
+}
+export class Player extends Body {
+  constructor(world, k = CARS.concept) { super(); this.w = world; this.fit(k); Object.assign(this, { x: 0, y: 0, z: 0, yaw: 0, vx: 0, vz: 0, r: 0, vy: 0, steer: 0, rpm: 900, gear: 1, rev: false, cut: 0, slip: 0, spin: 0, spinR: 0, pitch: 0, roll: 0, pv: 0, rv: 0, py: 0, ry: 0, ax: 0, ay: 0, wh: [0, 0, 0, 0], dent: [0, 0, 0, 0], heave: 0, hv: 0, jolt: 0, brake: 0, thr: 0, wet: 0, air: false, sink: 0, hitK: 0, scrape: 0, fwd: 0, lat: 0, speed: 0, dx: 0, dz: 1, surf: 0, km: 0 }); }
   // sit in another car; the body is three circles in a row
-  fit(k) { this.k = k; this.half = k.wide + .02; const c = (k.nose + k.tail) / 2, h = (k.nose - k.tail) / 2 - this.half; this.circ = [c + h, c, c - h]; }
+  fit(k) { this.k = k; this.half = k.wide + .02; this.nose = k.nose; this.tail = k.tail; const c = (k.nose + k.tail) / 2, h = (k.nose - k.tail) / 2 - this.half; this.circ = [c + h, c, c - h]; }
   place(x, z, y, yaw) { Object.assign(this, { x, z, y: this.w.floor(x, z, y + .5), yaw, vx: 0, vz: 0, r: 0, vy: 0, gear: 1, rev: false, pitch: 0, roll: 0, pv: 0, rv: 0, py: 0, ry: 0, sink: 0, steer: 0, slip: 0, brake: 0, thr: 0, heave: 0, hv: 0, jolt: 0, pull: 0, give: [0, 0, 0, 0] }); this.dx = Math.sin(yaw); this.dz = Math.cos(yaw); this.fwd = this.lat = this.speed = 0; }
   // input: steer −1 (left) … 1, gas 0…1, brake 0…1, hand true/false
-  step(dt, inp, cars, traffic) {
-    this.hitK = 0; this.scrape = 0; const n = Math.max(1, Math.ceil(dt / (1 / 120))); for (let i = 0; i < n; i++) this.sub(dt / n, inp); this.collide(cars, traffic); this.settle(dt); this.km += Math.abs(this.fwd) * dt / 1000;
+  step(dt, inp) {
+    this.hitK = 0; this.scrape = 0; const n = Math.max(1, Math.ceil(dt / (1 / 120))); for (let i = 0; i < n; i++) this.sub(dt / n, inp); const vx = this.vx, vz = this.vz; this.contact = null; this.solid(); this.blow = [this.vx - vx, this.vz - vz]; this.settle(dt); this.km += Math.abs(this.fwd) * dt / 1000;
   }
   sub(h, inp) {
     const { M, IZ, A, B, rw: RW, gears: GEARS, final: FINAL, red } = this.k, L = A + B, C = this.w.C, dx = this.dx = Math.sin(this.yaw), dz = this.dz = Math.cos(this.yaw); let u = this.vx * dx + this.vz * dz, v = this.vx * dz - this.vz * dx;       // forward, and sideways to the left (+x when facing +z)
@@ -61,20 +76,6 @@ export class Player {
     if (slow > 0 && air) { const k = 1 - Math.exp(-h * 18 * slow), most = mu * G * .7 * slow * h, turn = most * L / 2 * M / IZ; this.r += clamp((kr - this.r) * k, -turn, turn); v1 += clamp((kr * B - v1) * k, -most, most); } this.r *= 1 - h * (.35 + this.pull * 1.3); v = v1;
     this.yaw += this.r * h; const c = Math.sin(this.yaw), d = Math.cos(this.yaw); this.vx = c * u + d * v; this.vz = d * u - c * v; this.x += this.vx * h; this.z += this.vz * h; this.dx = c; this.dz = d; this.fwd = u; this.lat = v; this.speed = Math.hypot(this.vx, this.vz); this.brake = brk; this.thr = gas; const whirl = Math.sign(drive) * this.slip * 6; this.spin += (u + (fr > .5 ? whirl : 0)) / RW * h; this.spinR += (inp.hand ? 0 : (u + (fr > .5 ? 0 : whirl)) / RW) * h;
   }
-  push(nx, nz, depth, cx, cz, e = .1, mass = 1) {      // resolve one contact; n points out of the obstacle
-    const { M, IZ } = this.k; this.x += nx * depth; this.z += nz * depth; const rx = cx - this.x, rz = cz - this.z, vx = this.vx + this.r * rz, vz = this.vz - this.r * rx, vn = vx * nx + vz * nz; if (vn >= 0) return 0; const cr = rz * nx - rx * nz, j = -(1 + e) * vn / (1 + cr * cr * M / IZ) * mass, tx = -nz, tz = nx, vt = vx * tx + vz * tz, f = clamp(-vt * .25, -j * .35, j * .35); this.vx += nx * j + tx * f; this.vz += nz * j + tz * f; this.r += clamp((cr * j + (rz * tx - rx * tz) * f) * M / IZ, -2.2, 2.2); this.scrape = Math.max(this.scrape, Math.abs(vt)); this.hitK = Math.max(this.hitK, -vn); return -vn;
-  }
-  collide(cars, traffic) {
-    const { w, half: HALF, circ: CIRC } = this, C = w.C, high = this.y - C.ground(this.x, this.z) > 2.5, f = {}; this.contact = null;
-    for (const o of CIRC) {
-      let cx = this.x + this.dx * o, cz = this.z + this.dz * o;
-      if (!high) for (const [map, R] of [[w.walls, HALF], [w.posts, HALF], [w.shore, HALF]]) for (let i = Math.floor((cx - 1.8) / 16); i <= Math.floor((cx + 1.8) / 16); i++) for (let j = Math.floor((cz - 1.8) / 16); j <= Math.floor((cz + 1.8) / 16); j++) for (const s of map.get(i * 8192 + j) || []) {
-        const post = map === w.posts, shore = map === w.shore; if (shore && this.deck) continue; let [ex, ez] = post ? [cx - s[0], cz - s[1]] : near(cx, cz, s[0], s[1], s[2], s[3]), d = Math.hypot(ex, ez); const q = post ? R + s[2] : R; if (d >= q || d < 1e-4) continue; const past = !post && (s[2] - s[0]) * ez - (s[3] - s[1]) * ex > 0; if (past && shore) d = -d; else if (past && d > .5) continue; const k = this.push(ex / d, ez / d, q - d, cx - ex / d * HALF, cz - ez / d * HALF); if (k) this.contact = [cx - ex, cz - ez, k]; cx = this.x + this.dx * o; cz = this.z + this.dz * o; }
-      w.floor(cx, cz, this.y, f); if (f.deck) { const d = f.deck, l = Math.hypot(d[3] - d[0], d[4] - d[1]), rx = -(d[4] - d[1]) / l, rz = (d[3] - d[0]) / l; if (d[8] && f.lat < -d[6] + HALF) { this.push(rx, rz, HALF - d[6] - f.lat, cx - rx * HALF, cz - rz * HALF); this.contact = [cx - rx, cz - rz, 1]; } else if (d[9] && f.lat > d[7] - HALF) { this.push(-rx, -rz, f.lat - d[7] + HALF, cx + rx * HALF, cz + rz * HALF); this.contact = [cx + rx, cz + rz, 1]; } }
-    }
-    for (const c of cars) { if (Math.abs(c.x - this.x) > 11 || Math.abs(c.z - this.z) > 11 || Math.abs(c.y - this.y) > 2.5) continue; const sx = Math.sin(c.yaw), sz = Math.cos(c.yaw), hl = c.len / 2 - c.half, m = Math.max(1, Math.round(hl / c.half)); let best = 0, bn = null; for (const o of CIRC) for (let i = -m; i <= m; i++) { const px = this.x + this.dx * o, pz = this.z + this.dz * o, qx = c.x + sx * hl * i / m, qz = c.z + sz * hl * i / m, ex = px - qx, ez = pz - qz, d = Math.hypot(ex, ez), pen = HALF + c.half - d; if (pen > best && d > 1e-3) { best = pen; bn = [ex / d, ez / d, qx + ex / d * c.half, qz + ez / d * c.half]; } }
-      if (!bn) continue; const [nx, nz, qx, qz] = bn, heavy = c.half > 1.1 || c.parked, cv = c.v || 0; this.vx -= sx * cv; this.vz -= sz * cv; const k = this.push(nx, nz, best * (heavy ? 1 : .7), qx, qz, .18, heavy ? 1 : .55); this.vx += sx * cv; this.vz += sz * cv; if (!heavy) { c.hx = (c.hx || 0) - nx * best * .3; c.hz = (c.hz || 0) - nz * best * .3; } if (k > .4 && !heavy) traffic.bump(c, -nx, -nz, k, ((qx - c.x) * nz - (qz - c.z) * nx) * k * -.12); else if (k > .4 && c.type !== 'tram' && !c.parked) c.hurt = 2.5; if (k) this.contact = [qx, qz, k]; }
-  }
   // how far a wheel drops into the ground: a tyre is too big to touch the bottom of a narrow crack
   tread(x, z) { const f = this.w.C.relief, d = .1; return f ? Math.max(f(x, z), f(x + this.dx * d, z + this.dz * d), f(x - this.dx * d, z - this.dz * d)) : 0; }
   // springs: wheels follow the surface, the body floats above them
@@ -87,7 +88,8 @@ export class Player {
     const up = (e[0] + e[1] + e[2] + e[3]) / 4, nod = -(e[0] + e[1] - e[2] - e[3]) / 2 / (A + B), lean = (e[0] + e[2] - e[1] - e[3]) / 4 / t, o = was, rate = 1 / Math.max(dt, .008), dU = (up - (o[0] + o[1] + o[2] + o[3]) / 4) * rate, dN = (nod + (o[0] + o[1] - o[2] - o[3]) / 2 / (A + B)) * rate, dL = (lean - (o[0] + o[2] - o[1] - o[3]) / 4 / t) * rate;
     for (let k = 0, h = dt / 3; k < 3; k++) { this.pv += ((nod - this.ax * .0052 - this.pitch) * 95 - (this.pv - dN * .5) * 11) * h; this.pitch += this.pv * h; this.rv += ((lean + this.ay * .0062 - this.roll) * 90 - (this.rv - dL * .5) * 10) * h; this.roll += this.rv * h; this.hv += ((up - this.heave) * 110 - (this.hv - dU) * 7) * h; this.heave += this.hv * h; }
     // harbour
-    const dry = (x, z) => C.land[Math.floor((z - C.play[1]) / 2) * C.map[0] + Math.floor((x - C.play[0]) / 2)], wet = !this.deck && C.inPlay(this.x, this.z, 5) && this.y < 3 && !dry(this.x, this.z) && ![-1.7, 1.7].some((o) => dry(this.x + o, this.z) || dry(this.x, this.z + o));     // the shore map is 2 m coarse if (wet || this.sink) { this.sink += dt; this.y -= dt * 1.3; this.pitch = this.sink * .16; }
+    const dry = (x, z) => C.land[Math.floor((z - C.play[1]) / 2) * C.map[0] + Math.floor((x - C.play[0]) / 2)], wet = !this.deck && C.inPlay(this.x, this.z, 5) && this.y < 3 && !dry(this.x, this.z) && ![-1.7, 1.7].some((o) => dry(this.x + o, this.z) || dry(this.x, this.z + o));     // the shore map is 2 m coarse
+    if (wet || this.sink) { this.sink += dt; this.y -= dt * 1.3; this.pitch = this.sink * .16; }
     for (const [k, lo, hi] of [['x', C.play[0] + 14, C.play[0] + C.play[2] - 14], ['z', C.play[1] + 14, C.play[1] + C.play[3] - 14]]) if (this[k] < lo || this[k] > hi) { this[k] = clamp(this[k], lo, hi); this['v' + k] *= -.2; }
   }
 }

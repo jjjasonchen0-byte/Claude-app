@@ -61,11 +61,12 @@ export class Traffic {
       const a = R() * 6.283, d = Math.sqrt(near * near + R() * (far * far - near * near)), c = roads.spots.get(key(px + Math.cos(a) * d, pz + Math.sin(a) * d)); if (!c) continue; const [t, s0, x, z] = c[R() * c.length | 0], e = Math.hypot(x - px, z - pz); if (e < near || e > far || R() > [1, .8, 1, .8, 1, .8, 1, .7, .8, .6, .35, .22, .06][t.cls]) continue;
       if (!this.first && e < 170 && this.sees(x, z)) continue; if (t.cars.some((c) => Math.abs(c.s - s0) < 13 + c.len / 2)) continue;
       let m = inTraffic(R()); if (m.L > 7 && (t.cls > 8 || t.len < 22 || t.l)) m = MODELS.mazda3h; const v = this.pool.pop() || {}, col = m.paint || (m.van || m.box && R() < .8 ? [.80, .80, .79] : this.paint(R())), q = roads.at(t, s0);
-      Object.assign(v, { type: m.id, len: m.L, wb: m.wb, front: m.fo, half: m.half, big: !!(m.big || m.van), seg: t, s: s0, v: t.v * .6, a: 0, x: q.x, z: q.z, y: q.y, dx: q.dx, dz: q.dz, rx: q.x - q.dx * m.wb, rz: q.z - q.dz * m.wb, yaw: Math.atan2(q.dx, q.dz), pitch: 0, roll: 0, steer: 0, spin: 0, r: col[0], g: col[1], b: col[2], keen: .82 + R() * .26, next: null, go: false, wait: 0, still: 0, brake: false, left: false, right: false, seed: R(), hx: 0, hz: 0, hyaw: 0, ux: 0, uz: 0, uyaw: 0, hurt: 0, cross: 0 });
+      Object.assign(v, { type: m.id, len: m.L, wb: m.wb, front: m.fo, half: m.half, big: !!(m.big || m.van), seg: t, s: s0, v: t.v * .6, a: 0, x: q.x, z: q.z, y: q.y, dx: q.dx, dz: q.dz, rx: q.x - q.dx * m.wb, rz: q.z - q.dz * m.wb, yaw: Math.atan2(q.dx, q.dz), pitch: 0, roll: 0, steer: 0, spin: 0, r: col[0], g: col[1], b: col[2], keen: .82 + R() * .26, next: null, go: false, wait: 0, still: 0, brake: false, left: false, right: false, seed: R(), hx: 0, hz: 0, hyaw: 0, hurt: 0, cross: 0, body: null, wreck: false, harm: 0, slot: 0 });
       this.pick(v); t.cars.push(v); this.cars.push(v); return true;
     } return false;
   }
-  drop(v) { const c = v.seg.cars, i = c.indexOf(v); if (i >= 0) c.splice(i, 1); v.next?.held?.delete(v); this.cars.splice(this.cars.indexOf(v), 1); this.pool.push(v); }
+  leave(v) { const c = v.seg.cars, i = c.indexOf(v); if (i >= 0) c.splice(i, 1); v.next?.held?.delete(v); }
+  drop(v) { this.leave(v); v.body = null; v.slot = 0; this.cars.splice(this.cars.indexOf(v), 1); this.pool.push(v); }
   pick(v) { const o = v.seg.out; if (!o.length) { v.next = null; return; } let w = 0; const f = (t) => (Math.abs(t.ang) > .6 ? 1 : 3) * (t.to.cls > 10 ? .3 : 1) * (v.len > 7 && (t.to.cls > 9 || Math.abs(t.ang) > 1.9) ? .02 : 1) * (Math.abs(t.ang) > 2.6 ? .1 : 1); for (const t of o) w += f(t); let r = this.R() * w; for (const t of o) if ((r -= f(t)) <= 0) { v.next = t; return; } v.next = o[0]; }
   clear(v, t, d) {                                             // may v drive into turn t, whose start is d metres away?
     const { roads } = this, a = t.from, L = roads.light(a.j, a.phase); if (L === 2 || L === 1 && v.v * v.v / 6 < d) return false;
@@ -82,6 +83,7 @@ export class Traffic {
     if (this.first) for (let i = 0; i < this.max * 3 && cars.length < this.max; i++) this.spawn(px, pz); else if (cars.length < this.max) this.spawn(px, pz); this.first = false;
     for (let i = cars.length - 1; i >= 0; i--) {
       const v = cars[i], seg = v.seg, pd = Math.hypot(v.x - px, v.z - pz); if (pd > 330 || !v.next && v.s > seg.len - 2 || v.still > 45 && !this.sees(v.x, v.z) && pd > 60) { this.drop(v); continue; }
+      if (v.body || v.wreck) { v.still = v.wreck ? v.still + dt : 0; if (v.body && v.seg.cars.includes(v)) { roads.at(seg, v.s, out); v.s = clamp(v.s + (v.body.vx * out.dx + v.body.vz * out.dz) * dt, 0, seg.len - .05); } continue; }      // crash.js moves it; its place in the lane goes along
       let want = seg.v * v.keen, gap = 1e9, vl = 0; const nose = v.s + v.front, look = 12 + v.v * 3.2;
       if (seg.lane) { const t = v.next, d = seg.len - nose - .3; if (t) { want = Math.min(want, Math.sqrt(t.v * t.v + 2 * 1.9 * Math.max(0, d))); if (!v.go && d < Math.max(5, v.v * v.v / 4.2 + 3)) { if (this.clear(v, t, Math.max(d, 0))) { v.go = true; t.held.add(v); } else if (d > -v.front - 1) { gap = Math.max(d, .01); } } } }
       for (const c of seg.cars) if (c !== v && c.s > v.s) { const g = c.s - c.len + c.front - nose; if (g < gap) { gap = Math.max(g, .01); vl = c.v; } }
@@ -96,7 +98,7 @@ export class Traffic {
       // the front axle follows the lane, the rear axle trails it
       roads.at(v.seg, v.s, out); v.dx = out.dx; v.dz = out.dz; let ex = out.x - v.rx, ez = out.z - v.rz; const l = Math.hypot(ex, ez) || 1; ex /= l; ez /= l; v.rx = out.x - ex * v.wb; v.rz = out.z - ez * v.wb; v.steer = clamp(Math.atan2(out.dx * ez - out.dz * ex, out.dx * ex + out.dz * ez), -.6, .6);
       const back = roads.C.ground(v.rx, v.rz), yb = v.seg.up ? out.y - (v.seg.P.p.length ? this.grade(v) * v.wb : 0) : back; const mid = v.len / 2 - v.front; v.x = out.x - ex * mid; v.z = out.z - ez * mid; v.y = out.y + (yb - out.y) * mid / v.wb; v.pitch = -Math.atan2(out.y - yb, v.wb) + clamp(v.a * -.004, -.02, .03); if (roads.C.relief && !v.seg.up && Math.hypot(v.x - px, v.z - pz) < 90) { const f = roads.C.relief(out.x, out.z), b = roads.C.relief(v.rx, v.rz), k = Math.min(1, dt * 16); v.bf = (v.bf || 0) + (f - (v.bf || 0)) * k; v.bb = (v.bb || 0) + (b - (v.bb || 0)) * k; v.y += (v.bf + v.bb) / 2; v.pitch -= (v.bf - v.bb) / v.wb; } v.yaw = Math.atan2(ex, ez);
-      if (v.hurt > 0 || v.hx || v.hz || v.hyaw) { const k = Math.exp(-dt * 2.2), q = v.hurt > 0 ? 0 : 1.1; v.ux *= k; v.uz *= k; v.uyaw *= k; v.hx += (v.ux - v.hx * q) * dt; v.hz += (v.uz - v.hz * q) * dt; v.hyaw += (v.uyaw - v.hyaw * q) * dt; if (v.hurt <= 0 && Math.abs(v.hx) + Math.abs(v.hz) + Math.abs(v.hyaw) < .02) v.hx = v.hz = v.hyaw = v.ux = v.uz = v.uyaw = 0; v.x += v.hx; v.z += v.hz; v.yaw += v.hyaw; }
+      if (v.hx || v.hz || v.hyaw) { const k = Math.exp(-v.v * dt * .22); v.hx *= k; v.hz *= k; v.hyaw *= k; if (Math.abs(v.hx) + Math.abs(v.hz) + Math.abs(v.hyaw) < .02) v.hx = v.hz = v.hyaw = 0; v.x += v.hx; v.z += v.hz; v.yaw += v.hyaw; }      // back into the lane as it drives
     }
     for (const t of this.trams) {
       const P = t.P, n = t.parts.length, L = n * 13.2, pos = (s) => { const q = P.at(clamp(t.rev ? P.length - s : s, 0, P.length)); if (t.rev) { q.dx = -q.dx; q.dz = -q.dz; } return q; }; let want = 11, stop = 1e9;
@@ -108,8 +110,12 @@ export class Traffic {
     }
   }
   grade(v) { const o = this.g ||= {}, s = v.s; this.roads.at(v.seg, Math.max(0, s - 1.5), o); const y = o.y; this.roads.at(v.seg, Math.min(v.seg.len, s + 1.5), o); return (o.y - y) / 3; }
-  // the player hit car v with impulse direction (nx, nz) and closing speed k
-  bump(v, nx, nz, k, spin) { v.ux += nx * k * .5; v.uz += nz * k * .5; v.uyaw += clamp(spin, -1.4, 1.4); v.hurt = Math.max(v.hurt, 2.5 + k * .3); v.v *= .3; }
+  // after a crash: how far is v from its lane, and can it drive on from where it stands? Then the rest of the way is an offset that shrinks as it drives
+  off(v) { const o = this.g ||= {}; this.roads.at(v.seg, v.s, o); return Math.abs((v.x - o.x) * -o.dz + (v.z - o.z) * o.dx); }
+  rejoin(v) {
+    const o = this.g ||= {}, { roads } = this; if (!v.seg.cars.includes(v)) return false; roads.at(v.seg, v.s, o); let turn = v.yaw - Math.atan2(o.dx, o.dz); turn -= Math.round(turn / 6.28319) * 6.28319; if (Math.abs(turn) > .9 || this.off(v) > 3.2) return false;
+    const mid = v.len / 2 - v.front; v.dx = o.dx; v.dz = o.dz; v.rx = o.x - o.dx * v.wb; v.rz = o.z - o.dz * v.wb; v.hx = v.x - (o.x - o.dx * mid); v.hz = v.z - (o.z - o.dz * mid); v.hyaw = turn; v.v = 0; v.a = 0; v.go = false; return true;
+  }
 }
 
 // ---------------------------------------------------------------- people

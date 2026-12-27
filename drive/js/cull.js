@@ -8,7 +8,7 @@ export class Horizon {
   constructor(C) { this.C = C; this.s = new Float32Array(N * K).fill(-9); this.next = 0; this.eye = new THREE.Vector3(1e9, 0, 0); this.hidden = 0; }
   update(eye) {
     const jump = eye.distanceToSquared(this.eye) > 25; this.eye.copy(eye);
-    const { C, s } = this, top = C.A.top, [w, h, cell] = C.map, ox = (eye.x - C.play[0]) / cell, oz = (eye.z - C.play[1]) / cell, n = jump ? N : N / 4;
+    const { C, s } = this, top = C.A.top, [w, h, cell] = C.map, ox = (eye.x - C.play[0]) / cell, oz = (eye.z - C.play[1]) / cell, n = jump ? N : N / 8;
     for (let k = 0; k < n; k++, this.next = (this.next + 1) % N) {
       const a = this.next / N * 2 * Math.PI, dx = Math.cos(a) / cell, dz = Math.sin(a) / cell; let m = -9, d = 4;
       for (let r = 0; r < K; r++) {
@@ -25,6 +25,20 @@ export class Horizon {
     for (let i = Math.floor(a - w); i <= a + w; i++) if (this.s[((i % N + N) % N) * K + k] < t) return true;
     return false;
   }
+}
+
+// Coarser copies of a mesh, made when it loads: its corners are gathered in cells of a given size and what is left of its triangles goes behind the full ones, in the same index.
+//   shadow: cell for the shadow map, whose texels are 4 to 7 cm wide, so finer shapes than that are wasted on it
+//   far: cell for a view from outside, where triangles smaller than a pixel cost a card up to four times their share. Corners that face different ways stay apart, so edges stay sharp
+// mesh.userData.thin(true) switches to the far copy
+export function coarse(mesh, { shadow = 0, far = 0 }) {
+  const g = mesh.geometry, { position: P, normal: N } = g.attributes; if (!g.userData.parts) {
+    const I = g.index.array, n = g.index.count, r = (v, cell) => Math.round(v / cell) + 2048, cut = (cell, edges) => {
+      const at = new Map(), to = new Uint32Array(P.count), out = []; for (let i = 0; i < P.count; i++) { let k = (r(P.getX(i), cell) * 4096 + r(P.getY(i), cell)) * 4096 + r(P.getZ(i), cell); if (edges) k = k * 125 + (Math.round(N.getX(i) * 2) + 2) * 25 + (Math.round(N.getY(i) * 2) + 2) * 5 + Math.round(N.getZ(i) * 2) + 2; const o = at.get(k); if (o === undefined) at.set(k, to[i] = i); else to[i] = o; }
+      for (let i = 0; i < n; i += 3) { const a = to[I[i]], b = to[I[i + 1]], c = to[I[i + 2]]; if (a !== b && b !== c && a !== c) out.push(a, b, c); } return out;
+    }, low = shadow ? cut(shadow) : [], mid = far ? cut(far, true) : [], all = new I.constructor(n + mid.length + low.length); all.set(I); all.set(mid, n); all.set(low, n + mid.length); g.setIndex(new THREE.BufferAttribute(all, 1)); g.userData.parts = [[0, n], far ? [n, mid.length] : [0, n], [n + mid.length, low.length]];
+  }
+  const [full, less, dark] = g.userData.parts; let now = full; mesh.userData.thin = (on) => { now = on ? less : full; g.setDrawRange(...now); }; mesh.userData.thin(false); if (shadow) { mesh.onBeforeShadow = () => g.setDrawRange(...dark); mesh.onAfterShadow = () => g.setDrawRange(...now); }
 }
 
 const frustum = new THREE.Frustum(), pm = new THREE.Matrix4(), ball = new THREE.Sphere();

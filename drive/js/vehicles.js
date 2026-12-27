@@ -14,7 +14,8 @@ export class Vehicles extends THREE.Group {
   begin() { this.fleet.begin(); this.blob.count = this.pool.count = 0; }
   shadow(x, y, z, yaw, w, l, pitch = 0) { const b = this.blob; if (b.count >= b.instanceMatrix.count) return; this.R.makeRotationFromEuler(this.e.set(pitch, yaw, 0)).scale(new THREE.Vector3(w, 1, l)).setPosition(x, y + .03, z); b.setMatrixAt(b.count++, this.R); }
   // v: { type, x, y, z, yaw, pitch, roll, r, g, b, brake, left, right, head, steer, spin, seed }
-  put(v, dist) { const t = MODELS[v.type]; this.fleet.put(v, dist); if (dist < 140) this.shadow(v.x, v.y, v.z, v.yaw, t.W * 1.22, t.L * 1.1, v.pitch || 0); this.beam(v, t, dist); }
+  // off screen only its shadow and the light of its lamps can show, and the simplest shape will do for those
+  put(v, dist, seen = true) { const t = MODELS[v.type]; this.fleet.put(v, seen ? dist : 1e3); if (dist < 140) this.shadow(v.x, v.y, v.z, v.yaw, t.W * 1.22, t.L * 1.1, v.pitch || 0); this.beam(v, t, dist); }
   beam(v, t, dist) {
     if (v.head && dist < 160 && this.pool.count < this.pool.instanceMatrix.count) { const c = Math.cos(v.yaw), s = Math.sin(v.yaw), d = t.L / 2 + 8.4, y = v.y - Math.sin(v.pitch || 0) * d; this.R.makeRotationFromEuler(this.e.set(v.pitch || 0, v.yaw + Math.PI, 0)).scale(new THREE.Vector3(10 * t.W * .38, 1, 17)).setPosition(v.x + s * d, y + .05, v.z + c * d); this.pool.setMatrixAt(this.pool.count++, this.R); }
   }

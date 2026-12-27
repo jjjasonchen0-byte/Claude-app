@@ -1,15 +1,16 @@
 import * as THREE from 'three';
 import { CITY } from './gpu.js';
 import { clamp } from './data.js';
+import { CRUSHED } from './crash.js';
 // What the streets do to the car. Mud, dust and rain are layers inside the car's own materials, not decals:
 // each wheel checks what it stands on, the amounts rise, a mask painted into the mesh turns them into dirt, and it stays until it is washed.
-const U = { gMud: { value: 0 }, gDust: { value: 0 }, gRain: { value: 0 }, gFlow: { value: 0 } }, ss = THREE.MathUtils.smoothstep;
+const U = { gMud: { value: 0 }, gDust: { value: 0 }, gRain: { value: 0 }, gFlow: { value: 0 }, gDents: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 0, 0)) } }, ss = THREE.MathUtils.smoothstep;
 // the painted mask: x how readily mud sticks here, y 1 on the wheels
 export function mask(x, y, z, wheel, arches = [1.36, -1.44], tail = -2.39) {
   if (wheel) return 1; let m = .75 * (1 - ss(y, .12, .95)); for (const w of arches) { const d = Math.hypot(z - w, y - .38); m += .55 * (1 - ss(d, .42, .8)); if (z < w) m += .3 * (1 - ss(w - z, .4, 1.3)) * (1 - ss(y, .3, .8)); } return Math.min(1, m + (z < tail + .49 ? .4 * (1 - ss(y, .35, 1.05)) : 0));
 }
 const PARS = /* glsl */`
-uniform float gMud, gDust, gRain, gFlow; uniform highp mat3 normalMatrix; varying vec3 vG, vGn; varying float vGm; float gDirt = 0., gWet = 0.; vec3 gBump = vec3(0.);
+uniform float gMud, gDust, gRain, gFlow; uniform highp mat3 normalMatrix; varying vec3 vG, vGn; varying float vGm, vDent; float gDirt = 0., gWet = 0.; vec3 gBump = vec3(0.);
 // rain sitting in beads: xy lean of the surface, z cover
 vec3 beads(vec2 p, float n, float amt){ vec2 q = p*n, i = floor(q), f = fract(q) - .5, h = h22(i); float w = max(fwidth(q.x), fwidth(q.y)), a = fract(h.x*7. + gFlow*(.05 + .12*h.y)), r = (.14 + .26*h.y)*step(fract(h.x*3.7), amt)*smoothstep(0., .1, a)*smoothstep(1., .85, a); vec2 d = f - (h22(i + 7.) - .5)*.36; float l = length(d), m = smoothstep(r, r*.55, l)*step(.01, r)*smoothstep(.6, .2, w); return vec3(d/max(r, .05)*m, m); }
 // …and running off in threads
@@ -21,15 +22,18 @@ const LAYER = /* glsl */`{
   float reach = gMud*vGm*1.5 + (n.r - .5)*.75*smoothstep(0., .25, gMud) + (f.r - .5)*.45 + (k.r - .5)*.4, mud = smoothstep(.47, .60, reach); mud = max(mud, smoothstep(.80, .84, k.r*.62 + f.g*.5)*smoothstep(.05, .5, gMud*(vGm + .35))); float film = clamp(gMud*vGm*.55, 0., .5);
   float dust = clamp(gDust*(.25 + .55*up + .45*vGm)*(.55 + .9*n.r), 0., .82)*(1. - .8*gRain);
   vec3 mc = mix(vec3(.17,.122,.078), vec3(.055,.038,.024), max(gRain, .1 + .7*smoothstep(.3, .7, n.g + f.r - .5)))*(.45 + .55*g.b + .5*k.r); gDirt = max(max(mud, film), dust);
+  // torn paint and broken glass where it was hit
+  if(vDent > .02){ float w = smoothstep(.05, .2, vDent + (f.r - .5)*.12); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.09,.088,.085), w*.75*step(.45, k.g)); diffuseColor.a = mix(diffuseColor.a, .9, w*step(diffuseColor.a, .9)*step(.5, k.r)); }
   diffuseColor.rgb = mix(mix(mix(diffuseColor.rgb, vec3(.33,.28,.215), dust), mc, film), mc, mud); diffuseColor.a = mix(diffuseColor.a, 1., gDirt*.96);
   vec2 hn = (g.rg - .5)*1.1*mud*smoothstep(.02, .004, fwidth(p.x)); gBump = normalMatrix*(a.y > max(a.x, a.z) ? vec3(hn.x, 0., hn.y) : a.x > a.z ? vec3(0., hn.y, hn.x) : vec3(hn.x, hn.y, 0.));
   if(gRain > .01){ vec3 b = beads(p, 118., gRain*.6) + beads(p + 3.1, 64., gRain*.28); if(up < .85) b += threads(a.x > a.z ? vG.zy : vec2(vG.x, vG.y - vG.z*.6), gRain); else b += threads(vec2(vG.x, -vG.z), gRain*.3); b *= .7 - .5*mud; gWet = min(b.z, 1.);
     vec3 o = a.y > max(a.x, a.z) ? vec3(b.x, 0., b.y) : a.x > a.z ? vec3(0., b.y, b.x) : vec3(b.x, b.y, 0.); gBump += normalMatrix*o*.55; diffuseColor.rgb *= 1. - .25*gRain*gDirt; diffuseColor.a = mix(diffuseColor.a, max(diffuseColor.a, .34), gWet*.6); }
 }`;
-const at = { map_fragment: LAYER, roughnessmap_fragment: 'roughnessFactor = mix(mix(roughnessFactor, mix(.93, .42, gRain), gDirt), .06, gWet);', metalnessmap_fragment: 'metalnessFactor *= 1. - gDirt;', normal_fragment_maps: 'normal = normalize(normal + gBump);', clearcoat_normal_fragment_maps: '#ifdef USE_CLEARCOAT\nclearcoatNormal = normalize(clearcoatNormal + gBump);\n#endif', emissivemap_fragment: 'totalEmissiveRadiance *= 1. - .8*gDirt;', lights_physical_fragment: '#ifdef USE_CLEARCOAT\nmaterial.clearcoat *= 1. - gDirt;\n#endif' };
+const at = { map_fragment: LAYER, roughnessmap_fragment: 'roughnessFactor = mix(mix(roughnessFactor, mix(.93, .42, gRain), gDirt), .06, gWet);', metalnessmap_fragment: 'metalnessFactor *= 1. - gDirt;', normal_fragment_maps: 'if(vDent > .01){ vec3 fn = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))); normal = normalize(mix(normal, dot(fn, normal) < 0. ? -fn : fn, min(.85, vDent*7.))); } normal = normalize(normal + gBump);', clearcoat_normal_fragment_maps: '#ifdef USE_CLEARCOAT\nclearcoatNormal = normalize(mix(clearcoatNormal, normal, min(1., vDent*7.)) + gBump);\n#endif', emissivemap_fragment: 'totalEmissiveRadiance *= (1. - .8*gDirt)*(1. - smoothstep(.10, .16, vDent));', lights_physical_fragment: '#ifdef USE_CLEARCOAT\nmaterial.clearcoat *= 1. - gDirt;\n#endif' };
 const after = (src, k, code) => { const inc = `#include <${k}>`; if (!src.includes(inc)) throw new Error('grime: no ' + inc); return src.replace(inc, () => inc + '\n' + code); };
+export const DENTS = U.gDents;
 export function dirty(m) {
-  m.onBeforeCompile = (s) => { Object.assign(s.uniforms, CITY, U); s.vertexShader = after(after('attribute float aGrime; varying vec3 vG, vGn; varying float vGm;\n' + s.vertexShader, 'begin_vertex', 'vG = position; vGm = aGrime;'), 'beginnormal_vertex', 'vGn = normal;'); let f = after(s.fragmentShader, 'clipping_planes_pars_fragment', PARS); for (const k in at) f = after(f, k, at[k]); s.fragmentShader = f; };
+  m.onBeforeCompile = (s) => { Object.assign(s.uniforms, CITY, U); s.vertexShader = after(after(CRUSHED + 'uniform vec4 gDents[6]; attribute float aGrime, aBody; varying vec3 vG, vGn; varying float vGm, vDent;\n' + s.vertexShader, 'begin_vertex', 'vG = position; vGm = aGrime; vDent = 0.; if(aBody > .5){ vec3 d = vec3(0.); for(int i = 0; i < 6; i++) d += crushed(position, gDents[i]); transformed += d; vDent = length(d); }'), 'beginnormal_vertex', 'vGn = normal;'); let f = after(s.fragmentShader, 'clipping_planes_pars_fragment', PARS); for (const k in at) f = after(f, k, at[k]); s.fragmentShader = f; };
   m.customProgramCacheKey = () => 'grime'; m.needsUpdate = true;
 }
 
