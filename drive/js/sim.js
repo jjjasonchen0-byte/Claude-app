@@ -60,7 +60,7 @@ export class Traffic {
     const { roads, R } = this, near = this.first ? 14 : 70, far = 270; for (let k = 0; k < 12; k++) {
       const a = R() * 6.283, d = Math.sqrt(near * near + R() * (far * far - near * near)), c = roads.spots.get(key(px + Math.cos(a) * d, pz + Math.sin(a) * d)); if (!c) continue; const [t, s0, x, z] = c[R() * c.length | 0], e = Math.hypot(x - px, z - pz); if (e < near || e > far || R() > [1, .8, 1, .8, 1, .8, 1, .7, .8, .6, .35, .22, .06][t.cls]) continue;
       if (!this.first && e < 170 && this.sees(x, z)) continue; if (t.cars.some((c) => Math.abs(c.s - s0) < 13 + c.len / 2)) continue;
-      let m = inTraffic(R()); if (m.L > 7 && (t.cls > 8 || t.len < 22 || t.l)) m = MODELS.corolla; const v = this.pool.pop() || {}, col = m.paint || (m.bus ? [.80, .84, .88] : m.van || m.box && R() < .8 ? [.80, .80, .79] : this.paint(R())), q = roads.at(t, s0);
+      let m = inTraffic(R()); if (m.L > 7 && (t.cls > 8 || t.len < 22 || t.l)) m = MODELS.mazda3h; const v = this.pool.pop() || {}, col = m.paint || (m.bus ? [.80, .84, .88] : m.van || m.box && R() < .8 ? [.80, .80, .79] : this.paint(R())), q = roads.at(t, s0);
       Object.assign(v, { type: m.id, len: m.L, wb: m.wb, front: m.fo, half: m.half, big: !!(m.big || m.van), seg: t, s: s0, v: t.v * .6, a: 0, x: q.x, z: q.z, y: q.y, dx: q.dx, dz: q.dz, rx: q.x - q.dx * m.wb, rz: q.z - q.dz * m.wb, yaw: Math.atan2(q.dx, q.dz), pitch: 0, roll: 0, steer: 0, spin: 0, r: col[0], g: col[1], b: col[2], keen: .82 + R() * .26, next: null, go: false, wait: 0, still: 0, brake: false, left: false, right: false, seed: R(), hx: 0, hz: 0, hyaw: 0, ux: 0, uz: 0, uyaw: 0, hurt: 0, cross: 0 });
       this.pick(v); t.cars.push(v); this.cars.push(v); return true;
     } return false;
