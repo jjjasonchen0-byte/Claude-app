@@ -1,0 +1,85 @@
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+// Loads assets/city.bin. Metres: x east, z south, y up. Format notes: tools/city.py
+const TYPES = { i2: Int16Array, u1: Uint8Array, u2: Uint16Array, i4: Int32Array };
+
+export async function fetchBytes(url, onBytes) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`${url}: ${r.status}`);
+  if (!r.body) { const b = await r.arrayBuffer(); onBytes?.(b.byteLength); return b; }
+  const parts = []; let n = 0;
+  for (const rd = r.body.getReader(); ;) {
+    const { done, value } = await rd.read(); if (done) break;
+    parts.push(value); n += value.length; onBytes?.(value.length);
+  }
+  const out = new Uint8Array(n); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; }
+  return out.buffer;
+}
+
+// zlib of [u32 json length][json][arrays]; codecs are described in tools/pack.mjs
+export async function loadCity(onBytes) {
+  const z = await fetchBytes('assets/city.bin', onBytes);
+  const bin = await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer();
+  await MeshoptDecoder.ready;
+  const n = new Uint32Array(bin, 0, 1)[0], C = JSON.parse(new TextDecoder().decode(new Uint8Array(bin, 4, n)));
+  return makeCity(C, bin.slice(4 + n));
+}
+
+const zig = (v) => v >>> 1 ^ -(v & 1);
+const DECODE = {
+  terrain(b, w) { const n = b.length / 2, q = new Int32Array(n), o = new Int16Array(n); for (let i = 0; i < n; i++) { const x = i % w; q[i] = zig(b[i] | b[i + n] << 8) + (x ? q[i - 1] : 0) + (i >= w ? q[i - w] : 0) - (x && i >= w ? q[i - w - 1] : 0); o[i] = q[i] * 4; } return o; },
+  vertices(b, n) { const o = new Uint16Array(n * 2); MeshoptDecoder.decodeVertexBuffer(new Uint8Array(o.buffer), n, 4, b); return o; },
+  indices(b, n) { const o = new Uint32Array(n); MeshoptDecoder.decodeIndexBuffer(new Uint8Array(o.buffer), n, 4, b); return o; },
+  outline(b) { const n = b.length / 3, o = new Int32Array(n); for (let i = 0; i < n; i++) o[i] = zig(b[i] | b[i + n] << 8 | b[i + n * 2] << 16); for (let i = 0; i < n;) { const m = o[i]; for (let j = 1; j < m; j++) for (let k = 2; k < 4; k++) o[i + j * 2 + k] += o[i + j * 2 + k - 2]; i += 2 + m * 2; } return o; },
+};
+
+// The maps below used to be 12 MB of data; they are quicker to work out than to download.
+//   top: height of the roof or ground (dm)   roadDist: distance to the kerb, or to the shore on water   green: 255 on grass
+function buildMaps(C) {
+  const { bb, bp, kerbs, quay, gv, gi, gt } = C.A, [X0, Z0] = C.play, [w, h, cell] = C.map, n = w * h, X = [];
+  const fill = (rings, f) => {                                       // even-odd scanline fill at cell centres
+    let lo = h, hi = -1; const row = (z) => (z - Z0) / cell - .5;
+    for (const q of rings) for (let i = 0, k = q.length - 1; i < q.length; k = i++) {
+      let [ax, az] = q[k], [bx, bz] = q[i]; if (az > bz) [ax, az, bx, bz] = [bx, bz, ax, az];
+      const j0 = Math.max(0, Math.ceil(row(az))), j1 = Math.min(h - 1, Math.ceil(row(bz)) - 1), m = (bx - ax) / (bz - az) * cell; if (j0 > j1) continue; if (j0 < lo) lo = j0; if (j1 > hi) hi = j1;
+      for (let j = j0, x = ax + m * (j0 - row(az)); j <= j1; j++, x += m) (X[j] ||= []).push(x);
+    }
+    for (let j = lo; j <= hi; j++) { const r = X[j]; if (!r?.length) continue; r.sort((a, b) => a - b); for (let k = 0; k + 1 < r.length; k += 2) for (let i = Math.max(0, Math.ceil((r[k] - X0) / cell - .5)), m = Math.min(w - 1, (r[k + 1] - X0) / cell - .5); i <= m; i++) f(j * w + i); r.length = 0; }
+  };
+  const top = new Uint16Array(n); for (let j = 0, i = 0; j < h; j++) for (let x = 0; x < w; x++, i++) top[i] = Math.max(0, C.ground(X0 + (x + .5) * cell, Z0 + (j + .5) * cell) * 10);
+  C.outlines = []; for (let i = 0; i < bb.length; i += 11) { const rs = []; for (let r = 0, o = bb[i]; r < bb[i + 1]; r++) { const m = bp[o * 2], q = []; for (let k = 1; k <= m; k++) q.push([bp[(o + k) * 2] / 12 - 300 + X0, bp[(o + k) * 2 + 1] / 12 - 300 + Z0]); rs.push(q); o += m + 1; } C.outlines.push(rs); const t = bb[i + 4]; if (bb[i + 5] !== 9) fill(rs, (c) => { if (top[c] < t) top[c] = t; }); }
+  const [tx, tz] = C.marks.tower, ti = (tx - X0) / cell | 0, tj = (tz - Z0) / cell | 0; for (let j = -6; j < 7; j++) for (let i = -6; i < 7; i++) { const c = (tj + j) * w + ti + i; top[c] = Math.max(top[c], Math.abs(i) < 3 && Math.abs(j) < 3 ? 2500 : 600); }
+  // exact distance to the nearest kerb within 8 m, positive on the road
+  const near = new Float32Array(n).fill(8), road = new Uint8Array(n), land = new Uint8Array(n), shore = new Float32Array(n).fill(16);
+  const spread = (rings, d, R) => { for (const q of rings) for (let k = 0; k + 1 < q.length; k++) { const [ax, az] = q[k], [bx, bz] = q[k + 1], ex = bx - ax, ez = bz - az, l = ex * ex + ez * ez || 1; for (let j = Math.max(0, (Math.min(az, bz) - R - Z0) / cell | 0), je = Math.min(h - 1, (Math.max(az, bz) + R - Z0) / cell); j <= je; j++) for (let i = Math.max(0, (Math.min(ax, bx) - R - X0) / cell | 0), ie = Math.min(w - 1, (Math.max(ax, bx) + R - X0) / cell); i <= ie; i++) { const x = X0 + (i + .5) * cell - ax, z = Z0 + (j + .5) * cell - az; let t = (x * ex + z * ez) / l; t = t < 0 ? 0 : t > 1 ? 1 : t; const u = Math.hypot(x - ex * t, z - ez * t), c = j * w + i; if (u < d[c]) d[c] = u; } } };
+  const K = [...C.rings('kerbs', 100)], Q = [...C.rings('quay', 100)]; fill(K, (c) => { road[c] = 1; }); fill(Q, (c) => { land[c] = 1; }); spread(K, near, 8); spread(Q, shore, 16);
+  const dist = new Uint8Array(n); for (let i = 0; i < n; i++) dist[i] = Math.round(((road[i] ? Math.min(near[i], 7.9) : land[i] ? -near[i] : Math.min(shore[i], 15.8) / 2 - 8)) * 16 + 128);
+  const g = new Uint8Array(n), T = C.tile, grass = C.layers.indexOf('grass'); for (let r = 0; r < gt.length; r += 7) if (gt[r] === grass) { const ox = X0 + gt[r + 1] * T, oz = Z0 + gt[r + 2] * T, P = (i) => [ox + gv[gi[i] * 2] / 200, oz + gv[gi[i] * 2 + 1] / 200]; for (let i = gt[r + 5], e = i + gt[r + 6]; i < e; i += 3) fill([[P(i), P(i + 1), P(i + 2)]], (c) => { g[c] = 255; }); }
+  Object.assign(C.A, { top, roadDist: dist, green: g }); C.land = land;
+}
+
+export function makeCity(C, bin) {
+  const A = {}; for (const [k, [o, n, t, p]] of Object.entries(C.arrays)) A[k] = DECODE[t] ? DECODE[t](new Uint8Array(bin, o, n), p) : new TYPES[t](bin, o, n);
+  C.A = A;
+  const [X0, Z0, NX, NZ] = C.play, [WX, WZ, WNX, WNZ] = C.wide;
+  const grid = (a, x0, z0, w, h, c, half, k) => (x, z) => {        // bilinear lookup, clamped
+    let u = (x - x0) / c - half, v = (z - z0) / c - half;
+    u = u < 0 ? 0 : u > w - 1.001 ? w - 1.001 : u; v = v < 0 ? 0 : v > h - 1.001 ? h - 1.001 : v;
+    const i = u | 0, j = v | 0, o = j * w + i; u -= i; v -= j;
+    return ((a[o] * (1 - u) + a[o + 1] * u) * (1 - v) + (a[o + w] * (1 - u) + a[o + w + 1] * u) * v) * k;
+  };
+  const near = grid(A.height, X0, Z0, ...C.hgrid, 0, .01), far = grid(A.wideHeight, WX, WZ, ...C.wgrid, 0, .01);
+  C.inPlay = (x, z, m = 0) => x > X0 + m && z > Z0 + m && x < X0 + NX - m && z < Z0 + NZ - m;
+  C.ground = (x, z) => C.inPlay(x, z) ? near(x, z) : far(x, z);
+  C.rings = function* (name, k) { const a = A[name]; for (let i = 0; i < a.length;) { const n = a[i], p = []; for (let j = 0; j < n; j++) p.push([a[i + 2 + j * 2] / k, a[i + 3 + j * 2] / k]); i += 2 + n * 2; yield p; } };
+  buildMaps(C);
+  const rd = grid(A.roadDist, X0, Z0, ...C.map, .5, 1 / 16);
+  C.roadDist = (x, z) => rd(x, z) - 8;                             // + inside the road, − outside (metres)
+  C.topAt = grid(A.top, X0, Z0, ...C.map, .5, .1);
+  C.cover8 = (x, z) => { const i = (x - WX) / 8 | 0, j = (z - WZ) / 8 | 0; return x < WX || z < WZ || i >= C.cover[0] || j >= C.cover[1] ? 0 : A.cover[j * C.cover[0] + i]; };
+  return C;
+}
+
+// small deterministic random stream
+export function rng(seed) { let s = seed >>> 0 || 1; return () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+export const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+export const lerp = (a, b, t) => a + (b - a) * t;
