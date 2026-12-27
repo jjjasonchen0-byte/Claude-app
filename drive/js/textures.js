@@ -23,6 +23,13 @@ export function makeTextures(r, hi) {
   };
 }
 
+// Real roofs from aerial photos (tools/roofs.py). The file is optional: without it buildings.js draws its own
+export async function loadRoofs(bytes, size, [x, z, w, d]) {
+  const b = await bytes; if (!b) return;
+  const p = await createImageBitmap(new Blob([b], { type: 'image/webp' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none', resizeWidth: size, resizeQuality: 'high' }), t = new THREE.Texture(p); Object.assign(t, { flipY: false, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 8, needsUpdate: true, onUpdate: () => p.close() });
+  CITY.cRoof = { value: t }; CITY.cPlay = { value: new THREE.Vector4(x, z, w, d) };
+}
+
 // Photographed surfaces for the PC tiers, made by tools/mats.py: 12 materials, two pictures each, in one texture array (one texture unit)
 export async function loadPhotos(renderer, load, size) {
   const n = 24, pics = Array.from({ length: n }, (_, i) => load(`assets/mat/${String(i >> 1).padStart(2, '0')}${'ab'[i & 1]}.webp`).then((b) => createImageBitmap(new Blob([b], { type: 'image/webp' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none', resizeWidth: size, resizeHeight: size, resizeQuality: 'high' })));

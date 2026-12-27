@@ -3,7 +3,7 @@ import { fetchBytes, loadCity, clamp, lerp, rng } from './data.js';
 import { CITY } from './gpu.js';
 import { CityLight } from './light.js';
 import { Sky } from './sky.js';
-import { loadPhotos, makeTextures } from './textures.js';
+import { loadPhotos, loadRoofs, makeTextures } from './textures.js';
 import { buildGround } from './ground.js';
 import { buildBuildings } from './buildings.js';
 import { loadStreet, buildStreet } from './facades.js';
@@ -42,13 +42,13 @@ const q = TIERS[set.quality >= 0 ? set.quality : touch ? 1 : desk ? 4 : 2], STEP
 const SIZE = { map: 4609530, people: 8277690, photo: 22070520 };      // bytes in assets/, checked by tests/sim.test.mjs
 // the start-up screen: one bar for each part that is fetched, by folder, and one for the building work
 const PART = { map: ['City map', SIZE.map], photo: ['Road, stone and brick photos', q.photo ? SIZE.photo : 0], people: ['People', SIZE.people], car: [`Your ${CARS[set.ride].name}`, CARS[set.ride].bytes] }, got = {}; let steps = 0;
-const show = bars($('bars'), { ...Object.fromEntries(Object.entries(PART).filter(([, p]) => p[1]).map(([id, p]) => [id, p[0]])), build: 'Building the city' }), partOf = (u) => u.includes('/mat/') ? 'photo' : u.includes('/people') ? 'people' : /\/cars?[/.]/.test(u) ? 'car' : 'map', load = (u) => { const id = partOf(u); return fetchBytes(u, (n) => { got[id] = (got[id] || 0) + n; show(id, got[id] / PART[id][1]); }); };
+const show = bars($('bars'), { ...Object.fromEntries(Object.entries(PART).filter(([, p]) => p[1]).map(([id, p]) => [id, p[0]])), build: 'Building the city' }), partOf = (u) => /\/mat\/|roofs/.test(u) ? 'photo' : u.includes('/people') ? 'people' : /\/cars?[/.]/.test(u) ? 'car' : 'map', load = (u) => { const id = partOf(u); return fetchBytes(u, (n) => { got[id] = (got[id] || 0) + n; show(id, got[id] / PART[id][1]); }); };
 
 async function start() {
   const canvas = $('view'), renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); renderer.info.autoReset = false; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
-  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, .22, 9000), carBytes = load(CARS[set.ride].file), folk = loadPeople(load, q.people, q.faces, { floor: (x, z, y) => world.floor(x, z, y), wall: (x, z, r) => world.wall(x, z, r) }), photos = q.photo && loadPhotos(renderer, load, q.photo);
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, .22, 9000), carBytes = load(CARS[set.ride].file), folk = loadPeople(load, q.people, q.faces, { floor: (x, z, y) => world.floor(x, z, y), wall: (x, z, r) => world.wall(x, z, r) }), photos = q.photo && loadPhotos(renderer, load, q.photo), roofs = q.photo && load('assets/roofs.webp').catch(() => null);
   const C = await loadCity(load), street = await loadStreet(load, C, q.photo ? 8192 : 4096); $('pics').append(...street.photos.flatMap(([title, by, lic, url, page]) => { const a = (t, h) => Object.assign(document.createElement('a'), { textContent: t, href: h }); return ['“', a(title, page), `” by ${by}, `, a(lic, url), '. ']; })); await tick('Laying out 8,111 buildings');
-  await photos; const tex = makeTextures(renderer, q.steps > 6); CITY.cNoise.value = tex.noise; CITY.cStone.value = tex.stone; const light = new CityLight(renderer, C), sky = new Sky(renderer, tex.noise, q); light.setLamps(lampRows(C));
+  await photos; if (q.photo) await loadRoofs(roofs, q.photo * 2, C.play); $('roofs').hidden = !CITY.cRoof; const tex = makeTextures(renderer, q.steps > 6); CITY.cNoise.value = tex.noise; CITY.cStone.value = tex.stone; const light = new CityLight(renderer, C), sky = new Sky(renderer, tex.noise, q); light.setLamps(lampRows(C));
   addRelief(C); const ground = buildGround(C, tex, q.steps > 0); await tick('Raising the skyline'); const buildings = buildBuildings(C), fronts = buildStreet(C, street), marks = buildLandmarks(C), water = new Water(C, tex, q); await tick('Planting 9,373 trees'); const trees = buildTrees(renderer, C, q), roads = new Roads(C); await tick('Hanging 2,085 shop signs'); const props = buildProps(C, roads, tex, q), ferries = buildFerries(C), fx = new Fx(C, q.vol > 20 ? 2400 : 700); fx.u.noise.value = tex.noise;
   await tick('Starting the traffic'); const world = new World(C), bounds = buildBounds(C, world.line); me = new Player(world, CARS[set.ride]); let auto = await loadCar(await carBytes, me.k); const people = Object.assign(await folk, { near: q.near || 0, mid: q.mid || 26 }), fleet = new Vehicles(90, set.quality > 1 && renderer.capabilities.maxTextureSize > 5300 ? 1 : .5);
   const grime = new Grime(C, fx.u.sun, set.grime); app0 = grime; $('quitbox').hidden = !desk; $('quit').onclick = () => { save(); window.close(); }; $('wash').onclick = () => { grime.wash(); say('Washed'); };
