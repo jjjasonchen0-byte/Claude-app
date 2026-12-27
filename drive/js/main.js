@@ -6,6 +6,7 @@ import { Sky } from './sky.js';
 import { loadPhotos, makeTextures } from './textures.js';
 import { buildGround } from './ground.js';
 import { buildBuildings } from './buildings.js';
+import { loadStreet, buildStreet } from './facades.js';
 import { Horizon, cullTiles, inFrustum, setFrustum, tagTiles } from './cull.js';
 import { Post } from './post.js';
 import { buildLandmarks } from './landmarks.js';
@@ -35,17 +36,17 @@ const Q = new URLSearchParams(location.search), touch = matchMedia('(pointer: co
 const read = () => { try { return JSON.parse(localStorage.getItem('sydney-drive')) || {}; } catch { return {}; } }, set = { quality: -1, hour: 16.2, weather: 0, cam: 0, sound: true, music: false, busy: 1, colour: 'Carmine', ride: 'i4', lights: 0, flow: false, ...read() }, save = () => { try { localStorage.setItem('sydney-drive', JSON.stringify({ ...set, grime: app0?.mud !== undefined ? [app0.mud, app0.dust] : set.grime, at: me && !me.sink ? [me.x, me.z, me.y, me.yaw] : set.at })); } catch { /* private window */ } };
 let me = null, app0 = null; for (const k of ['quality', 'hour', 'weather', 'cam']) if (Q.has(k)) set[k] = +Q.get(k); if (Q.has('ride')) set.ride = Q.get('ride'); if (!Object.hasOwn(CARS, set.ride)) set.ride = 'i4';
 const q = TIERS[set.quality >= 0 ? set.quality : touch ? 1 : desk ? 4 : 2], tick = (msg) => { $('stage').textContent = msg; return new Promise((r) => { let done = 0; const go = () => { if (!done++) r(); }; requestAnimationFrame(() => setTimeout(go)); setTimeout(go, 60); }); };
-const TOTAL = 12.03e6 + CARS[set.ride].bytes + (q.photo ? 22.07e6 : 0); let got = 0; const seen = (n) => { got += n; $('bar').style.width = Math.min(100, got / TOTAL * 100) + '%'; $('mb').textContent = `${(got / 1e6).toFixed(1)} of ${(TOTAL / 1e6).toFixed(1)} MB`; }, load = (u) => fetchBytes(u, seen);
+const TOTAL = 12.06e6 + CARS[set.ride].bytes + (q.photo ? 22.07e6 : 0); let got = 0; const seen = (n) => { got += n; $('bar').style.width = Math.min(100, got / TOTAL * 100) + '%'; $('mb').textContent = `${(got / 1e6).toFixed(1)} of ${(TOTAL / 1e6).toFixed(1)} MB`; }, load = (u) => fetchBytes(u, seen);
 
 async function start() {
   const canvas = $('view'), renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); renderer.info.autoReset = false; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, .22, 9000), carBytes = load(CARS[set.ride].file), folk = loadPeople(load, q.people, q.faces), photos = q.photo && loadPhotos(renderer, load, q.photo);
-  const C = await loadCity(seen); await tick('Laying out 8,111 buildings');
+  const C = await loadCity(seen), street = await loadStreet(load, C, q.photo ? 8192 : 4096); $('pics').append(...street.photos.flatMap(([title, by, lic, url, page]) => { const a = (t, h) => Object.assign(document.createElement('a'), { textContent: t, href: h }); return ['“', a(title, page), `” by ${by}, `, a(lic, url), '. ']; })); await tick('Laying out 8,111 buildings');
   await photos; const tex = makeTextures(renderer, q.steps > 6); CITY.cNoise.value = tex.noise; CITY.cStone.value = tex.stone; const light = new CityLight(renderer, C), sky = new Sky(renderer, tex.noise, q); light.setLamps(lampRows(C));
-  const ground = buildGround(C, tex); await tick('Raising the skyline'); const buildings = buildBuildings(C), marks = buildLandmarks(C), water = new Water(C, tex, q); await tick('Planting 9,373 trees'); const trees = buildTrees(renderer, C, q), roads = new Roads(C); await tick('Hanging 2,085 shop signs'); const props = buildProps(C, roads, tex, q), ferries = buildFerries(C), fx = new Fx(C, q.vol > 20 ? 2400 : 700); fx.u.noise.value = tex.noise;
+  const ground = buildGround(C, tex); await tick('Raising the skyline'); const buildings = buildBuildings(C), fronts = buildStreet(C, street), marks = buildLandmarks(C), water = new Water(C, tex, q); await tick('Planting 9,373 trees'); const trees = buildTrees(renderer, C, q), roads = new Roads(C); await tick('Hanging 2,085 shop signs'); const props = buildProps(C, roads, tex, q), ferries = buildFerries(C), fx = new Fx(C, q.vol > 20 ? 2400 : 700); fx.u.noise.value = tex.noise;
   await tick('Starting the traffic'); const world = new World(C); me = new Player(world, CARS[set.ride]); let auto = await loadCar(await carBytes, me.k); const people = Object.assign(await folk, { near: q.near || 0, mid: q.mid || 26 }), fleet = new Vehicles();
   const grime = new Grime(C, fx.u.sun, set.grime); app0 = grime; $('quitbox').hidden = !desk; $('quit').onclick = () => { save(); window.close(); }; $('wash').onclick = () => { grime.wash(); say('Washed'); };
-  scene.add(grime.mesh, sky.dome, ground, buildings, marks, water.mesh, trees, props, ferries, fx, auto.car, people, fleet); tagTiles(ground); for (const g of ground.children) if (g.isGroup) tagTiles(g); tagTiles(buildings);
+  scene.add(grime.mesh, sky.dome, ground, buildings, fronts, marks, water.mesh, trees, props, ferries, fx, auto.car, people, fleet); tagTiles(ground); for (const g of ground.children) if (g.isGroup) tagTiles(g); tagTiles(buildings);
   const sun = new THREE.DirectionalLight(0xffffff, 1); sun.castShadow = true; sun.shadow.mapSize.setScalar(q.shadow); Object.assign(sun.shadow.camera, { left: -75, right: 75, top: 75, bottom: -75, near: 1, far: 500 }); sun.shadow.normalBias = .06; sun.shadow.bias = -.0004; scene.add(sun, sun.target);
   const H = new Horizon(C), post = new Post(renderer, sky.map.texture, q), snd = new Sound(), map = makeMap(C), traffic = new Traffic(roads, { max: q.cars, seed: Date.now() % 1e6, paint }), walkers = new Walkers(roads, { max: q.people, people: people.count, seed: Date.now() % 1e5 });
   const visible = (x, y, z, r = 4) => inFrustum(x, y, z, r) && H.sees(x, z, r, y + 4); traffic.sees = walkers.sees = (x, z) => visible(x, C.ground(x, z) + 1.5, z);

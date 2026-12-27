@@ -29,6 +29,8 @@ Keys: W A S D or arrows, Space handbrake, C camera, Esc menu. Gamepads and touch
 
 **Photographed surfaces** (High, Ultra and Max) – road, footpath granite, concrete, sandstone, brick, render, turf, soil and bark are photo scans with normal and roughness maps, in one texture array: `gpu.js`, `textures.js`, packed by `tools/mats.py`. High loads them at 1024 px, Ultra and Max at 2048 px (about 0.5 GB of video memory). Low and Medium keep the generated surfaces and skip the 22 MB download.
 
+**Real street photos** – `facades.js` puts a straightened photograph on the wall it shows; the game's sun, shadows and rain act on it, dark glass reflects, and some windows light up at night. One so far, the Chief Secretary's Building in Bridge Street; every other façade is generated. To add one: put its title on Wikimedia Commons, the four corners of the front and the wall in `tools/street_walls.py`, then run `CONTACT=you@example.com python3 -I tools/street.py`. Wikimedia refuses scripts without a contact, and the tool refuses photos that are not CC0, public domain, CC BY or CC BY-SA. `tools/street_candidates.tsv` lists 128 more photos of buildings on this map, with licence and photographer. Google Street View cannot be used: its [terms](https://cloud.google.com/maps-platform/terms) (3.2.3) rule out storing the images or making content from them.
+
 Measured on the way: the view from the Harbour Bridge went from 859 draw calls and 1.96 M triangles to 316 and 0.65 M; three.js from 455 KB to 169 KB compressed.
 
 ## Rebuild the data
@@ -45,6 +47,7 @@ Measured on the way: the view from the Harbour Bridge went from 859 draw calls a
   - "[Mini Cooper S Facelift](https://sketchfab.com/3d-models/mini-cooper-s-facelift-2baca439d2494e02b99596014b49ebd3)" by Mona x Supercars (Car2022)
   - "Car Concept" by Darmstadt Graphics Group and Eric Chadwick, via Khronos glTF sample assets
 - The licence above is the uploader's. It does not cover the makers' trade marks or designs (BMW, Mercedes-Benz, Audi, Mini). Get their permission, or ship only the concept car, before selling the game.
+- Building photographs: listed with photographer, licence and link in `assets/street/walls.json`, and in the game under Credits. Each keeps its own licence; the straightened copies of CC BY-SA photos are CC BY-SA too.
 - Surfaces: [Poly Haven](https://polyhaven.com), CC0: tarred_gravel, asphalt_04, granite_tile_03, sandstone_blocks_05, marble_01, red_brick_03, painted_plaster_wall, sparse_grass, bark_platanus, bark_bluegum, mud_forest, concrete_wall_009.
 - People: Microsoft Rocketbox, MIT. three.js, MIT. Overpass font, OFL 1.1.
 - Shop and building names are real and belong to their owners. Get advice, or remove them, before selling the game.

@@ -5,6 +5,9 @@ globalThis.fetch = async (u) => new Response(readFileSync(new URL('../' + u, imp
 const C = await loadCity(), roads = new Roads(C);
 // data: George Street is on land and between kerbs, Hyde Park is not a road, the QVB has a roof
 assert(C.roadDist(-57, -964) > 0); assert(C.roadDist(180, 330) < 0); assert(C.topAt(-241, 328) > 40); const P = new Path([0, 0, 0, 10, 0, 1, 10, 10, 2]); assert.equal(P.length, 20); assert.equal(P.at(15).z, 5);
+// every street photo lies on an outside wall of a real building, above the footpath, and names its photographer and licence
+{ const S = JSON.parse(readFileSync(new URL('../assets/street/walls.json', import.meta.url))); assert(S.walls.length); for (const p of S.photos) { assert(p[1], p[0]); assert(/^(CC0|Public domain|CC BY)/.test(p[2]), p[0]); assert(p[4].startsWith('https://commons.wikimedia.org/')); }
+  for (const [ax, az, bx, bz, foot, top, ...uv] of S.walls) { const on = C.outlines.some(([q], i) => q.some(([px, pz], k) => { const [rx, rz] = q[(k + 1) % q.length], l = Math.hypot(rx - px, rz - pz), dx = (rx - px) / l, dz = (rz - pz) / l, d = (x, z) => { const t = (x - px) * dx + (z - pz) * dz; return Math.abs((x - px) * dz - (z - pz) * dx) < .3 && t > -.5 && t < l + .5; }; return (bx - ax) * dx + (bz - az) * dz > 0 && d(ax, az) && d(bx, bz) && top <= (C.A.bb[i * 11 + 4] - C.A.bb[i * 11 + 10]) / 10 + 1; })); assert(on, `photo wall ${ax}, ${az} is not on a building`); assert(foot >= -2 && top > foot + 1 && uv.every((v) => v >= 0 && v <= 1)); } }
 // lights: never two greens at once, and people only walk while the road they cross is red
 const J = [...roads.shift.keys()]; for (let t = 0; t < PERIOD; t += .5) { roads.time = t; for (const j of J) { assert(!(roads.light(j, 0) < 2 && roads.light(j, 1) < 2)); for (const p of [0, 1]) if (roads.walk(j, p)) assert.equal(roads.light(j, 1 - p), 2); } }
 let worst = 0, moved = 0, hits = 0, red = 0, off = 0, n = 0, peds = 0, wet = 0, stuck = 0;
