@@ -33,7 +33,7 @@ export function dirty(m) {
   m.customProgramCacheKey = () => 'grime'; m.needsUpdate = true;
 }
 
-const WHEEL = [[1.42, .82], [1.42, -.82], [-1.38, .82], [-1.38, -.82]], N = 1600;
+const N = 1600;
 export class Grime {
   constructor(C, sun, was) {
     this.C = C; [this.mud, this.dust] = was || [0, .08]; this.wet = 0; this.tyre = [0, 0, 0, 0]; this.last = [null, null, null, null]; this.n = 0; this.t = 0;
@@ -47,10 +47,10 @@ export class Grime {
   wash() { this.mud = this.dust = 0; this.tyre.fill(0); this.wet = 1; }
   step(dt, me, rain, road) {
     const roll = Math.min(1, me.speed / 9), P = this.g.attributes.position, M = this.g.attributes.aMark; this.t += dt; this.u.t.value = this.t;
-    WHEEL.forEach(([a, b], i) => {
+    const k4 = me.k; [[k4.A, k4.track], [k4.A, -k4.track], [-k4.B, k4.track], [-k4.B, -k4.track]].forEach(([a, b], i) => {      // the driven car's own four wheels: all of them leave rubber in a skid
       const x = me.x + me.dx * a + me.dz * b, z = me.z + me.dz * a - me.dx * b, y = me.wh[i] + .025, soil = !me.air && !me.deck && !me.sink && this.on(x, z);
       if (soil) { this.tyre[i] += (.35 + .65 * road - this.tyre[i]) * Math.min(1, dt * 2 * roll); this.mud += dt * roll * (.006 + .04 * road + .02 * me.slip * road) / 2; this.dust += dt * roll * .022 * (1 - road) / 2; } else this.tyre[i] *= Math.exp(-dt * me.speed * .022);
-      const rubber = !soil && road < .5 && (i > 1 ? me.skid > .35 : me.brake > .8 && me.speed > 5 || me.skid > 1.1) ? Math.min(.85, .3 + me.skid * .5) : 0, dirt = soil ? .4 * roll : this.tyre[i] * .8, s = me.air || me.speed < .8 ? 0 : Math.max(rubber, dirt), kind = rubber > dirt ? 0 : 1, l = this.last[i];
+      const rubber = !soil && road < .5 && me.skid > .34 ? Math.min(.85, .3 + me.skid * .5) : 0, dirt = soil ? .4 * roll : this.tyre[i] * .8, s = me.air || me.speed < .8 ? 0 : Math.max(rubber, dirt), kind = rubber > dirt ? 0 : 1, l = this.last[i];
       if (s < .04) { this.last[i] = null; return; } const d = l ? Math.hypot(x - l[0], z - l[2]) : 0; if (l && d < .22) return; const nx = l && d < 6 ? (z - l[2]) / d : 0, nz = l && d < 6 ? -(x - l[0]) / d : 0, cur = [x, y, z, s, nx, nz];
       if (l && d < 6) { const k = this.n++ % N * 4, w = .115, q = l[4] || l[5] ? l : [...l.slice(0, 4), nx, nz]; [[q, 1], [q, -1], [cur, 1], [cur, -1]].forEach(([v, e], j) => { P.setXYZ(k + j, v[0] + v[4] * w * e, v[1], v[2] + v[5] * w * e); M.setXYZW(k + j, v[3], kind, this.t, e); }); P.addUpdateRange(k * 3, 12); M.addUpdateRange(k * 4, 16); P.needsUpdate = M.needsUpdate = true; }
       this.last[i] = cur;

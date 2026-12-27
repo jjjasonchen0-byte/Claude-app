@@ -30,28 +30,32 @@ export class Post {
     // eye adaptation: a centre-weighted log average of the frame, eased over time in a 1-pixel target
     this.meter = pass('precision highp float; uniform sampler2D s, last; uniform float k; void main(){ float a = 0., w = 0.; for(int y=0;y<9;y++) for(int x=0;x<12;x++){ vec2 u = (vec2(x,y) + .5)/vec2(12.,9.); float g = exp(-dot((u - vec2(.5,.42))*vec2(1.6,2.2), (u - vec2(.5,.42))*vec2(1.6,2.2))*1.6); a += g*log(clamp(dot(texture2D(s, u).rgb, vec3(.2126,.7152,.0722)), 1e-3, 12.)); w += g; } gl_FragColor = vec4(mix(texture2D(last, vec2(.5)).r, a/w, k), 0., 0., 1.); }', { s: V(null), last: V(null), k: V(1) });
     this.eye = [0, 1].map(() => target(1, 1, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter })); this.cut = true;
-    this.final = pass(`precision highp float; ${DEPTH} uniform sampler2D tC, tAO, tV, tB, tE; uniform float key, eMin, eMax, bloom, speed, time, fade; uniform vec2 vpx; uniform vec3 lift3;
+    this.final = pass(`precision highp float; ${DEPTH} uniform sampler2D tC, tAO, tV, tB, tE, tS; uniform vec2 half_; uniform float smoke, key, eMin, eMax, bloom, speed, time, fade; uniform vec2 vpx; uniform vec3 lift3;
       vec3 aces(vec3 c){ const mat3 A = mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777), B = mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602); c = A*c; c = (c*(c+.0245786)-.000090537)/(c*(.983729*c+.4329510)+.238081); return clamp(B*c, 0., 1.); }
       void main(){ float exposure = clamp(key/exp(texture2D(tE, vec2(.5)).r), eMin, eMax); vec2 u = vUv, q = u - .5; float d = texture2D(tDepth, u).r; vec3 c = texture2D(tC, u).rgb;
         ${q.blur ? 'if(speed > .02){ float m = smoothstep(.12, .75, length(q*vec2(1.,1.25)))*speed; vec2 st = q*m*.022; float j = ign(gl_FragCoord.xy); for(int i=1;i<6;i++) c += min(texture2D(tC, u - st*(float(i) + j - .5)).rgb, vec3(12.)); c /= 6.; }' : ''}
         float z = -viewPos(u, d).z;
         ${q.ao ? 'vec2 h = px*2.; float a = 0., w = 0.; for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 s = texture2D(tAO, u + vec2(x,y)*h).rg; float k = 1./(.02*z + .05 + abs(s.g - z)); a += s.r*k; w += k; } a /= w; float l = dot(c, vec3(.3,.6,.1)); c *= mix(a, 1., smoothstep(1.2, 5., l)*.6);' : ''}
+        // smoke, drawn at half size: take it from those of the four nearest texels that saw the same thing behind it
+        if(smoke > .5){ vec2 g = u*half_ - .5, b = floor(g), f = g - b; vec4 s = vec4(0.); float w = 0.; for(int i=0;i<4;i++){ vec2 o = vec2(i & 1, i >> 1), t = (b + o + .5)/half_; float k = abs(1. - o.x - f.x)*abs(1. - o.y - f.y)/(.03 + abs(viewPos(t, texture2D(tDepth, (floor(t/px + .01) + .5)*px).r).z + z)/(.1 + z*.05)) + 1e-5; s += texture2D(tS, t)*k; w += k; } s /= w; c = c*(1. - s.a) + s.rgb; }
         vec4 v = vec4(0.); float vw = 0.; for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ float k = (x==0?2.:1.)*(y==0?2.:1.); v += texture2D(tV, u + vec2(x,y)*vpx)*k; vw += k; } v /= vw; c = c*v.a + v.rgb;
         c += texture2D(tB, u).rgb*bloom; c *= exposure; c *= 1. - .24*smoothstep(.3, .9, length(q*vec2(1.05, .9)));
         // grade: a little warmth in the lights, teal in the shadows, gentle contrast
         float y = dot(c, vec3(.2126,.7152,.0722)); c *= mix(vec3(.94,1.0,1.06), vec3(1.05,1.0,.94), smoothstep(.02, .7, y)); c = mix(vec3(y), c, 1.08); c = aces(max(c, 0.)*1.18);
         c = mix(c*12.92, 1.055*pow(c, vec3(1./2.4)) - .055, step(.0031308, c)); c += (ign(gl_FragCoord.xy + fract(time)*61.) - .5)*.014; gl_FragColor = vec4(c*fade, 1.); }`,
-      { ...cam, tC: V(null), tAO: V(null), tV: V(null), tB: V(null), tE: V(null), key: V(.165), eMin: V(.2), eMax: V(1.5), bloom: V(.07), speed: V(0), time: V(0), fade: V(1), vpx: V(new THREE.Vector2()), lift3: V(new THREE.Vector3()) });
+      { ...cam, tC: V(null), tAO: V(null), tV: V(null), tB: V(null), tE: V(null), tS: V(null), half_: V(new THREE.Vector2()), smoke: V(0), key: V(.165), eMin: V(.2), eMax: V(1.5), bloom: V(.07), speed: V(0), time: V(0), fade: V(1), vpx: V(new THREE.Vector2()), lift3: V(new THREE.Vector3()) });
   }
   size(w, h) {
-    if (w === this.w && h === this.h) return; this.w = w; this.h = h; const q = this.q; for (const t of [this.main, this.aoT, this.volT, ...this.mips || []]) t?.dispose();
+    if (w === this.w && h === this.h) return; this.w = w; this.h = h; const q = this.q; for (const t of [this.main, this.aoT, this.volT, this.softT, ...this.mips || []]) t?.dispose();
     this.main = target(w, h, { samples: q.msaa, depthBuffer: true, depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) }); const l = { minFilter: THREE.LinearFilter };
-    if (q.ao) this.aoT = target(w >> 1, h >> 1, { type: THREE.HalfFloatType, format: THREE.RGFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); this.volT = target(Math.max(1, w >> 2), Math.max(1, h >> 2), l);
+    if (q.ao) this.aoT = target(w >> 1, h >> 1, { type: THREE.HalfFloatType, format: THREE.RGFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); this.volT = target(Math.max(1, w >> 2), Math.max(1, h >> 2), l); this.softT = target(Math.max(1, w >> 1), Math.max(1, h >> 1), l);
     this.mips = []; for (let i = 1; i <= 6 && h >> i > 6; i++) this.mips.push(target(Math.max(1, w >> i), Math.max(1, h >> i), l));
   }
-  render(scene, camera, dt) {
+  // soft: a scene of its own for smoke, see fx.js
+  render(scene, camera, dt, soft) {
     const { r, cam, q } = this, f = this.final.uniforms; r.setRenderTarget(this.main); r.clear(); r.render(scene, camera); r.setRenderTarget(null); this.info = { calls: r.info.render.calls, triangles: r.info.render.triangles };
     cam.tDepth.value = this.main.depthTexture; cam.invP.value.copy(camera.projectionMatrixInverse); cam.invV.value.copy(camera.matrixWorld); cam.px.value.set(1 / this.w, 1 / this.h);
+    if (f.smoke.value = +soft.visible) { const c = r.getClearColor(new THREE.Color()), a = r.getClearAlpha(); r.setClearColor(0, 0); r.setRenderTarget(this.softT); r.clear(); r.render(soft, camera); r.setRenderTarget(null); r.setClearColor(c, a); f.tS.value = this.softT.texture; f.half_.value.set(this.softT.width, this.softT.height); }
     if (q.ao) { this.ao.uniforms.scale.value = camera.projectionMatrix.elements[5] / 2; blit(r, this.ao, this.aoT); f.tAO.value = this.aoT.texture; }
     blit(r, this.vol, this.volT); f.tV.value = this.volT.texture; f.vpx.value.set(1 / this.volT.width, 1 / this.volT.height);
     let s = this.main, d = this.down.uniforms; for (const [i, m] of this.mips.entries()) { d.s.value = s.texture; d.px.value.set(1 / s.width, 1 / s.height); d.cut.value = i ? 0 : this.glow || 4; blit(r, this.down, m); s = m; }

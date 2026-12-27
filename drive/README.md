@@ -9,7 +9,7 @@ A driving game set in the real Sydney CBD: three.js and WebGL2, no build step, a
 - Web: serve this folder with any static server and open `index.html`.
 - Desktop: `cd desktop && npm install && npm start` (`-- --windowed` for a window; F11 or Alt+Enter switches full screen).
 - Windows and Linux folders for a Steam depot: `cd desktop && npm run build`, then look in `desktop/dist/`.
-- Test: `node --import ./tests/three.mjs tests/sim.test.mjs` runs traffic, signals, people, the car and the dirt logic without a screen. `tests/ragdoll.test.mjs` throws every person about; `tests/stations.test.mjs` checks that posts and piers stand clear of roads and tracks and hold up what they should.
+- Test: `node --import ./tests/three.mjs tests/sim.test.mjs` runs traffic, signals, people, the car and the dirt logic without a screen. `tests/ragdoll.test.mjs` throws every person about; `tests/smoke.test.mjs` drives through tyre smoke and checks that it goes round cars and walls, and that all four wheels leave rubber; `tests/stations.test.mjs` checks that posts and piers stand clear of roads and tracks and hold up what they should.
 
 Cars: BMW i4, Mercedes-AMG EQE 53, Audi Q4 e-tron, Mini Cooper S and a concept car, chosen in the menu. `js/cars.js` holds their weight, power and grip; the test checks each one's 0–100 time and top speed against the maker's figures. The Mercedes model has no cabin, so it has no driver's-seat view.
 
@@ -23,7 +23,7 @@ Keys: W A S D or arrows, Space handbrake, C camera, Esc menu. Gamepads and touch
 
 **Optimisation** – frustum and occlusion culling `cull.js` · batching `car.js`, `gpu.js` · levels of detail `ground.js`, `people.js`, `vehicles.js` · tree billboards `trees.js` · baked light `light.js` · object pools `fx.js`, `grime.js`, `sim.js` · quantised meshes and data `tools/*.mjs` · one material for all cars in traffic `fleet.js` · tree-shaken three.js `tools/vendor.mjs` · synthesised audio `audio.js`
 
-**Ten terms** – mesh detail `fleet.js` · texture mapping `ground.js` · instanced trees `trees.js` · ray-marched clouds lit by sun or moon `sky.js` · PBR paint `car.js` · tail lights that redden the road, inverse-square headlights `light.js` · tyre smoke `fx.js` · skid-mark ribbons `grime.js` · linked steering wheel `car.js` · motion blur `post.js`
+**Ten terms** – mesh detail `fleet.js` · texture mapping `ground.js` · instanced trees `trees.js` · ray-marched clouds lit by sun or moon `sky.js` · PBR paint `car.js` · tail lights that redden the road, inverse-square headlights `light.js` · tyre smoke that flows round cars and walls `fx.js` · skid-mark ribbons from all four tyres `grime.js` · linked steering wheel `car.js` · motion blur `post.js`
 
 **Dirt** – `grime.js`. Each wheel checks what it stands on. Dry grass raises dust, wet grass raises mud, a painted mask puts it on wheels and lower panels first, and it is part of the paint, glass and tyre materials. It stays until you wash the car (menu); rain rinses dust and beads on the paint.
 
