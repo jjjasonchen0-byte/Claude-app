@@ -1,14 +1,15 @@
 import { clamp, lerp } from './data.js';
 import { Path } from './path.js';
 import { CARS } from './cars.js';
+import { shoreline } from './bounds.js';
 // The car you drive: a tyre-slip bicycle model with an engine, gearbox, load transfer and springs, and everything it can hit.
 const G = 9.81;
 const near = (x, z, ax, az, bx, bz) => { const ex = bx - ax, ez = bz - az, t = clamp(((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1), 0, 1); return [x - ax - ex * t, z - az - ez * t, t]; };
 
 export class World {                                    // what the wheels stand on and what the body hits
   constructor(C) {
-    this.C = C; const W = this.walls = new Map(), D = this.decks = new Map(), P = this.posts = new Map(), add = (m, x0, z0, x1, z1, s, v) => { for (let i = Math.floor(Math.min(x0, x1) / s), ie = Math.floor(Math.max(x0, x1) / s); i <= ie; i++) for (let j = Math.floor(Math.min(z0, z1) / s), je = Math.floor(Math.max(z0, z1) / s); j <= je; j++) { const k = i * 8192 + j, c = m.get(k); if (c) c.push(v); else m.set(k, [v]); } };
-    for (const w of C.walls) add(W, w[0], w[1], w[2], w[3], 16, w); for (const p of [...C.posts, ...C.trunks]) add(P, p[0], p[1], p[0], p[1], 16, p);
+    this.C = C; const W = this.walls = new Map(), D = this.decks = new Map(), P = this.posts = new Map(), Q = this.shore = new Map(), add = (m, x0, z0, x1, z1, s, v) => { for (let i = Math.floor(Math.min(x0, x1) / s), ie = Math.floor(Math.max(x0, x1) / s); i <= ie; i++) for (let j = Math.floor(Math.min(z0, z1) / s), je = Math.floor(Math.max(z0, z1) / s); j <= je; j++) { const k = i * 8192 + j, c = m.get(k); if (c) c.push(v); else m.set(k, [v]); } };
+    for (const w of C.walls) add(W, w[0], w[1], w[2], w[3], 16, w); this.line = shoreline(C); for (const s of this.line) add(Q, s[0], s[1], s[2], s[3], 16, s); for (const p of [...C.posts, ...C.trunks]) add(P, p[0], p[1], p[0], p[1], 16, p);
     for (const d of C.decks) { if (d.k === 1) continue; const p = d.p; for (let i = 0; i + 5 < p.length; i += 3) { const w = Math.max(...d.w) + 1; add(D, Math.min(p[i], p[i + 3]) - w, Math.min(p[i + 1], p[i + 4]) - w, Math.max(p[i], p[i + 3]) + w, Math.max(p[i + 1], p[i + 4]) + w, 32, [p[i], p[i + 1], p[i + 2], p[i + 3], p[i + 4], p[i + 5], d.w[0], d.w[1], d.l[i / 3] === '1', d.r[i / 3] === '1']); } }
     this.hit = { deck: null, lat: 0 };
   }
@@ -66,8 +67,8 @@ export class Player {
     const { w, half: HALF, circ: CIRC } = this, C = w.C, high = this.y - C.ground(this.x, this.z) > 2.5, f = {}; this.contact = null;
     for (const o of CIRC) {
       let cx = this.x + this.dx * o, cz = this.z + this.dz * o;
-      if (!high) for (const [map, R] of [[w.walls, HALF], [w.posts, HALF]]) for (let i = Math.floor((cx - 1.8) / 16); i <= Math.floor((cx + 1.8) / 16); i++) for (let j = Math.floor((cz - 1.8) / 16); j <= Math.floor((cz + 1.8) / 16); j++) for (const s of map.get(i * 8192 + j) || []) {
-        const post = map === w.posts, [ex, ez] = post ? [cx - s[0], cz - s[1]] : near(cx, cz, s[0], s[1], s[2], s[3]), d = Math.hypot(ex, ez), q = post ? R + s[2] : R; if (d >= q || d < 1e-4) continue; if (!post && (s[2] - s[0]) * ez - (s[3] - s[1]) * ex > 0 && d > .5) continue; const k = this.push(ex / d, ez / d, q - d, cx - ex / d * HALF, cz - ez / d * HALF); if (k) this.contact = [cx - ex, cz - ez, k]; cx = this.x + this.dx * o; cz = this.z + this.dz * o; }
+      if (!high) for (const [map, R] of [[w.walls, HALF], [w.posts, HALF], [w.shore, HALF]]) for (let i = Math.floor((cx - 1.8) / 16); i <= Math.floor((cx + 1.8) / 16); i++) for (let j = Math.floor((cz - 1.8) / 16); j <= Math.floor((cz + 1.8) / 16); j++) for (const s of map.get(i * 8192 + j) || []) {
+        const post = map === w.posts, shore = map === w.shore; if (shore && this.deck) continue; let [ex, ez] = post ? [cx - s[0], cz - s[1]] : near(cx, cz, s[0], s[1], s[2], s[3]), d = Math.hypot(ex, ez); const q = post ? R + s[2] : R; if (d >= q || d < 1e-4) continue; const past = !post && (s[2] - s[0]) * ez - (s[3] - s[1]) * ex > 0; if (past && shore) d = -d; else if (past && d > .5) continue; const k = this.push(ex / d, ez / d, q - d, cx - ex / d * HALF, cz - ez / d * HALF); if (k) this.contact = [cx - ex, cz - ez, k]; cx = this.x + this.dx * o; cz = this.z + this.dz * o; }
       w.floor(cx, cz, this.y, f); if (f.deck) { const d = f.deck, l = Math.hypot(d[3] - d[0], d[4] - d[1]), rx = -(d[4] - d[1]) / l, rz = (d[3] - d[0]) / l; if (d[8] && f.lat < -d[6] + HALF) { this.push(rx, rz, HALF - d[6] - f.lat, cx - rx * HALF, cz - rz * HALF); this.contact = [cx - rx, cz - rz, 1]; } else if (d[9] && f.lat > d[7] - HALF) { this.push(-rx, -rz, f.lat - d[7] + HALF, cx + rx * HALF, cz + rz * HALF); this.contact = [cx + rx, cz + rz, 1]; } }
     }
     for (const c of cars) { if (Math.abs(c.x - this.x) > 11 || Math.abs(c.z - this.z) > 11 || Math.abs(c.y - this.y) > 2.5) continue; const sx = Math.sin(c.yaw), sz = Math.cos(c.yaw), hl = c.len / 2 - c.half, m = Math.max(1, Math.round(hl / c.half)); let best = 0, bn = null; for (const o of CIRC) for (let i = -m; i <= m; i++) { const px = this.x + this.dx * o, pz = this.z + this.dz * o, qx = c.x + sx * hl * i / m, qz = c.z + sz * hl * i / m, ex = px - qx, ez = pz - qz, d = Math.hypot(ex, ez), pen = HALF + c.half - d; if (pen > best && d > 1e-3) { best = pen; bn = [ex / d, ez / d, qx + ex / d * c.half, qz + ez / d * c.half]; } }
@@ -85,7 +86,7 @@ export class Player {
     const up = (e[0] + e[1] + e[2] + e[3]) / 4, nod = -(e[0] + e[1] - e[2] - e[3]) / 2 / (A + B), lean = (e[0] + e[2] - e[1] - e[3]) / 4 / t, o = was, rate = 1 / Math.max(dt, .008), dU = (up - (o[0] + o[1] + o[2] + o[3]) / 4) * rate, dN = (nod + (o[0] + o[1] - o[2] - o[3]) / 2 / (A + B)) * rate, dL = (lean - (o[0] + o[2] - o[1] - o[3]) / 4 / t) * rate;
     for (let k = 0, h = dt / 3; k < 3; k++) { this.pv += ((nod - this.ax * .0052 - this.pitch) * 95 - (this.pv - dN * .5) * 11) * h; this.pitch += this.pv * h; this.rv += ((lean + this.ay * .0062 - this.roll) * 90 - (this.rv - dL * .5) * 10) * h; this.roll += this.rv * h; this.hv += ((up - this.heave) * 110 - (this.hv - dU) * 7) * h; this.heave += this.hv * h; }
     // harbour
-    const i2 = Math.floor((this.x - C.play[0]) / 2), j2 = Math.floor((this.z - C.play[1]) / 2), wet = !this.deck && C.inPlay(this.x, this.z, 3) && !C.land[j2 * C.map[0] + i2] && this.y < 3; if (wet || this.sink) { this.sink += dt; this.y -= dt * 1.3; this.pitch = this.sink * .16; }
+    const dry = (x, z) => C.land[Math.floor((z - C.play[1]) / 2) * C.map[0] + Math.floor((x - C.play[0]) / 2)], wet = !this.deck && C.inPlay(this.x, this.z, 5) && this.y < 3 && !dry(this.x, this.z) && ![-1.7, 1.7].some((o) => dry(this.x + o, this.z) || dry(this.x, this.z + o));     // the shore map is 2 m coarse if (wet || this.sink) { this.sink += dt; this.y -= dt * 1.3; this.pitch = this.sink * .16; }
     for (const [k, lo, hi] of [['x', C.play[0] + 14, C.play[0] + C.play[2] - 14], ['z', C.play[1] + 14, C.play[1] + C.play[3] - 14]]) if (this[k] < lo || this[k] > hi) { this[k] = clamp(this[k], lo, hi); this['v' + k] *= -.2; }
   }
 }

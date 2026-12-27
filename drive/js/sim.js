@@ -1,8 +1,8 @@
 import { Path } from './path.js';
 import { clamp, rng } from './data.js';
+import { MODELS, inTraffic } from './models.js';
 // Traffic, traffic lights and people on foot. Pure logic with no three.js, so tests/sim.test.mjs can run it in Node.
 const CELL = 64, key = (x, z) => Math.floor(x / CELL) * 4096 + Math.floor(z / CELL);
-const LEN = { sedan: 4.86, hatch: 4.12, suv: 4.68, ute: 5.35, van: 5.25, bus: 12.4, truck: 7.4, tram: 13.2 }, WB = { sedan: 2.84, hatch: 2.55, suv: 2.72, ute: 3.22, van: 3.1, bus: 6, truck: 4.2 }, FRONT = { sedan: 1.01, hatch: .79, suv: .98, ute: .95, van: 1, bus: 2.95, truck: 1.25 }, HALF = { bus: 1.25, truck: 1.15, tram: 1.33 };
 export const CYCLE = [24, 3.5, 2, 20, 3.5, 2], PERIOD = CYCLE.reduce((a, b) => a + b);
 
 // ---------------------------------------------------------------- lanes, turns and lights
@@ -46,7 +46,6 @@ export class Roads {
 }
 
 // ---------------------------------------------------------------- cars, buses, trucks and trams
-const MIX = [['sedan', 26], ['hatch', 22], ['suv', 26], ['ute', 9], ['van', 8], ['bus', 6], ['truck', 3]], SUM = MIX.reduce((a, m) => a + m[1], 0);
 export class Traffic {
   constructor(roads, { max = 40, seed = 1, paint = () => [.8, .8, .8] } = {}) {
     this.roads = roads; this.max = max; this.R = rng(seed); this.paint = paint; this.cars = []; this.pool = []; this.obs = []; this.sees = () => false; this.first = true; this.honk = null; this.o = {};
@@ -61,8 +60,8 @@ export class Traffic {
     const { roads, R } = this, near = this.first ? 14 : 70, far = 270; for (let k = 0; k < 12; k++) {
       const a = R() * 6.283, d = Math.sqrt(near * near + R() * (far * far - near * near)), c = roads.spots.get(key(px + Math.cos(a) * d, pz + Math.sin(a) * d)); if (!c) continue; const [t, s0, x, z] = c[R() * c.length | 0], e = Math.hypot(x - px, z - pz); if (e < near || e > far || R() > [1, .8, 1, .8, 1, .8, 1, .7, .8, .6, .35, .22, .06][t.cls]) continue;
       if (!this.first && e < 170 && this.sees(x, z)) continue; if (t.cars.some((c) => Math.abs(c.s - s0) < 13 + c.len / 2)) continue;
-      let m = R() * SUM, type = 'sedan'; for (const [n, w] of MIX) if ((m -= w) <= 0) { type = n; break; } if ((type === 'bus' || type === 'truck') && (t.cls > 8 || t.len < 22 || t.l)) type = 'hatch'; const v = this.pool.pop() || {}, taxi = type === 'sedan' && R() < .3, col = type === 'bus' ? [.62, .74, .80] : type === 'truck' ? [.75, .75, .73] : type === 'van' ? [.78, .78, .77] : taxi ? [.82, .82, .80] : this.paint(R()), q = roads.at(t, s0);
-      Object.assign(v, { type, len: LEN[type], wb: WB[type], front: FRONT[type], half: HALF[type] || .93, seg: t, s: s0, v: t.v * .6, a: 0, x: q.x, z: q.z, y: q.y, dx: q.dx, dz: q.dz, rx: q.x - q.dx * WB[type], rz: q.z - q.dz * WB[type], yaw: Math.atan2(q.dx, q.dz), pitch: 0, roll: 0, steer: 0, spin: 0, r: col[0], g: col[1], b: col[2], keen: .82 + R() * .26, next: null, go: false, wait: 0, still: 0, brake: false, left: false, right: false, seed: R(), hx: 0, hz: 0, hyaw: 0, ux: 0, uz: 0, uyaw: 0, hurt: 0, cross: 0 });
+      let m = inTraffic(R()); if (m.L > 7 && (t.cls > 8 || t.len < 22 || t.l)) m = MODELS.corolla; const v = this.pool.pop() || {}, col = m.paint || (m.bus ? [.80, .84, .88] : m.van || m.box && R() < .8 ? [.80, .80, .79] : this.paint(R())), q = roads.at(t, s0);
+      Object.assign(v, { type: m.id, len: m.L, wb: m.wb, front: m.fo, half: m.half, big: !!(m.big || m.van), seg: t, s: s0, v: t.v * .6, a: 0, x: q.x, z: q.z, y: q.y, dx: q.dx, dz: q.dz, rx: q.x - q.dx * m.wb, rz: q.z - q.dz * m.wb, yaw: Math.atan2(q.dx, q.dz), pitch: 0, roll: 0, steer: 0, spin: 0, r: col[0], g: col[1], b: col[2], keen: .82 + R() * .26, next: null, go: false, wait: 0, still: 0, brake: false, left: false, right: false, seed: R(), hx: 0, hz: 0, hyaw: 0, ux: 0, uz: 0, uyaw: 0, hurt: 0, cross: 0 });
       this.pick(v); t.cars.push(v); this.cars.push(v); return true;
     } return false;
   }

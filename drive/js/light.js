@@ -8,12 +8,12 @@ import { CITY, HASH, blit, pass, target } from './gpu.js';
 const V = (v) => ({ value: v });
 Object.assign(CITY, {
   cField: V(null), cMap: V(null), cLamp: V(null), cNoise: V(null), cStone: V(null), cRect: V(new THREE.Vector4()), cSize: V(new THREE.Vector2()),
-  cSunDir: V(new THREE.Vector3(0, 1, 0)), cSunCol: V(new THREE.Color()), cSkyCol: V(new THREE.Color()), cNight: V(0), cTime: V(0), cWet: V(0), cSway: V(1), cHeadPos: V(new THREE.Vector3()), cHeadDir: V(new THREE.Vector3(0, 0, 1)), cHead: V(0), cTail: V(new THREE.Vector4()),
+  cSunDir: V(new THREE.Vector3(0, 1, 0)), cSunCol: V(new THREE.Color()), cSkyCol: V(new THREE.Color()), cNight: V(0), cTime: V(0), cWet: V(0), cSway: V(1), cHeadPos: V(new THREE.Vector3()), cHeadDir: V(new THREE.Vector3(0, 0, 1)), cHead: V(0), cHeadX: V(.7), cTail: V(new THREE.Vector4()),
 });
 
 export const CITY_PARS = /* glsl */`
 uniform highp sampler2D cField; uniform sampler2D cMap, cLamp, cNoise, cStone; uniform vec4 cRect; uniform vec2 cSize;
-uniform vec3 cSunDir, cSunCol, cSkyCol, cHeadPos, cHeadDir; uniform float cNight, cTime, cWet, cHead; uniform vec4 cTail;
+uniform vec3 cSunDir, cSunCol, cSkyCol, cHeadPos, cHeadDir; uniform float cNight, cTime, cWet, cHead, cHeadX; uniform vec4 cTail;
 vec2 cityUV(vec2 p){ return (p - cRect.xy)*cRect.zw; }
 bool cityIn(vec2 u){ return u.x > 0. && u.y > 0. && u.x < 1. && u.y < 1.; }
 // 1 in sunlight. Four comparisons blended bilinearly give a soft edge about as wide as a real tower's penumbra.
@@ -27,6 +27,16 @@ float cityShadow(vec3 p){
 }
 `;
 const LIT_PARS = CITY_PARS + HASH + /* glsl */`
+// low beams, one from each lamp (cHeadX either side of the middle): flat-topped, brightest far ahead, and lifted a little towards the kerb
+float cityBeam(vec3 p, vec3 n){
+  vec3 s = normalize(vec3(-cHeadDir.z, 0., cHeadDir.x)); float sum = 0.;
+  for(int k = -1; k < 2; k += 2){
+    vec3 h = p - cHeadPos - s*cHeadX*float(k); float d = length(h), z = dot(h, cHeadDir); if(z < .1) continue;
+    float a = dot(h, s)/z, v = h.y/z - cHeadDir.y;
+    sum += (.72*exp(-a*a*30.) + .28*exp(-a*a*4.))*smoothstep(.055 + max(-a, 0.)*.12, .015, v)*exp(min(v - .02, 0.)*5.5)*(.35 + .65*max(dot(n, -h/d), 0.))/(1. + d*d*.0035)*smoothstep(75., 25., d);
+  }
+  return sum*.62;
+}
 vec3 gP, gN, gBounce, gLamp; float gSunK = 1., gSun = 1., gVis = 1., gAO = 1., gInside = 0.;
 void cityBegin(vec3 viewPos, vec3 n){
   gP = ((vec4(viewPos, 1.) - viewMatrix[3])*viewMatrix).xyz; gN = normalize((vec4(n, 0.)*viewMatrix).xyz);
@@ -45,7 +55,7 @@ void cityBegin(vec3 viewPos, vec3 n){
       // the glow of ten thousand windows, so no street is ever black
     gBounce += cNight*vec3(.030,.026,.024)*(1. + 1.5*exp2(-up*.12));
   } else { gBounce = cSunCol*.03 + cSkyCol*.12; gLamp = vec3(0.); }
-  if(cHead > 0.){ vec3 h = gP - cHeadPos; float d = length(h); h /= d; float c = dot(h, cHeadDir); gLamp += vec3(1.,.95,.86)*cHead*smoothstep(.86, .985, c)*(.35 + .65*max(dot(gN, -h), 0.))/(1. + d*d*.0035)*smoothstep(75., 20., d)*smoothstep(1.2, 3.5, d); }
+  if(cHead > 0.) gLamp += vec3(1.,.95,.86)*cHead*cityBeam(gP, gN);
   // tail and brake lights redden the road behind
   if(cTail.w > 0.){ vec3 h = gP - cTail.xyz; float b = -dot(h, cHeadDir); gLamp += vec3(1.,.035,.02)*cTail.w*smoothstep(-.1, .5, b)*(.2 + max(dot(gN, -normalize(h)), 0.))/(1. + dot(h, h)*.55)*smoothstep(14., 4., b); }
 }

@@ -18,8 +18,8 @@ export async function fetchBytes(url, onBytes) {
 }
 
 // zlib of [u32 json length][json][arrays]; codecs are described in tools/pack.mjs
-export async function loadCity(onBytes) {
-  const z = await fetchBytes('assets/city.bin', onBytes);
+export async function loadCity(load = fetchBytes) {
+  const z = await load('assets/city.bin');
   const bin = await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer();
   await MeshoptDecoder.ready;
   const n = new Uint32Array(bin, 0, 1)[0], C = JSON.parse(new TextDecoder().decode(new Uint8Array(bin, 4, n)));

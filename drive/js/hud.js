@@ -8,6 +8,11 @@ export function makeMap(C) {                              // one pixel per 2 m, 
 export function miniMap(canvas, map, C, p, yaw) {
   const g = canvas.getContext('2d'), n = canvas.width, k = n / 190; g.save(); g.fillStyle = '#133e56'; g.fillRect(0, 0, n, n); g.translate(n / 2, n * .62); g.scale(k, k); g.rotate(Math.PI + yaw); const x = (p.x - C.play[0]) / 2, z = (p.z - C.play[1]) / 2; g.imageSmoothingEnabled = true; g.drawImage(map, clamp(x - 150, 0, 1e4), clamp(z - 150, 0, 1e4), 300, 300, clamp(x - 150, 0, 1e4) - x, clamp(z - 150, 0, 1e4) - z, 300, 300); g.restore(); g.save(); g.translate(n / 2, n * .62); g.rotate(yaw - p.yaw); g.scale(n / 190, n / 190); g.fillStyle = '#e4002b'; g.strokeStyle = '#fff'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(0, -9); g.lineTo(6.4, 7); g.lineTo(0, 3.6); g.lineTo(-6.4, 7); g.closePath(); g.fill(); g.stroke(); g.restore();
 }
+// a column of named progress bars; the function it gives back moves one of them: set(id, 0…1)
+export function bars(box, names) {
+  const rows = {}; box.replaceChildren(...Object.entries(names).map(([id, name]) => { const e = rows[id] = document.createElement('div'); e.className = 'bar'; e.innerHTML = '<span></span><em>0%</em><i><b></b></i>'; e.firstChild.textContent = name; e.lastChild.setAttribute('role', 'progressbar'); e.lastChild.setAttribute('aria-label', name); return e; }));
+  return (id, k) => { const e = rows[id], p = Math.floor(Math.min(1, Math.max(0, k)) * 100); e.children[1].textContent = p === 100 ? 'Done' : p + '%'; e.lastChild.setAttribute('aria-valuenow', p); e.lastChild.firstChild.style.width = p + '%'; };
+}
 // steering, pedals and buttons for touch, keys and gamepad, merged into one input
 export function controls(cb) {
   const K = {}, t = { steer: 0, gas: 0, brake: 0, hand: 0 }, inp = { steer: 0, gas: 0, brake: 0, hand: false }, MAPK = { KeyC: 'camera', KeyR: 'reset', KeyM: 'menu', Escape: 'menu', KeyL: 'lights', KeyT: 'music' };
