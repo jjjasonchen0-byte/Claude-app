@@ -53,7 +53,8 @@ export class Traffic {
     const T = roads.C.trams.filter((t) => t[0] > 440).map((t) => ({ P: new Path(t.slice(1)), t }));
     this.trams = T.map(({ P }, i) => {                                        // keep left: the other track must be on the right
       const m = P.at(P.length / 2); let best = 14, side = 1; T.forEach((q, j) => { if (j !== i) for (let s = 0; s < q.P.length; s += 6) { const a = q.P.at(s), d = Math.hypot(a.x - m.x, a.z - m.z); if (d < best) { best = d; side = (a.x - m.x) * -m.dz + (a.z - m.z) * m.dx; } } }); const many = Math.max(1, Math.round(P.length / 620)), off = this.R();
-      return Array.from({ length: many }, (_, k) => ({ P, rev: side < 0, s: (k + off) / many * P.length, v: 8, dwell: 0, next: 200 + this.R() * 300, parts: Array.from({ length: P.length > 900 ? 5 : 3 }, () => ({ type: 'tram', x: 0, y: 0, z: 0, yaw: 0, pitch: 0, r: .78, g: .78, b: .76, seed: 0, half: 1.33, len: 13.2 })) }));
+      const n = P.length > 900 ? 5 : 3, rev = side < 0, halts = []; for (const p of roads.C.built?.plats || []) { if (p.k) continue; let x = 0, z = 0; for (let j = 0; j < p.v.length; j += 3) { x += p.v[j]; z += p.v[j + 1]; } x /= p.v.length / 3; z /= p.v.length / 3; let d = 7, at = -1; for (let s = 0; s < P.length; s += 2) { const q = P.at(s), e = Math.hypot(q.x - x, q.z - z); if (e < d) { d = e; at = s; } } if (at >= 0) halts.push(Math.min(P.length - 2, (rev ? P.length - at : at) + n * 6.6)); } halts.sort((a, b) => a - b);      // where the front stops, the tram's middle at the platform's
+      return Array.from({ length: many }, (_, k) => ({ P, rev, halts, s: (k + off) / many * P.length, done: (k + off) / many * P.length, v: 8, dwell: 0, parts: Array.from({ length: n }, () => ({ type: 'tram', x: 0, y: 0, z: 0, yaw: 0, pitch: 0, r: .78, g: .78, b: .76, seed: 0, half: 1.33, len: 13.2 })) }));
     }).flat();
   }
   spawn(px, pz) {
@@ -100,10 +101,10 @@ export class Traffic {
     }
     for (const t of this.trams) {
       const P = t.P, n = t.parts.length, L = n * 13.2, pos = (s) => { const q = P.at(clamp(t.rev ? P.length - s : s, 0, P.length)); if (t.rev) { q.dx = -q.dx; q.dz = -q.dz; } return q; }; let want = 11, stop = 1e9;
-      if (t.dwell > 0) { t.dwell -= dt; want = 0; } else { t.next -= t.v * dt; want = Math.min(want, Math.sqrt(Math.max(.05, t.next) * 2 * .9)); if (t.next < .3) { t.dwell = 7; t.next = 380 + this.R() * 160; } }
+      if (t.dwell > 0) { t.dwell -= dt; want = 0; } else { const q = t.halts.find((h) => h > t.done + 5) ?? 1e9; want = Math.min(want, Math.sqrt(Math.max(.05, q - t.s) * 2 * .9)); if (q - t.s < .3) { t.dwell = 12; t.done = q; } }
       const h = pos(t.s); if (Math.hypot(h.x - px, h.z - pz) < 260) { for (let e = 1; e < 6 + t.v * t.v / 2.4; e += 2) { const q = pos(t.s + 1 + e); for (const b of obs) if (!b.tram && !b.soft && (b.x - q.x) ** 2 + (b.z - q.z) ** 2 < (b.r + 1.5) ** 2) stop = Math.min(stop, e); for (const c of cars) if ((c.x - q.x) ** 2 + (c.z - q.z) ** 2 < 7) stop = Math.min(stop, e); if (stop < 1e9) break; } }
       for (const u of this.trams) if (u.P === P && u.s > t.s && u.s - L - 3 - t.s < stop) stop = Math.max(0, u.s - L - 3 - t.s);      // the tram in front
-      if (stop < 1e9) want = Math.min(want, Math.sqrt(Math.max(0, stop - 2) * 2.4)); t.v += clamp(want - t.v, -3 * dt, 1 * dt); t.s += Math.max(0, t.v) * dt; if (t.s > P.length && !this.trams.some((u) => u !== t && u.P === P && u.s < L * 2 + 5)) { t.s = L; t.next = 30; } if (t.s < L) t.s = L;
+      if (stop < 1e9) want = Math.min(want, Math.sqrt(Math.max(0, stop - 2) * 2.4)); t.v += clamp(want - t.v, -3 * dt, 1 * dt); t.s += Math.max(0, t.v) * dt; if (t.s > P.length && !this.trams.some((u) => u !== t && u.P === P && u.s < L * 2 + 5)) { t.s = t.done = L; } if (t.s < L) t.s = L;
       for (let i = 0; i < n; i++) { const a = pos(t.s - i * 13.2 - 1.6), b = pos(t.s - i * 13.2 - 11.6), p = t.parts[i], flip = i === n - 1; p.x = (a.x + b.x) / 2; p.y = (a.y + b.y) / 2 + .02; p.z = (a.z + b.z) / 2; const s = flip ? -1 : 1; p.yaw = Math.atan2((a.x - b.x) * s, (a.z - b.z) * s); p.pitch = -Math.atan2((a.y - b.y) * s, 10); p.brake = want < t.v - .3; p.head = false; p.v = t.v; p.dx = a.dx; p.dz = a.dz; p.nose = i === 0; }
     }
   }
@@ -122,7 +123,7 @@ export class Walkers {
   }
   spawn(px, pz) {
     const { R, n } = this, far = 125; for (let k = 0; k < 10; k++) { const a = R() * 6.283, d = 6 + Math.sqrt(R()) * (far - 6), c = this.spots.get(key(px + Math.cos(a) * d, pz + Math.sin(a) * d)); if (!c) continue; const [i, w, t] = c[R() * c.length | 0], A = n[i], B = n[w.to], x = A[0] + (B[0] - A[0]) * t, z = A[1] + (B[1] - A[1]) * t, e = Math.hypot(x - px, z - pz); if (e > far || e < 5 || !this.first && e < 75 && this.sees(x, z)) continue;
-      const rev = R() < .5, p = this.pool.pop() || {}; Object.assign(p, { x, z, y: 0, from: rev ? w.to : i, w: rev ? this.adj[w.to].find((q) => q.to === i && q.cx === w.cx) || w : w, off: (R() < .75 ? -1 : 1) * (.2 + R() * (w.kind === 2 ? 3 : .75)), v: 0, pace: 1.12 + R() * .5, yaw: R() * 6.28, who: R() * this.kinds | 0, t: R() * 9, clip: 0, mix: 0, idle: R() < .05 ? 5 + R() * 20 : 0, flee: 0, fx: 0, fz: 0, road: false, wait: false, size: .94 + R() * .11, tone: R(), stuck: 0 }); p.yaw = Math.atan2(n[p.w.to][0] - x, n[p.w.to][1] - z); this.list.push(p); return true; } return false;
+      const rev = R() < .5, p = this.pool.pop() || {}; Object.assign(p, { x, z, y: 0, from: rev ? w.to : i, w: rev ? this.adj[w.to].find((q) => q.to === i && q.cx === w.cx) || w : w, off: (R() < .75 ? -1 : 1) * (.2 + R() * (w.kind === 2 ? 3 : .75)), v: 0, pace: 1.12 + R() * .5, yaw: R() * 6.28, who: R() * this.kinds | 0, t: R() * 9, clip: 0, mix: 0, idle: R() < .05 ? 5 + R() * 20 : 0, flee: 0, fx: 0, fz: 0, road: false, wait: false, size: .94 + R() * .11, tone: R(), stuck: 0, rag: null, gone: false, wary: .1 + R() * .9 }); p.yaw = Math.atan2(n[p.w.to][0] - x, n[p.w.to][1] - z); this.list.push(p); return true; } return false;
   }
   drop(i) { const p = this.list[i]; this.list[i] = this.list[this.list.length - 1]; this.list.pop(); this.pool.push(p); }
   // may this person step off the kerb onto crossing c?
@@ -131,10 +132,12 @@ export class Walkers {
     for (const v of cars) { const d = Math.hypot(v.x - mx, v.z - mz); if (d < 45 && v.v > .8 && (mx - v.x) * v.dx + (mz - v.z) * v.dz > 0 && d / v.v < reach) return false; } if (player) { const d = Math.hypot(player.x - mx, player.z - mz); if (player.speed > 1.5 && d < 40 && d / player.speed < reach && (mx - player.x) * player.vx + (mz - player.z) * player.vz > 0) return false; } return true;
   }
   step(dt, px, pz, cars, player) {
-    const { list, n, R, on, want } = this, C = this.roads.C; if (this.first) for (let i = 0; i < this.max * 4 && list.length < this.max; i++) this.spawn(px, pz); else for (let i = 0; i < 2 && list.length < this.max; i++) this.spawn(px, pz); this.first = false; for (let i = 0; i < want.length; i++) { on[i] = 0; if (want[i] > 0) want[i] -= dt; }
+    const { list, n, R, on, want } = this, C = this.roads.C; if (list.length && list.every((p) => Math.hypot(p.x - px, p.z - pz) > 150)) { list.length = 0; this.first = true; }      // the player jumped to another place
+    if (this.first) for (let i = 0; i < this.max * 4 && list.length < this.max; i++) this.spawn(px, pz); else for (let i = 0; i < 2 && list.length < this.max; i++) this.spawn(px, pz); this.first = false; for (let i = 0; i < want.length; i++) { on[i] = 0; if (want[i] > 0) want[i] -= dt; }
     this.k = (this.k || 0) + 1;
     for (let i = list.length - 1; i >= 0; i--) {
-      const p = list[i], pd = Math.hypot(p.x - px, p.z - pz); if (pd > 150 || p.stuck > 6 && pd > 30 && !this.sees(p.x, p.z)) { this.drop(i); continue; }
+      const p = list[i], pd = Math.hypot(p.x - px, p.z - pz); if (pd > 150 || p.gone || (p.stuck > 6 || p.rag?.hurt) && pd > 30 && !this.sees(p.x, p.z)) { p.rag = null; this.drop(i); continue; }
+      if (p.rag) { p.road = C.roadDist(p.x, p.z) > -.4; continue; }              // on the ground: ragdoll.js moves them
       let A = n[p.from], B = n[p.w.to]; const l = p.w.l, ux = (B[0] - A[0]) / l, uz = (B[1] - A[1]) / l; let s = (p.x - A[0]) * ux + (p.z - A[1]) * uz;
       p.wait = false; if (s > l - .7) {                                       // reached the node: choose where next
         const o = this.adj[p.w.to]; let pick = null, w = 0; for (const q of o) { if (q.to === p.from && o.length > 1) continue; const c = n[q.to], d = ((c[0] - B[0]) * ux + (c[1] - B[1]) * uz) / q.l, k = (1.15 + d) * (q.kind === 1 ? 1.3 : 1); w += k; if (R() * w < k) pick = q; } pick ||= p.plan || o[0]; pick = p.plan || pick;
@@ -146,17 +149,19 @@ export class Walkers {
       // keep a little personal space
       if ((i + this.k) % 3 === 0) { p.sx = p.sz = 0; for (const q of list) if (q !== p) { const dx = p.x - q.x, dz = p.z - q.z, d = dx * dx + dz * dz; if (d < .8 && d > 1e-4) { const k = (.9 - Math.sqrt(d)) / Math.sqrt(d); p.sx += dx * k; p.sz += dz * k; } } }
       let vx = gx * pace + (p.sx || 0) * 1.2, vz = gz * pace + (p.sz || 0) * 1.2;
-      // jump clear of the player's car; nobody is ever hit
+      // jump clear of the player's car. Some look up late, and whoever is still there is knocked over
       if (player && Math.abs(p.y - player.y) < 3) {
         const dx = p.x - player.x, dz = p.z - player.z, sp = player.speed, hx = player.dx, hz = player.dz, sg = player.fwd < 0 ? -1 : 1, al = (dx * hx + dz * hz) * sg, la = -dx * hz + dz * hx;
-        if (al > -2.6 && al < 3.2 + sp * 1.25 && Math.abs(la) < 1.75 && sp > 1.2) { const k = la >= 0 ? 1 : -1; p.flee = .55; p.fx = -hz * k + hx * sg * .25; p.fz = hx * k + hz * sg * .25; }
-        if (Math.abs(al) < 2.75 && Math.abs(la) < 1.42) { const k = la >= 0 ? 1 : -1, push = 1.44 - Math.abs(la); p.x += -hz * k * push; p.z += hx * k * push; }
+        if (al > -2.6 && al < 3 + sp * p.wary && Math.abs(la) < 1.75 && sp > 1.2) { const k = la >= 0 ? 1 : -1; p.flee = .55; p.fx = -hz * k + hx * sg * .25; p.fz = hx * k + hz * sg * .25; }
+        if (al * sg < player.nose + .2 && al * sg > player.tail - .2 && Math.abs(la) < player.half + .22 && this.knock && sp > 1.8) { this.knock(p, player); continue; }
+        if ((!this.knock || sp <= 1.8) && Math.abs(al) < 2.75 && Math.abs(la) < 1.42) { const k = la >= 0 ? 1 : -1, push = 1.44 - Math.abs(la); p.x += -hz * k * push; p.z += hx * k * push; }
       }
+      if (p.road && this.knock) for (const v of cars) if (v.v > 2) { const dx = p.x - v.x, dz = p.z - v.z; if (Math.abs(dx * v.dx + dz * v.dz) < v.len / 2 + .15 && Math.abs(dx * v.dz - dz * v.dx) < v.half + .2 && Math.abs(p.y - v.y) < 2) { this.knock(p, v); break; } } if (p.rag) continue;
       if (p.flee > 0) { p.flee -= dt; vx = p.fx * 4.8; vz = p.fz * 4.8; p.idle = 0; }
       const k = Math.min(1, dt * (p.flee > 0 ? 14 : 6)); p.vx = (p.vx || 0) + (vx - (p.vx || 0)) * k; p.vz = (p.vz || 0) + (vz - (p.vz || 0)) * k; p.x += p.vx * dt; p.z += p.vz * dt; p.v = Math.hypot(p.vx, p.vz); p.stuck = p.v < .2 && !p.wait && p.idle <= 0 ? p.stuck + dt : 0;
       if (p.v > .25) { let d = Math.atan2(p.vx, p.vz) - p.yaw; d -= Math.round(d / 6.28319) * 6.28319; p.yaw += d * Math.min(1, dt * 8); }
-      const kerb = C.roadDist(p.x, p.z); p.y += (C.ground(p.x, p.z) + .15 * clamp(.5 - kerb * 2, 0, 1) - p.y) * (p.y ? Math.min(1, dt * 14) : 1);
-      const clip = p.v > 2.2 ? 2 : p.v > .3 ? 0 : 1; if (clip !== p.clip) { p.was = p.clip; p.wt = p.t; p.clip = clip; p.mix = 1; if (clip === 1) p.t = p.tone * 9; } p.mix = Math.max(0, p.mix - dt * 5); p.t += dt * (clip === 0 ? p.v / 1.38 : clip === 2 ? p.v / 3.6 : 1);
+      const kerb = C.roadDist(p.x, p.z); p.y += (Math.max(C.step(p.x, p.z), C.ground(p.x, p.z) + .15 * clamp(.5 - kerb * 2, 0, 1)) - p.y) * (p.y ? Math.min(1, dt * 14) : 1);
+      const clip = p.v > 2.2 ? 2 : p.v > .3 ? 0 : 1; if (clip !== p.clip) { p.was = p.clip; p.wt = p.t; p.clip = clip; p.mix = 1; if (clip === 1) p.t = p.tone * 9; } p.mix = Math.max(0, p.mix - dt * 5); p.t += dt * (clip === 0 ? p.v / 1.13 : clip === 2 ? p.v / 2.83 : 1);
     }
   }
 }

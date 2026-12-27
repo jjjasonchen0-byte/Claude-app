@@ -13,9 +13,14 @@ export class World {                                    // what the wheels stand
     this.hit = { deck: null, lat: 0 };
   }
   floor(x, z, y, o = this.hit) {
-    const C = this.C, k = C.roadDist(x, z); let h = C.ground(x, z) + .15 * clamp(.3 - k * 2.5, 0, 1); o.deck = null; const s = this.decks.get(Math.floor(x / 32) * 8192 + Math.floor(z / 32)); if (s) for (const d of s) { const ex = d[3] - d[0], ez = d[4] - d[1], l = Math.hypot(ex, ez), t = ((x - d[0]) * ex + (z - d[1]) * ez) / (l * l); if (t < -.02 || t > 1.02) continue; const lat = ((x - d[0]) * -ez + (z - d[1]) * ex) / l; if (lat < -d[6] - .2 || lat > d[7] + .2) continue; const q = d[2] + (d[5] - d[2]) * clamp(t, 0, 1); if (q <= y + 1.1 && q > h - .3 && (!o.deck || q > h)) { h = q; o.deck = d; o.lat = lat; } } return h;
+    const C = this.C, k = C.roadDist(x, z); let h = C.ground(x, z) + .15 * clamp(.3 - k * 2.5, 0, 1); const p = C.step(x, z); if (p > h && p < y + .6) h = p; o.deck = null; const s = this.decks.get(Math.floor(x / 32) * 8192 + Math.floor(z / 32)); if (s) for (const d of s) { const ex = d[3] - d[0], ez = d[4] - d[1], l = Math.hypot(ex, ez), t = ((x - d[0]) * ex + (z - d[1]) * ez) / (l * l); if (t < -.02 || t > 1.02) continue; const lat = ((x - d[0]) * -ez + (z - d[1]) * ex) / l; if (lat < -d[6] - .2 || lat > d[7] + .2) continue; const q = d[2] + (d[5] - d[2]) * clamp(t, 0, 1); if (q <= y + 1.1 && q > h - .3 && (!o.deck || q > h)) { h = q; o.deck = d; o.lat = lat; } } return h;
   }
 }
+
+World.prototype.wall = function (x, z, r) {             // the way out of a wall for something round at x, z; null when clear
+  let best = 0, out = null; for (let i = Math.floor((x - r) / 16); i <= Math.floor((x + r) / 16); i++) for (let j = Math.floor((z - r) / 16); j <= Math.floor((z + r) / 16); j++) for (const [m, post] of [[this.walls, 0], [this.posts, 1]]) for (const s of m.get(i * 8192 + j) || []) {
+    const [ex, ez] = post ? [x - s[0], z - s[1]] : near(x, z, s[0], s[1], s[2], s[3]), d = Math.hypot(ex, ez), q = r + (post ? s[2] : 0) - d; if (q <= best || d < 1e-4) continue; if (!post && (s[2] - s[0]) * ez - (s[3] - s[1]) * ex > 0 && d > .5) continue; best = q; out = [ex / d * q, ez / d * q]; } return out;
+};
 
 export class Player {
   constructor(world, k = CARS.concept) { this.w = world; this.fit(k); Object.assign(this, { x: 0, y: 0, z: 0, yaw: 0, vx: 0, vz: 0, r: 0, vy: 0, steer: 0, rpm: 900, gear: 1, rev: false, cut: 0, slip: 0, spin: 0, spinR: 0, pitch: 0, roll: 0, pv: 0, rv: 0, py: 0, ry: 0, ax: 0, ay: 0, wh: [0, 0, 0, 0], dent: [0, 0, 0, 0], heave: 0, hv: 0, jolt: 0, brake: 0, thr: 0, wet: 0, air: false, sink: 0, hitK: 0, scrape: 0, fwd: 0, lat: 0, speed: 0, dx: 0, dz: 1, surf: 0, km: 0 }); }

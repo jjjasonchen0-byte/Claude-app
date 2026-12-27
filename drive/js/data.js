@@ -59,6 +59,14 @@ function buildMaps(C) {
   Object.assign(C.A, { top, roadDist: dist, green: g }); C.land = land;
 }
 
+export const RAMP = 3.4;                                           // length of a tram platform's end ramp
+// Height of a tram platform or its ramp at a place, else -1e9: people and wheels stand on it
+function platformHeight(C) {
+  const cells = new Map(), add = (t) => { const xs = [t[0], t[3], t[6]], zs = [t[1], t[4], t[7]]; for (let i = Math.floor(Math.min(...xs) / 8); i <= Math.floor(Math.max(...xs) / 8); i++) for (let j = Math.floor(Math.min(...zs) / 8); j <= Math.floor(Math.max(...zs) / 8); j++) { const k = i * 65536 + j; cells.get(k)?.push(t) || cells.set(k, [t]); } };
+  for (const p of C.built?.plats || []) { if (p.k) continue; const V = (i) => [p.v[i * 3], p.v[i * 3 + 1], p.v[i * 3 + 2]]; for (let i = 0; i < p.i.length; i += 3) add([...V(p.i[i]), ...V(p.i[i + 1]), ...V(p.i[i + 2])]);
+    for (const [x, z, dx, dz, w, y] of p.m) { const q = (f, r, h) => [x + dx * f - dz * r, z + dz * f + dx * r, h], g = C.ground(x + dx * RAMP, z + dz * RAMP) + .02, a = q(0, -w / 2, y), b = q(0, w / 2, y), c = q(RAMP, w / 2, g), d = q(RAMP, -w / 2, g); add([...a, ...b, ...c]); add([...a, ...c, ...d]); } }
+  return (x, z) => { let y = -1e9; for (const [ax, az, ay, bx, bz, by, cx, cz, cy] of cells.get(Math.floor(x / 8) * 65536 + Math.floor(z / 8)) || []) { const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz), u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d, v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d; if (u > -.01 && v > -.01 && u + v < 1.01) y = Math.max(y, u * ay + v * by + (1 - u - v) * cy); } return y; };
+}
 export function makeCity(C, bin) {
   const A = {}; for (const [k, [o, n, t, p]] of Object.entries(C.arrays)) A[k] = DECODE[t] ? DECODE[t](new Uint8Array(bin, o, n), p) : new TYPES[t](bin, o, n);
   C.A = A;
@@ -74,6 +82,7 @@ export function makeCity(C, bin) {
   C.ground = (x, z) => C.inPlay(x, z) ? near(x, z) : far(x, z);
   C.rings = function* (name, k) { const a = A[name]; for (let i = 0; i < a.length;) { const n = a[i], p = []; for (let j = 0; j < n; j++) p.push([a[i + 2 + j * 2] / k, a[i + 3 + j * 2] / k]); i += 2 + n * 2; yield p; } };
   buildMaps(C);
+  C.step = platformHeight(C);
   const rd = grid(A.roadDist, X0, Z0, ...C.map, .5, 1 / 16);
   C.roadDist = (x, z) => rd(x, z) - 8;                             // + inside the road, − outside (metres)
   C.topAt = grid(A.top, X0, Z0, ...C.map, .5, .1);

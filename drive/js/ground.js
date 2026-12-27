@@ -194,34 +194,27 @@ export function buildGround(C, tex, deep) {
   return group;
 }
 
-// --- elevated roads and railways: slab, parapets, columns
+// --- elevated roads, railways and footbridges: slab and parapets
 function decks(C, mat) {
   const parts = new Map(), at = (x, z) => { const k = (x / 512 | 0) + ',' + (z / 512 | 0); return parts.get(k) || parts.set(k, new Buf()).get(k); };
   for (const d of C.decks) {
-    const P = new Path(d.p), [wl, wr] = d.w, n = P.n, top = d.k === 0 ? 10 : 12, B = at(d.p[0], d.p[1]); let prev = null;
+    const P = new Path(d.p), [wl, wr] = d.w, n = P.n, foot = d.k > 2, top = d.k === 0 ? 10 : foot ? 11 : 12, B = at(d.p[0], d.p[1]); let prev = null;
     for (let i = 0; i < n; i++) {
-      const L = P.at(P.c[i], -wl), R = P.at(P.c[i], wr), y = L.y, nx = -L.dz, nz = L.dx, h = .95, T = 1.15, row = [];
+      const L = P.at(P.c[i], -wl), R = P.at(P.c[i], wr), y = L.y, nx = -L.dz, nz = L.dx, h = .95, T = foot ? .5 : 1.15, row = [];
       const add = (q, yy, a, b, c, l) => row.push(B.v(q.x, yy, q.z, a, b, c, l));
-      add(L, y - d.k * .2, 0, 1, 0, top); add(R, y - d.k * .2, 0, 1, 0, top);                                                  // 0 1 surface
+      add(L, y - (foot ? 0 : d.k * .2), 0, 1, 0, top); add(R, y - (foot ? 0 : d.k * .2), 0, 1, 0, top);                                                  // 0 1 surface
       const lo = { x: L.x - nx * .3, z: L.z - nz * .3 }, ro = { x: R.x + nx * .3, z: R.z + nz * .3 };
       add(L, y, nx, 0, nz, 11); add(L, y + h, nx, 0, nz, 11); add(L, y + h, 0, 1, 0, 11); add(lo, y + h, 0, 1, 0, 11); add(lo, y + h, -nx, 0, -nz, 11); add(lo, y - T, -nx, 0, -nz, 11);      // 2-7 left parapet
       add(R, y, -nx, 0, -nz, 11); add(R, y + h, -nx, 0, -nz, 11); add(R, y + h, 0, 1, 0, 11); add(ro, y + h, 0, 1, 0, 11); add(ro, y + h, nx, 0, nz, 11); add(ro, y - T, nx, 0, nz, 11);        // 8-13 right
       add(lo, y - T, 0, -1, 0, 11); add(ro, y - T, 0, -1, 0, 11);                                      // 14 15 underside
       add(lo, y, -nx, 0, -nz, 11); add(ro, y, nx, 0, nz, 11);                                              // 16 17 slab edge where there is no parapet
       if (prev) {
-        const f = (a, b) => B.quad(prev[a], prev[b], row[b], row[a]), pl = d.l[i - 1] === '1', pr = d.r[i - 1] === '1';
+        const f = (a, b) => B.quad(prev[a], prev[b], row[b], row[a]), pl = !foot && d.l[i - 1] === '1', pr = !foot && d.r[i - 1] === '1';      // footbridges have railings, see stations.js
         f(0, 1); f(15, 14);
         if (pl) { f(3, 2); f(5, 4); f(7, 6); } else f(7, 16);
         if (pr) { f(8, 9); f(10, 11); f(12, 13); } else f(17, 13);
       }
       prev = row;
-    }
-    for (let s = 14; s < P.length - 6; s += 30) {                                                          // columns
-      const c = P.at(s), g = C.ground(c.x, c.z), y = c.y - 1.1; if (y - g < 2.6 || !C.cover8(c.x, c.z)) continue;
-      for (const o of wl + wr > 9 ? [-wl * .55, wr * .55] : [0]) {
-        const q = P.at(s, o); if (C.roadDist(q.x, q.z) > -.8 && C.inPlay(q.x, q.z)) continue;
-        const r = .65, a = [[-r, -r], [r, -r], [r, r], [-r, r]]; for (let i = 0; i < 4; i++) { const [ax, az] = a[i], [bx, bz] = a[(i + 1) % 4], nx = (bz - az) / 2 / r, nz = -(bx - ax) / 2 / r, v = [[ax, az, g - 1], [bx, bz, g - 1], [bx, bz, y], [ax, az, y]].map(([x, z, yy]) => B.v(q.x + x, yy, q.z + z, nx, 0, nz, 11)); B.quad(v[0], v[2], v[1], v[0]); B.i.length -= 3; B.i.push(v[0], v[3], v[2]); }
-      }
     }
   }
   const g = new THREE.Group(); for (const b of parts.values()) { const m = b.mesh(mat); m.castShadow = true; g.add(m); } return g;

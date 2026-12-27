@@ -49,6 +49,10 @@ def sample(path, n):
         R.append([rot(W @ arm.pose.bones['Bip01 ' + k].matrix) for k in BONES])
         P.append((W @ arm.pose.bones['Bip01 Pelvis'].matrix).translation.copy())
         F.append(min((W @ arm.pose.bones[f'Bip01 {s} Toe0'].matrix).translation.z for s in 'LR'))
+    # the game moves people itself: take the clip's own travel out, or they run ahead and snap back every loop
+    for ax in (0, 1):
+        step = np.polyfit(range(n), [p[ax] for p in P], 1)[0] if 'idle' not in path else 0
+        for i, p in enumerate(P): p[ax] -= step * i
     leg = sum(((W @ arm.pose.bones['Bip01 L ' + x].matrix).translation - (W @ arm.pose.bones['Bip01 L ' + y].matrix).translation).length
               for x, y in (('Thigh', 'Calf'), ('Calf', 'Foot')))
     return dict(R=R, P=P, leg=leg, secs=(b - a) / bpy.context.scene.render.fps)

@@ -1,12 +1,12 @@
 """OpenStreetMap + LiDAR terrain -> city.{json,bin}, which pack.mjs turns into drive/assets/city.bin
 
-  python3 city.py <folder with b,r,l,p,w.json from Overpass> <dem5.npz> <out folder>
+  python3 city.py <folder with b,r,l,p,w,x.json from Overpass> <dem5.npz> <out folder>
   node pack.mjs <out folder> ../assets/city.bin
 
 Everything is in metres about ORIGIN: x east, z south, y up (Australian Height Datum).
   OSM data © OpenStreetMap contributors, ODbL.  Terrain © Geoscience Australia, CC BY 4.0.
 """
-import json, math, re, sys, time, hashlib
+import json, math, os, re, sys, time, hashlib
 from collections import defaultdict
 import numpy as np
 import shapely
@@ -14,9 +14,11 @@ from shapely.geometry import Polygon, MultiPolygon, LineString, Point, box
 from shapely.ops import unary_union, polygonize, substring
 from shapely.strtree import STRtree
 from scipy import ndimage
+from scipy.linalg import solve_banded
 from pyproj import Transformer
 from PIL import Image, ImageDraw
 import mapbox_earcut as earcut
+import stations
 
 OSM, DEM, OUT = sys.argv[1:4]
 T0 = time.time()
@@ -124,6 +126,14 @@ MAIN = {'motorway': (3, 80), 'motorway_link': (1, 60), 'trunk': (3, 60), 'trunk_
         'secondary_link': (1, 50), 'tertiary': (2, 50), 'tertiary_link': (1, 40), 'unclassified': (2, 40), 'residential': (2, 40), 'living_street': (1, 20), 'busway': (1, 40)}
 CLS = {k: i for i, k in enumerate(MAIN)}
 class Way: pass
+HOLD = int(os.environ.get('HOLD', 0)); GAP, STIFF, STREET = (float(v) for v in os.environ.get('FIT', '1.9,9,.05').split(','))
+kerb_pts = sorted(e['id'] for e in rtn if tags(e).get('barrier') == 'kerb' and PLAY.contains(Point(rn[e['id']])))
+held = [k for i, k in enumerate(kerb_pts) if HOLD and i % HOLD == 0]; known_kerbs = [k for k in kerb_pts if k not in set(held)]
+kset = set(known_kerbs); at_kerb = defaultdict(set)      # nodes of the crossings with a surveyed kerb, and for each kerb the nodes of its crossings
+for w in rw.values():
+    if tags(w).get('footway') == 'crossing':
+        for k in kset.intersection(w['nodes']): at_kerb[k].update(w['nodes'])
+crossed = set().union(*at_kerb.values())
 roads, minor, malls, tracks, heavy, foot = [], [], [], [], [], []
 for w in rw.values():
     t = tags(w); hw = t.get('highway'); rl = t.get('railway')
@@ -159,7 +169,7 @@ for w in rw.values():
         if one: o.wl += 2.2 * o.pl + .35; o.wr += 2.2 * o.pr + .35
         else: o.wl, o.wr = o.f * lw_ + 2.2 * o.pl + .35, o.b * lw_ + 2.2 * o.pr + .35
         o.speed = num(t.get('maxspeed'), sp); o.k = CLS[hw]; o.name = t.get('name', ''); roads.append(o)
-    elif hw == 'service' and t.get('service') not in ('parking_aisle', 'driveway', 'drive-through') and t.get('access') not in ('no', 'private') and not o.up: minor.append(o)
+    elif hw == 'service' and not o.up and (t.get('service') not in ('parking_aisle', 'driveway', 'drive-through') and t.get('access') not in ('no', 'private') or crossed.intersection(ids)): minor.append(o)
     elif hw == 'pedestrian' and not o.up:
         a = area_of(w, rn, rw) if closed or t.get('area') == 'yes' else None
         malls.append(a if a is not None else o.line.buffer(4.5 if 'George' in t.get('name', '') or 'Martin' in t.get('name', '') else 3.5, cap_style='flat'))
@@ -168,19 +178,160 @@ for w in rw.values():
     if hw in ('footway', 'pedestrian', 'path', 'living_street') and not o.up and lay == 0 and t.get('covered') != 'yes' and not t.get('level') and t.get('area') != 'yes': foot.append(o)
 log('roads', len(roads), 'minor', len(minor), 'tracks', len(tracks), 'rail bridges', len(heavy), 'foot', len(foot))
 
-# ------------------------------------------------------------------ road surface (ground level)
+# ------------------------------------------------------------------ how wide the roads really are
+# Lane counts only guess it. OSM mappers have traced kerbs where paths cross roads, and the footpaths beside them; every road edge is fitted to those.
+# HOLD=n (read above) hides every n-th kerb point, and the footpath lines within 8 m of it, then stops after the kerbs: tools/truth.py tests the fit on what it has not seen.
+def beside(l, p):
+    """Distance along l, distance to its right (left is negative) and direction there."""
+    s = l.project(Point(p)); a, b, q = l.interpolate(max(0, s - .6)), l.interpolate(min(l.length, s + .6)), l.interpolate(s)
+    dx, dz = b.x - a.x, b.y - a.y; n = math.hypot(dx, dz) or 1
+    return s, ((p[1] - q.y) * dx - (p[0] - q.x) * dz) / n, dx / n, dz / n
+flat = [o for o in roads + minor if not o.up]
+for o in minor: o.wl = o.wr = 2.7; o.f, o.b, o.lw, o.pl, o.pr, o.name = 1, 1, 2.6, False, False, ''
+near_road = STRtree([o.line for o in flat])
+for o in flat: o.ev = []
+by_node = defaultdict(list)
+for o in flat:
+    for n in o.ids: by_node[n].append(o)
+for k in known_kerbs:                    # a kerb belongs to the road its crossing crosses
+    p = rn[k]; mine = [o for n in at_kerb[k] for o in by_node[n]]; o = min(mine, key=lambda o: o.line.distance(Point(p))) if mine else flat[near_road.nearest(Point(p))]; s, d, _, _ = beside(o.line, p)
+    if 0 < s < o.line.length and 1.2 < abs(d) < 17: o.ev.append((s, d, 4.0))
+walks = [w for w in rw.values() if tags(w).get('footway') == 'sidewalk' and not tags(w).get('bridge') and tags(w).get('tunnel') in (None, 'no') and num(tags(w).get('layer'), 0) == 0 and all(n in rn for n in w['nodes']) and len(w['nodes']) > 1]
+unseen = unary_union([Point(rn[k]).buffer(8) for k in held])
+walk_line = lambda w: LineString([rn[n] for n in w['nodes']]).difference(unseen) if held else LineString([rn[n] for n in w['nodes']])
+for w, l in [(w, l) for w in walks for g in [walk_line(w)] for l in getattr(g, 'geoms', [g]) if not l.is_empty]:
+    wd = num(tags(w).get('width')); gap = min(3.5, wd / 2 + .35) if wd else GAP
+    for s0 in np.arange(1.5, l.length, 3):
+        q, r = l.interpolate(s0), l.interpolate(min(l.length, s0 + .6)); t = l.interpolate(max(0, s0 - .6)); ux, uz = r.x - t.x, r.y - t.y; n = math.hypot(ux, uz) or 1
+        o = flat[near_road.nearest(q)]; s, d, dx, dz = beside(o.line, (q.x, q.y))
+        if 0 < s < o.line.length and 2.4 < abs(d) < 18 and abs(ux * dz - uz * dx) / n < .3: o.ev.append((s, d - math.copysign(gap, d), .35))
+# a street keeps its width: where one block has no evidence, the rest of the street speaks for it
+street = defaultdict(list)
+for o in flat:
+    for s, d, w in o.ev:
+        if o.name: street[(o.name, o.f, o.b, d > 0)].append(d if d > 0 else -d)
+# nor does a road touch the houses: a street leaves a footpath of 2.4 m, a lane at least .6 m
+bn, btn, bw, br = read('b')
+house = [a for e in list(bw.values()) + br if (tags(e).get('building', 'no') not in ('no', 'roof', 'construction') and not tags(e).get('min_height') and not tags(e).get('building:min_level') and num(tags(e).get('layer'), 0) == 0) and (a := area_of(e, bn, bw)) is not None]; near_house = STRtree(house)
+def room(o, st, side):                   # how far the road may reach at each place along it
+    out = np.full(len(st), 17.)
+    sure = [s for s, d, w in o.ev if w > 1 and (d > 0) == (side > 0)]
+    for i, s in enumerate(st):
+        if any(abs(s - q) < 6 for q in sure): continue
+        x, z, nx, nz = normal_at(o, s); r = LineString([(x, z), (x + nx * side * 20, z + nz * side * 20)]); d = min((r.intersection(house[j]).distance(Point(x, z)) for j in near_house.query(r, predicate='intersects')), default=99)
+        if d > .5: out[i] = max(d - 2.4, 2.6) if o.name else max(d - .6, 1.6)
+    return np.minimum(out, np.minimum(np.r_[out[1:], 17], np.r_[17, out[:-1]]) + 1.2)      # no sudden steps
+def fit(o):
+    n = max(2, math.ceil(o.line.length / 4) + 1); st = np.linspace(0, o.line.length, n); step = st[1] - st[0]; out = []
+    for right, w0 in ((False, o.wl), (True, o.wr)):
+        same = street.get((o.name, o.f, o.b, right), []); prior, pw = (float(np.median(same)), STREET) if len(same) > 5 else (w0, .05)
+        ev = [(s, abs(d), w) for s, d, w in o.ev if (d > 0) == right and abs(d) > 1.2]
+        x = np.full(n, prior)
+        for it in range(6):              # least squares with a stiff kerb line; far-out points lose their say
+            A = np.zeros((3, n)); y = np.full(n, prior * pw); A[1] = pw
+            for s, d, w in ev:
+                i = min(n - 2, int(s / step)); f = s / step - i; e = abs(x[i] * (1 - f) + x[i + 1] * f - d); w = w / max(1, e / .6) if it else w
+                A[1, i] += w * (1 - f) ** 2; A[1, i + 1] += w * f * f; A[0, i + 1] += w * f * (1 - f); A[2, i] += w * f * (1 - f); y[i] += w * d * (1 - f); y[i + 1] += w * d * f
+            stiff = STIFF / step ** 1.5; A[1, :-1] += stiff; A[1, 1:] += stiff; A[0, 1:] -= stiff; A[2, :-1] -= stiff
+            x = solve_banded((1, 1), A, y)
+        out.append(np.minimum(np.clip(x, 1.5, 17), room(o, st, 1 if right else -1)))
+    return st, *out
+def normal_at(o, s):
+    a, b = o.line.interpolate(max(0, s - 1)), o.line.interpolate(min(o.line.length, s + 1)); dx, dz = b.x - a.x, b.y - a.y; n = math.hypot(dx, dz) or 1
+    q = o.line.interpolate(s); return q.x, q.y, -dz / n, dx / n
 def ribbon(o):
-    mid = (o.wr - o.wl) / 2   # shift the centre so both half widths are right; +offset is to the right in x/z
-    l = o.line if abs(mid) < .05 else o.line.offset_curve(mid)
-    return l.buffer((o.wl + o.wr) / 2, cap_style='round', quad_segs=4)
+    st, L, R = o.fit; at = sorted(set(st) | {o.line.project(Point(c)) for c in o.line.coords}); rows = []
+    for s in at: x, z, nx, nz = normal_at(o, s); l, r = np.interp(s, st, L), np.interp(s, st, R); rows.append(((x - nx * l, z - nz * l), (x + nx * r, z + nz * r)))
+    quads = [shapely.MultiPoint([*p, *q]).convex_hull for p, q in zip(rows, rows[1:])]
+    ends = [Point(o.line.coords[i]).buffer(max(.5, min(L[i], R[i]) - .1), quad_segs=6) for i in (0, -1)]
+    return unary_union([q for q in quads if q.area > .01] + ends)
+for o in flat: o.fit = fit(o)
+# where a street goes on from one mapped piece to the next its kerbs do too: both sides meet halfway over 25 m
+heads = defaultdict(list)
+for o in flat:
+    for n, end in ((o.ids[0], 0), (o.ids[-1], 1)): heads[n].append((o, end))
+ends = []
+for n, h in heads.items():
+    for i, (o, e) in enumerate(h):
+        for q, g in h[i + 1:]:
+            if q is o: continue
+            u, v = (np.subtract(w.line.interpolate(6 if k == 0 else max(0, w.line.length - 6)).coords[0], rn[n]) for w, k in ((o, e), (q, g)))
+            if u @ v > -.93 * np.hypot(*u) * np.hypot(*v) or (len(by_node[n]) > 2 and o.name != q.name): continue
+            ends.append((o, e, q, g))
+            for a, b in ((1, 1), (2, 2)) if e != g else ((1, 2), (2, 1)):
+                x, y = o.fit[a][-e], q.fit[b][-g]; m = (x + y) / 2
+                for w, k, c, was in ((o, e, a, x), (q, g, b, y)): st = w.fit[0]; w.fit[c][:] += (m - was) * np.clip(1 - (st[-1] - st if k else st) / min(25, max(1, st[-1])), 0, 1)
+def brink(o, e): x, z, nx, nz = normal_at(o, o.line.length * e); return [(x - nx * o.fit[1][-e], z - nz * o.fit[1][-e]), (x + nx * o.fit[2][-e], z + nz * o.fit[2][-e])]
+joints = [shapely.MultiPoint(brink(o, e) + brink(q, g)).convex_hull for o, e, q, g in ends]; joints = [j for j in joints if j.area > .01]
+for o in roads:                          # the traffic's lanes and the painted lines follow the fitted road
+    o.shift = 0
+    if o.up: continue
+    m = slice(None) if len(o.fit[0]) < 6 else slice(1, -1); L, R = float(np.median(o.fit[1][m])), float(np.median(o.fit[2][m])); W = L + R; n = o.f + o.b
+    free = lambda: W - .7 - 2.2 * (o.pl + o.pr)
+    if free() / n < 2.7 and (o.pl or o.pr): o.pl, o.pr = o.pl and not o.pr, False
+    if free() / n < 2.7: o.pl = o.pr = False
+    if free() - n * 3.2 > 2.2 and not o.pl: o.pl = True
+    if free() - n * 3.2 > 2.2 and not o.pr: o.pr = True
+    o.lw = round(min(3.7, max(2.5, free() / n)), 2); used = n * o.lw + .7 + 2.2 * (o.pl + o.pr); left = -L + (W - used) / 2 + .35 + 2.2 * o.pl       # left edge of the first lane
+    o.shift = float(np.clip(left + (o.f * o.lw if o.b else n * o.lw / 2), -3, 3))
+    if o.b: o.wl, o.wr = o.f * o.lw + 2.2 * o.pl + .35, o.b * o.lw + 2.2 * o.pr + .35
+    else: o.wl, o.wr = n * o.lw / 2 + 2.2 * o.pl + .35, n * o.lw / 2 + 2.2 * o.pr + .35
+log('kerb points', len(known_kerbs), 'held back', len(held), 'fitted', sum(bool(o.ev) for o in flat), 'of', len(flat))
+
+# ------------------------------------------------------------------ road surface (ground level)
 ground = [o for o in roads if not o.up]
-surf = unary_union([ribbon(o) for o in ground] + [o.line.buffer(2.7, cap_style='flat') for o in minor])
+surf = unary_union([ribbon(o) for o in flat] + joints); core = unary_union([o.line.buffer(min(2.4, np.median(o.fit[1]) - .3, np.median(o.fit[2]) - .3), cap_style='flat') for o in flat])
 deg = defaultdict(int)
 for o in ground:
     for i, n in enumerate(o.ids): deg[n] += 1 if i in (0, len(o.ids) - 1) else 2
 corners = unary_union([Point(rn[n]).buffer(17) for n, k in deg.items() if k > 2])
 surf = unary_union([surf, surf.buffer(5, quad_segs=3).buffer(-5, quad_segs=3).intersection(corners)]).intersection(PLAY).intersection(land).simplify(.06)
+# nobody walks on the road: real footpaths and traffic islands are taken out of it
+xn, xtn, xw, xr = read('x')
+islands = [a for w in list(xw.values()) + xr if tags(w).get('area:highway') == 'traffic_island' and (a := area_of(w, xn, xw)) is not None]
+islands += [a if (a := area_of(w, rn, rw)) is not None else LineString([rn[n] for n in w['nodes']]).buffer(.9) for w in rw.values() if tags(w).get('footway') == 'traffic_island' and all(n in rn for n in w['nodes'])]
+walk_on = unary_union([walk_line(w).buffer(min(1.6, (num(tags(w).get('width')) or 2) / 2), cap_style='flat') for w in walks])
+# between the two kerbs of a crossing there is road, whatever the lines say (corners cut wide, driveways)
+zebra, wheels = [], unary_union([o.line for o in flat] + [LineString([rn[n] for n in w['nodes']]) for w in rw.values() if tags(w).get('highway') == 'service' and tags(w).get('tunnel', 'no') == 'no' and all(n in rn for n in w['nodes'])]); shapely.prepare(wheels)
+for w in rw.values():
+    if tags(w).get('footway') not in ('crossing', 'sidewalk') or tags(w).get('bridge') or tags(w).get('tunnel', 'no') != 'no': continue
+    k = [i for i, n in enumerate(w['nodes']) if n in kset]
+    if tags(w)['footway'] == 'crossing' and len(k) == 2 and k[0] == 0 and k[1] == len(w['nodes']) - 1:
+        l = LineString([rn[n] for n in w['nodes']])
+        if l.length < 34 and l.intersects(wheels): zebra.append(l.buffer(1.5, cap_style='flat'))
+surf = unary_union([surf] + zebra)
+surf = surf.difference(walk_on).buffer(-.7, join_style='mitre').buffer(.7, join_style='mitre').buffer(.0)
+# kerb points pull the edge near them the last few centimetres
+def pull(g):
+    pts = [rn[k] for k in known_kerbs]; ed = STRtree([LineString([a, b]) for p in polys(g) for r in [p.exterior, *p.interiors] for a, b in zip(r.coords, r.coords[1:])]); mv = []
+    for p in pts:
+        q = Point(p); e = ed.geometries[ed.nearest(q)]; c = e.interpolate(e.project(q)); d = math.dist(p, (c.x, c.y))
+        if .05 < d < 3: mv.append((c.x, c.y, p[0] - c.x, p[1] - c.y, max(2, 2.5 * d)))
+    M = np.array(mv); T = STRtree([Point(m[:2]) for m in mv])
+    def go(c):
+        c = np.array(c); out = c.copy()
+        for i, p in enumerate(c):
+            j = T.query(Point(p).buffer(15))
+            if len(j): w = np.exp(-((M[j, :2] - p) ** 2).sum(1) / M[j, 4] ** 2 / 2); out[i] += (w[:, None] * M[j, 2:4]).sum(0) / max(1, w.sum())
+        return out
+    r = [Polygon(go(dens(np.array(p.exterior.coords), 2)), [go(dens(np.array(q.coords), 2)) for q in p.interiors if Polygon(q).area > 5]).buffer(0) for p in polys(g)]
+    return unary_union(r)
+def dens(r, s):
+    out = []
+    for a, b in zip(r, r[1:]):
+        k = max(1, math.ceil(math.dist(a, b) / s)); out += [a + (b - a) * j / k for j in range(k)]
+    return np.array(out + [r[-1]])
+def smooth(r):                           # kerbs are laid in long lines and curves: rounds off what is shorter than about 3 m
+    a = np.array(r.coords)[:-1]; l = np.hypot(*(np.roll(a, -1, 0) - a).T); s = np.r_[0, np.cumsum(l)]; n = max(8, int(s[-1])); at = np.arange(n) * s[-1] / n; b = np.r_[a, a[:1]]
+    q = np.c_[np.interp(at, s, b[:, 0]), np.interp(at, s, b[:, 1])]; k = np.exp(-(np.arange(-6, 7) * s[-1] / n / SMOOTH) ** 2 / 2); k /= k.sum()
+    return sum(np.roll(q, i, 0) * w for i, w in zip(range(-6, 7), k))
+SMOOTH = 1.5
+surf = unary_union([Polygon(smooth(p.exterior), [smooth(r) for r in p.interiors if Polygon(r).area > 5]).buffer(0) for p in polys(surf)])
+surf = pull(surf).difference(unary_union(islands)).union(core).intersection(land).intersection(PLAY).simplify(.06)
 surf = unary_union([p for p in polys(surf) if p.area > 30])
+if HOLD:
+    a = np.array([v for p in polys(surf) for r in [p.exterior, *p.interiors] for v in [len(r.coords), 0] + [int(round(v * 100)) for c in r.coords for v in c]], 'i4')
+    open(f'{OUT}/city.bin', 'wb').write(a.tobytes()); json.dump(dict(origin=[LON0, LAT0, KX, KY], play=[X0, Z0, NX, NZ], arrays=dict(kerbs=[0, len(a), 'i4'])), open(f'{OUT}/city.json', 'w')); sys.exit()
 surf = MultiPolygon([Polygon(p.exterior, [r for r in p.interiors if Polygon(r).area > 5]) for p in polys(surf)])
 log('road surface', round(surf.area / 1e6, 3), 'km2')
 
@@ -243,12 +394,78 @@ for _ in range(6):   # round off the creases
     z = np.bincount(I[:, 0], Zv[I[:, 1]], minlength=len(V)) / cnt; Zv = np.where(fixed, Zv, Zv * .4 + z * .6)
 log('elevated vertices', len(V), 'max', Zv.max())
 
+# ------------------------------------------------------------------ footbridges, stairs and raised paths, with the roads and rails already in place
+WALK = ('footway', 'cycleway', 'path', 'pedestrian', 'steps')
+for o in heavy: o.wl = o.wr = 2.6
+for o in tracks: o.wl = o.wr = 2.4
+road_up = list(lines); up_line = STRtree([o.line for o in road_up]) if road_up else None
+over = [(o.line, o, 6.4 if o in heavy else 5.8) for o in road_up] + [(l, None, 5.8) for l in ground_lines]
+bridges, gpin, rail_lines = [], set(), []
+for w in rw.values():
+    t = tags(w); hw = t.get('highway'); rl = t.get('railway'); ids = [n for n in w['nodes'] if n in rn]; la = num(t.get('layer'), 0)
+    if len(ids) < 2 or t.get('tunnel') not in (None, 'no') or la < 0 or t.get('indoor') == 'yes' or not LineString([rn[n] for n in ids]).intersects(PLAY): continue
+    up = (t.get('bridge') not in (None, 'no', 'boardwalk') or la > 0) and not (num(t.get('level'), 0) > 0 and la <= 0)
+    if rl == 'rail' and not up:
+        g = LineString([rn[n] for n in ids]); over.append((g, None, 6.6)); rail_lines += [list(k.coords) for k in getattr(g.intersection(PLAY), 'geoms', [g.intersection(PLAY)]) if k.geom_type == 'LineString' and k.length > 4]
+    if hw and not up and num(t.get('level'), 0) == 0: gpin.update(ids)
+    if hw not in WALK or not up or t.get('area') == 'yes' or ids[0] == ids[-1]: continue
+    o = Way(); o.id, o.t, o.ids, o.lay, o.up, o.line = w['id'], t, ids, max(1, la), True, LineString([rn[n] for n in ids])
+    o.wl = o.wr = min(5, num(t.get('width'), {'steps': 2.4, 'cycleway': 3.2, 'pedestrian': 5}.get(hw, 3)) / 2); o.k = 4 if hw == 'steps' else 3
+    on = sum(min((road_up[j].line.distance(Point(q)) - max(road_up[j].wl, road_up[j].wr) for j in up_line.query(Point(q).buffer(16))), default=9) < -.8 for q in (o.line.interpolate(k / 8, normalized=True).coords[0] for k in range(9)))
+    if on < 6: bridges.append(o)          # otherwise it is the footpath of a road bridge, which is drawn with the road
+fv, fid, fnb = [], {}, defaultdict(set)
+def fvert(key, q):
+    if key not in fid: fid[key] = len(fv); fv.append(q)
+    return fid[key]
+for o in bridges:
+    seq = []
+    for i, (a, b) in enumerate(zip(o.ids, o.ids[1:])):
+        pa, pb = rn[a], rn[b]; k = max(1, math.ceil(math.dist(pa, pb) / 5)); seq += [fvert(('n', a), pa)] + [fvert((o.id, i, j), (pa[0] + (pb[0] - pa[0]) * j / k, pa[1] + (pb[1] - pa[1]) * j / k)) for j in range(1, k)]
+    o.seq = seq + [fvert(('n', o.ids[-1]), rn[o.ids[-1]])]
+    for a, b in zip(o.seq, o.seq[1:]): fnb[a].add(b); fnb[b].add(a)
+fA = np.array(fv); fG = hgt(fA[:, 0], fA[:, 1]); fz = fG + 1; ffix = np.zeros(len(fv), bool); flow = fG + 1; flay = np.ones(len(fv))
+for o in bridges:
+    for i in o.seq: flay[i] = max(flay[i], o.lay)
+for key, i in fid.items():
+    if key in vid: fz[i] = Zv[vid[key]]; ffix[i] = True
+    elif key[0] == 'n' and key[1] in gpin: fz[i] = fG[i]; ffix[i] = True
+    else:
+        q = Point(fv[i]); s_ = span.project(q)
+        if 0 < s_ < span.length and span.distance(q) < 40: fz[i] = 50.5 + 5 * (1 - (2 * s_ / span.length - 1) ** 2); ffix[i] = True; continue
+        near = [(road_up[j].line.distance(q) - max(road_up[j].wl, road_up[j].wr), j) for j in up_line.query(q.buffer(18)) if road_up[j].lay == flay[i]]
+        if near and min(near)[0] < 2.5: fz[i] = min((math.dist(V[v], fv[i]), Zv[v]) for v in road_up[min(near)[1]].seq)[1]; ffix[i] = True
+fI = np.array([(a, b) for a in fnb for b in fnb[a]]); fc = np.bincount(fI[:, 0], minlength=len(fv)).clip(1)
+def fsolve(it):
+    global fz
+    for _ in range(it): fz = np.where(ffix, fz, np.maximum(np.bincount(fI[:, 0], fz[fI[:, 1]], minlength=len(fv)) / fc, flow))
+seen = set()          # a bridge that nothing ties to the ground runs level, a storey up
+for i0 in range(len(fv)):
+    if i0 in seen: continue
+    grp, todo = {i0}, [i0]
+    while todo:
+        for j in fnb[todo.pop()] - grp: grp.add(j); todo.append(j)
+    seen |= grp
+    if not ffix[list(grp)].any(): flow[list(grp)] = fG[list(grp)].max() + 4.2 * flay[list(grp)].min()
+ot = STRtree([u[0] for u in over])
+for L in (1, 2, 3, 4):
+    for o in [o for o in bridges if o.lay == L]:
+        cross = [(o.line.intersection(over[j][0]), over[j][1], over[j][2]) for j in ot.query(o.line, predicate='crosses') if over[j][1] is None or over[j][1].lay < L] + [(o.line.intersection(u.line), u, 3.2) for u in bridges if u.lay < L and u.line.crosses(o.line)]
+        for g, u, gap in cross:
+            for x in getattr(g, 'geoms', [g]):
+                if x.geom_type != 'Point': continue
+                vz = None if u is None else [(math.dist(fv[i] if u in bridges else V[i], (x.x, x.y)), float(fz[i] if u in bridges else Zv[i])) for i in u.seq]
+                y = float(hgt(x.x, x.y)) if u is None else min(vz)[1]
+                for i in o.seq:
+                    if math.dist(fv[i], (x.x, x.y)) < 9 and not ffix[i]: flow[i] = max(flow[i], y + gap)
+    fsolve(2500)
+for o in bridges: o.pts = [(*fv[i], float(fz[i])) for i in o.seq]
+log('footbridges', len(bridges), 'km', round(sum(o.line.length for o in bridges) / 1000, 2), 'highest', round(max((p[2] - float(hgt(p[0], p[1])) for o in bridges for p in o.pts), default=0), 1))
+
 decks = []
 deck_poly = []
+lines += bridges
 for o in lines:
-    if o in heavy: o.wl = o.wr = 2.6
-    elif o in tracks: o.wl = o.wr = 2.4
-    o.pts = [(*V[i], float(Zv[i])) for i in o.seq]
+    if o not in bridges: o.pts = [(*V[i], float(Zv[i])) for i in o.seq]
     deck_poly.append(LineString([p[:2] for p in o.pts]).buffer(max(o.wl, o.wr) - .3, cap_style='flat'))
 dt = STRtree(deck_poly)
 def offs(pts, i, d):
@@ -263,7 +480,7 @@ for k, o in enumerate(lines):
             for j in dt.query(q, predicate='intersects'):
                 if j != k and abs(min((math.dist(v[:2], p[:2]), v[2]) for v in lines[j].pts)[1] - p[2]) < 2.5: hit = True
             out.append(0 if hit else 1)
-    decks.append(dict(w=[round(o.wl, 2), round(o.wr, 2)], k=1 if o in heavy else 2 if o in tracks else 0,
+    decks.append(dict(w=[round(o.wl, 2), round(o.wr, 2)], k=o.k if o in bridges else 1 if o in heavy else 2 if o in tracks else 0,
                       p=[round(v, 2) for p in o.pts for v in p], l=''.join(map(str, rl_)), r=''.join(map(str, rr_))))
 
 # ------------------------------------------------------------------ road graph
@@ -284,7 +501,8 @@ for o in roads:
         if o.up:
             sa, sb = o.seq.index(vid[('n', o.ids[a])]), len(o.seq) - 1 - o.seq[::-1].index(vid[('n', o.ids[b])])
             pts = [(*V[i], float(Zv[i])) for i in o.seq[sa:sb + 1]]
-        else: pts = [(*rn[n], nodeY(n, 0)) for n in o.ids[a:b + 1]]
+        else:
+            l = LineString([rn[n] for n in o.ids[a:b + 1]]); l = l.offset_curve(o.shift) if abs(o.shift) > .1 and l.length > 6 else l; l = l if l.geom_type == 'LineString' and not l.is_empty else LineString([rn[n] for n in o.ids[a:b + 1]]); pts = [(x, z, float(hgt(x, z))) for x, z in l.coords]
         L = sum(math.dist(p[:2], q[:2]) for p, q in zip(pts, pts[1:]))
         if L > .5: E.append(dict(a=o.ids[a], b=o.ids[b], o=o, pts=pts, L=L))
 # join pieces that only continue one another
@@ -458,10 +676,9 @@ for o in foot:
 log('foot network', len(pv), 'nodes', len(pe), 'ways')
 
 # ------------------------------------------------------------------ ground surfaces
-bn, btn, bw, br = read('b')
 mall = unary_union([m for m in malls if m is not None]).intersection(land).intersection(PLAY).difference(surf)
 tram_bed = unary_union([t.line.buffer(1.7) for t in tracks if not t.up]).intersection(land).intersection(PLAY)
-paths = unary_union([o.line.buffer(1.5 if o.t.get('footway') != 'sidewalk' else 1.8) for o in foot])
+paths = unary_union([o.line.buffer(min(4, max(.8, num(o.t.get('width'), 0) / 2)) if o.t.get('width') else 1.5 if o.t.get('footway') != 'sidewalk' else 1.8) for o in foot])
 play_land = land.intersection(PLAY)
 kerb = surf.buffer(.32, quad_segs=2).difference(surf).intersection(play_land)
 walk_near = surf.buffer(5.5, quad_segs=3)
@@ -518,11 +735,6 @@ log('ground verts', len(gv), 'tris', len(gi) // 3, 'max tile verts', max(t[4] fo
 
 # edges with a face: kerbs (road side), quay walls
 def rings_of(g): return [np.array(r.coords) for p in polys(g) for r in [p.exterior, *p.interiors]]
-def dens(r, s):
-    out = []
-    for a, b in zip(r, r[1:]):
-        k = max(1, math.ceil(math.dist(a, b) / s)); out += [a + (b - a) * j / k for j in range(k)]
-    return np.array(out + [r[-1]])
 frame = PLAY.exterior.buffer(1.0); shapely.prepare(frame)
 kerb_lines = [dens(r, 8) for r in rings_of(surf)]
 quay = [dens(r, 8) for r in rings_of(play_land.simplify(.2)) if len(r) > 3]
@@ -543,7 +755,7 @@ ptree = STRtree([p[2] for p in parts])
 KNOWN = {'Chifley Tower': 244, 'Citigroup Centre': 243, 'Deutsche Bank Place': 240, 'Greenland Centre': 237, 'Salesforce Tower': 263, 'Governor Phillip Tower': 227, 'Governor Macquarie Tower': 145, 'Aurora Place': 219,
          'MLC Centre': 228, '25 Martin Place': 228, 'World Tower': 230, 'Australia Square': 170, 'Grosvenor Place': 180, 'Quay Quarter Tower': 216, 'International Towers': 200, 'Suncorp Place': 193, 'AMP Building': 117, 'Gateway': 160,
          'Quay West': 138, '1 Bligh': 139, 'Ernst': 222, 'Latitude': 222, 'ANZ Tower': 195, '161 Castlereagh': 195, 'Lumiere': 151, 'Meriton Suites Kent': 150, 'Sydney Place': 263, 'One Barangaroo': 271, 'Crown Towers': 271}
-bl = []
+bl, whole = [], []
 def height(t, a, part):
     n = t.get('name', '')
     for k, v in KNOWN.items():
@@ -572,7 +784,7 @@ def style(t, h, a, e):
 for e, t, a in items:
     if a.representative_point().within(skip_zone) or not a.intersects(PLAY): continue
     k = [parts[i] for i in ptree.query(a, predicate='intersects') if parts[i][2].representative_point().within(a)]
-    if k and sum(p[2].area for p in k) > a.area * .55 and 'building:part' not in t: continue
+    if k and sum(p[2].area for p in k) > a.area * .55 and 'building:part' not in t: whole.append(a); continue
     bl.append([e, t, a, height(t, a, 0)])
 for e, t, a in parts:
     if a.representative_point().within(skip_zone) or t.get('name') == 'Sydney Tower' or not a.intersects(PLAY) or t.get('building:part') in ('no', 'steps') or (num(t.get('height'), 0) > 70 and a.distance(tower) < 12): continue
@@ -613,15 +825,35 @@ def look(name):
     fr = lambda x: x - math.floor(x)
     return *v[:3], min(range(1, 256), key=lambda i: sum((fr(i / 255 * m) - w) ** 2 for m, w in zip((7.31, 13.7, 29.3), v[3:])))
 ROOF = {'flat': 0, 'gabled': 1, 'hipped': 1, 'pyramidal': 2, 'dome': 3, 'round': 3, 'spherical': 3, 'skillion': 0, 'saltbox': 1}
+def ty(t):           # a light rail track with its heights
+    if t.up: return [(*V[i], float(Zv[i])) for i in t.seq]
+    return [(*rn[n], float(hgt(*rn[n]))) for n in t.ids]
+tramY = stations.heights([ty(t) for t in tracks]); trainY = stations.heights([[(x, z, float(hgt(x, z))) for x, z in l] for l in rail_lines] + [o.pts for o in lines if o in heavy])
+all_track = unary_union([t.line for t in tracks] + [LineString(l) for l in rail_lines] + [o.line for o in heavy])
 bb, bp = [], []     # per-building records, and ring points
-solid = []
+solid, solid_top, roofs, raised = [], [], [], []
 walls = []          # (ax, az, bx, bz, building) for awnings and signs
 named = [i for i in items if i[1].get('name')]; nt = STRtree([i[2] for i in named]); seen_looks = defaultdict(int)
+blt = STRtree([b[2] for b in bl]); base_of = lambda t: num(t.get('min_height'), num(t.get('building:min_level'), 0) * 3.6); down = []
+for k, (e, t, a, h) in enumerate(bl):      # parts that begin in mid-air
+    mh = base_of(t); m = a.representative_point()
+    if t.get('building') == 'train_station' and a.intersects(all_track) and (y := trainY(m.x, m.y, 12)) and y - float(hgt(m.x, m.y)) > 4: bl[k][3] = y - 1.25 - float(hgt(m.x, m.y)); bl[k][1] = {**t, 'building:colour': '#b9b4a8'}; continue      # the hall below the tracks
+    if mh < 2.5 or t.get('name') == 'Sydney Tower' or style(t, h, a, e) == 9: continue
+    f = a.difference(unary_union([bl[j][2] for j in blt.query(a, predicate='intersects') if j != k and base_of(bl[j][1]) < mh - .5 and bl[j][3] >= mh - 1.5]).buffer(.1))
+    if f.area < max(15, a.area * .3): continue
+    if 'Chifley' not in t.get('name', '') and any(w.intersection(f).area > f.area * .5 for w in whole): down.append(k)      # the building's outline is on the ground there: its lower floors were never drawn as a part
+    else: raised += [(p, float(hgt(*p.representative_point().coords[0])) + mh) for p in polys(f) if p.area > 15]
+for k in down: bl[k][1] = {q: v for q, v in bl[k][1].items() if q not in ('min_height', 'building:min_level')}
+log('parts brought down to the ground', len(down), 'standing on posts', len(raised))
 for e, t, a, h in sorted(bl, key=lambda b: b[3]):
     # a part takes the name of the building it belongs to
     own = t.get('name') or next((n for i in nt.query(a.representative_point(), predicate='within') for n in [tags(named[i][0])['name']] if look(n)), ''); lk = look(own); seen_looks[own] += bool(lk)
     st = style(t, h, a, e); st = lk[0] if lk and st != 9 else st; mh = num(t.get('min_height'), (num(t.get('building:min_level'), 0)) * 3.6)
-    if st == 9: h = min(h, 5.0) if not num(t.get('height')) else h; mh = max(mh, h - .35)
+    if st == 9:
+        h = min(h, 5.0) if not num(t.get('height')) else h; mh = max(mh, h - .35)
+        if not num(t.get('height')):      # high enough for what runs beneath it
+            m = a.representative_point(); g0 = float(np.median(hgt(*np.array(m.coords[0]).reshape(2, 1)))); need = [y + 4.9 for y in [tramY(m.x, m.y, max(6, a.area ** .5 / 2)), trainY(m.x, m.y, max(6, a.area ** .5 / 2))] if y is not None and a.intersects(all_track)] + [g0 + 4.8] * a.intersects(surf)
+            h = max([h] + [y - g0 + .35 for y in need]); mh = h - .35
     rs_ = t.get('roof:shape')
     for p in polys(a.simplify(.12)):
         p = shapely.geometry.polygon.orient(p, 1)
@@ -633,7 +865,8 @@ for e, t, a, h in sorted(bl, key=lambda b: b[3]):
         for r in rings:
             q = np.array(r.coords)[:-1]; bp.append(len(q)); bp.append(0)
             for x, z in q: bp.append(round((x - X0 + 300) * 12)); bp.append(round((z - Z0 + 300) * 12))
-        if mh < 3 and st != 9: solid.append(p)
+        if mh < 3 and st != 9: solid.append(p); solid_top.append((p, top))
+        if st == 9: roofs.append((p, float(np.median(gh)) + mh, bool(re.search('Central', next((tags(named[j][0])['name'] for j in nt.query(p.buffer(1), predicate='intersects')), '')))))
         if mh < 1 and h > 5 and st not in (6, 9):
             for q, r in zip(p.exterior.coords, p.exterior.coords[1:]):
                 if math.dist(q, r) > 3.5: walls.append((q, r, i, st, h))
@@ -743,7 +976,7 @@ for q in [(*p, False, None, 0) for p in lamps] + kept:
     p = Point(q[:2]); i = rt2.nearest(p); n = rl2[i].interpolate(rl2[i].project(p))
     y = y_on(q[3], q[4]) if q[2] else float(hgt(q[0], q[1])) + .15
     lamp_out.append([round(q[0], 1), round(q[1], 1), round(y, 1), round(math.atan2(n.x - q[0], n.y - q[1]), 2)])
-stops_ = [[round(rn[e['id']][0], 1), round(rn[e['id']][1], 1)] for e in rtn if tags(e).get('highway') == 'bus_stop' and PLAY.contains(Point(rn[e['id']])) and not shapely.contains_xy(solid_u, *rn[e['id']])]
+stops_ = [[round(rn[e['id']][0], 1), round(rn[e['id']][1], 1), int(tags(e).get('shelter') != 'no')] for e in rtn if tags(e).get('highway') == 'bus_stop' and PLAY.contains(Point(rn[e['id']])) and not shapely.contains_xy(solid_u, *rn[e['id']])]
 log('trees', len(trees), 'shrubs', len(shrubs), 'lamps', len(lamp_out), 'stops', len(stops_))
 
 # ------------------------------------------------------------------ light rail: chain the track pieces into lines
@@ -752,9 +985,6 @@ left = [t for t in tracks]
 ends = defaultdict(list)
 for t in left: ends[t.ids[0]].append(t); ends[t.ids[-1]].append(t)
 used = set()
-def ty(t):
-    if t.up: return [(*V[i], float(Zv[i])) for i in t.seq]
-    return [(*rn[n], float(hgt(*rn[n]))) for n in t.ids]
 def grow(ch, end):
     while True:
         n = ch[-1][1] if end else ch[0][0]
@@ -778,6 +1008,9 @@ for t in sorted(left, key=lambda t: -t.line.length):
     if L > 60: tr.append([round(L)] + [round(v, 2) for p in pts for v in p])
 log('tram lines', [t[0] for t in tr])
 
+# ------------------------------------------------------------------ stations, posts and piers
+built = stations.build(f'{OSM}/x.json', dict(xy=xy, hgt=hgt, polys=polys, dens=dens, PLAY=PLAY, num=num, log=log, decks=decks, tracks=[(ty(t), t.up) for t in tracks], rails=rail_lines, surf=surf, solid=solid_top, land=land, roofs=roofs, raised=raised,
+                       no_pier=lambda x, z: 0 < span.project(Point(x, z)) < span.length and span.distance(Point(x, z)) < 40))
 # ------------------------------------------------------------------ maps: road distance, sky visibility, roof height
 MW, MH = int(NX / MC), int(NZ / MC)
 # wide land cover: 0 water, 1 city, 2 green, 3 road
@@ -826,6 +1059,6 @@ marks = dict(opera=where('', OPERA), tower=where('', tower), qvb=where('Queen Vi
 opera_ring = [round(v, 1) for p in max(polys(OPERA), key=lambda p: p.area).simplify(.5).exterior.coords for v in p]
 json.dump(dict(origin=[LON0, LAT0, KX, KY], play=[X0, Z0, NX, NZ], wide=[WX0, WZ0, WNX, WNZ], hgrid=[HW, HH, HC], wgrid=[WW, WH, WC], map=[MW, MH, MC], cover=[WNX // 8, WNZ // 8], tile=TILE,
                layers=[l[0] for l in layers], arrays=arrays, names=names, edges=edges, turns=turns, junctions=junctions, phases=phases, crossings=xs, decks=decks, foot=dict(n=pv, e=pe),
-               awnings=awn, signs=signs, lamps=lamp_out, stops=stops_, trams=tr, marks=marks, opera=opera_ring), open(f'{OUT}/city.json', 'w'), separators=(',', ':'))
+               awnings=awn, signs=signs, lamps=lamp_out, stops=stops_, trams=tr, built=built, marks=marks, opera=opera_ring), open(f'{OUT}/city.json', 'w'), separators=(',', ':'))
 open(f'{OUT}/city.bin', 'wb').write(blob)     # raw; tools/pack.mjs makes the file the page loads
 log('wrote', len(blob) / 1e6, 'MB'); print({k: v[1] for k, v in arrays.items()})
