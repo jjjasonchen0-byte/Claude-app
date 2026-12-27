@@ -2,7 +2,7 @@
 
   python3 people.py <folder of <Avatar>__*.fbx/.tga> <folder of *.max.fbx animations> <out folder>
 
-Each avatar is reduced to two levels of detail and 19 bones. Walk, idle and run are
+Each avatar is kept whole for close-ups, plus two lighter levels of detail, on 19 bones. Walk, idle and run are
 sampled into skinning matrices, so a whole crowd animates from one texture on the GPU.
 """
 import bpy, sys, os, glob, json
@@ -14,8 +14,9 @@ SRC, ANIM, OUT = sys.argv[1:4]
 BONES = ['Pelvis', 'Spine', 'Spine2', 'Neck', 'Head'] + [f'{s} {b}' for s in 'LR' for b in
          ('Clavicle', 'UpperArm', 'Forearm', 'Hand', 'Thigh', 'Calf', 'Foot')]
 CLIPS = [('walk_neutral_01', 32), ('idle_neutral_01', 48), ('run_neutral_01', 20)]
-LODS = [2600, 520]
-CELL = (768, 512)  # body 512², head and hair 256² each
+LODS = [12000, 2600, 520]
+B, H = 1024, 512
+CELL = (B + H, B)  # body, then head and hair one above the other
 
 def reduce_bone(n):
     n = n.replace('Bip01 ', '')
@@ -65,12 +66,12 @@ def put(arr):
 for ai, name in enumerate(names):
     g = 'f' if 'Female' in name else 'm'
     cx, cy = ai % cols * CELL[0], ai // cols * CELL[1]
-    for part, (x, y, s) in dict(body=(0, 0, 512), head=(512, 0, 256), opacity=(512, 256, 256)).items():
+    for part, (x, y, s) in dict(body=(0, 0, B), head=(B, 0, H), opacity=(B, H, H)).items():
         for f in glob.glob(f'{SRC}/{name}__*{part}_color.tga'):
             im = Image.open(f).convert('RGBA')
             if part != 'opacity': im.putalpha(255)
             sheet.paste(im.resize((s, s), Image.LANCZOS), (cx + x, cy + y))
-    rects = dict(body=(0, 0, 512), head=(512, 0, 256), opacity=(512, 256, 256))
+    rects = dict(body=(0, 0, B), head=(B, 0, H), opacity=(B, H, H))
     entry = dict(name=name, sex=g, lod=[])
     for tris in LODS:
         arm, meshes = load(f'{SRC}/{name}__{name}.fbx')
@@ -132,5 +133,5 @@ m = np.array(mats, 'f2'); at = put(m)
 json.dump(dict(bones=len(BONES), clips=[dict(name=c, frames=n, m=round(clips['m'][i]['secs'], 3), f=round(clips['f'][i]['secs'], 3)) for i, (c, n) in enumerate(CLIPS)],
                anim=at, people=meta), open(OUT + '/people.json', 'w'), separators=(',', ':'))
 open(OUT + '/people.bin', 'wb').write(blob)
-sheet.save(OUT + '/people.webp', quality=82, method=6)
+sheet.save(OUT + '/people.webp', quality=88, method=6)
 print(len(blob), sheet.size, os.path.getsize(OUT + '/people.webp'))

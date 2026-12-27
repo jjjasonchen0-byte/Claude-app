@@ -65,13 +65,18 @@ vec3 cityReflect(vec3 p, vec3 r, float rough, vec3 env){
   vec3 dim = env*mix(gVis, 1., .05)*gAO + gBounce*(1. - gVis*.7);
   #if CITY_STEPS > 0
   if(rough < .55 && gInside < .5){
-    float t = 2.5; vec3 hit = vec3(0.); float a = 0.; vec3 o = p + gN*1.5;
+    // steps grow with distance; the hit is then refined, and a ray that only just clears a roof blends in, so edges stay smooth
+    float t = 2.5, was = 0., near = 9.; vec3 o = p + gN*1.5, at = o; bool road = true; const float GROW = pow(112., 1./float(CITY_STEPS));
     for(int i = 0; i < CITY_STEPS; i++){
       vec3 q = o + r*t; vec2 u = cityUV(q.xz); if(!cityIn(u) || q.y > 280.) break;
-      vec4 F = textureLod(cField, u, 0.);
-      if(q.y < F.a){ if(q.y < F.b + .3){ a = 1.; hit = vec3(.055)*(cSunCol*.3*F.g + cSkyCol*.8*gVis) + texture2D(cLamp, u).rgb*cNight*.09; } else { a = 1.; hit = cityWall(q, r); } break; }
-      t *= 1.62;
+      vec4 F = textureLod(cField, u, 0.); float gap = (q.y - F.a)/t;
+      if(gap < near){ near = gap; at = q; road = F.a < F.b + .3; }
+      if(gap < 0.) break;
+      was = t; t *= GROW;
     }
+    if(near < 0.) for(int i = 0; i < 4; i++){ float mid = (was + t)*.5; vec3 q = o + r*mid; vec4 F = textureLod(cField, cityUV(q.xz), 0.); if(q.y < F.a){ t = mid; at = q; road = F.a < F.b + .3; } else was = mid; }
+    float a = smoothstep(.035, 0., near); vec2 hu = cityUV(at.xz);
+    vec3 hit = road ? vec3(.055)*(cSunCol*.3*textureLod(cField, hu, 0.).g + cSkyCol*.8*gVis) + texture2D(cLamp, hu).rgb*cNight*.09 : cityWall(at, r);
     // near the horizon a miss is haze between towers, not open sky
     vec3 c = mix(env, hit, a);
     return mix(c*mix(gAO, 1., .4), dim, smoothstep(.25, .55, rough));

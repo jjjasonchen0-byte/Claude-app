@@ -34,8 +34,8 @@ for (const mesh of root.listMeshes()) for (const p of mesh.listPrimitives()) {
 }
 for (const n of root.listNodes()) n.setMatrix(n.getMatrix().map((v, i) => ((i % 4 === 0) !== (i < 4) ? -v : v))); // S·M·S
 await doc.transform(prune(), dedup(), weld(),
-  simplify({ simplifier: MeshoptSimplifier, ratio: 0.24, error: 0.0022 }),
-  textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [1024, 1024], quality: 82 }),
+  simplify({ simplifier: MeshoptSimplifier, ratio: 0.9, error: 0.0003 }),
+  textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [2048, 2048], quality: 92 }),
   prune(), unpartition(), meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
 let tris = 0; for (const m of root.listMeshes()) for (const p of m.listPrimitives()) tris += p.getIndices().getCount() / 3;
 await io.write(out, doc);

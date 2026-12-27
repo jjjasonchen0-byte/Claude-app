@@ -10,7 +10,7 @@ mat4 skin(){ mat4 m = pose(aFrame.x)*(1. - aFrame.z) + pose(aFrame.y)*aFrame.z; 
 `;
 export async function loadPeople(load, max, count = 16) {
   const [meta, bin, img] = await Promise.all([load('assets/people.json').then((b) => JSON.parse(new TextDecoder().decode(b))), load('assets/people.bin'), load('assets/people.webp').then((b) => createImageBitmap(new Blob([b], { type: 'image/webp' })))]);
-  const tex = new THREE.Texture(img); tex.flipY = false; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; tex.needsUpdate = true; tex.onUpdate = () => { img.close?.(); };
+  const tex = new THREE.Texture(img); tex.flipY = false; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; tex.needsUpdate = true; tex.onUpdate = () => { img.close?.(); };
   return new People(meta, bin, tex, max, count);
 }
 class People extends THREE.Group {
@@ -24,15 +24,15 @@ class People extends THREE.Group {
     this.kinds = meta.people.slice(0, count).map((p) => p.lod.map((l, k) => {
       const g = new THREE.BufferGeometry(), A = (T, [o, n]) => new T(bin, o, n); g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(A(Int16Array, l.pos), (v) => v / 8000), 3)); g.setAttribute('normal', new THREE.BufferAttribute(A(Int8Array, l.nor), 3, true)); g.setAttribute('uv', new THREE.BufferAttribute(A(Uint16Array, l.uv), 2, true)); g.setAttribute('aBone', new THREE.BufferAttribute(A(Uint8Array, l.bone), 3)); g.setAttribute('aWei', new THREE.BufferAttribute(A(Uint8Array, l.wei), 3, true)); g.setIndex(new THREE.BufferAttribute(A(Uint16Array, l.idx), 1));
       g.setAttribute('aFrame', new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4)); g.setAttribute('aMix', new THREE.InstancedBufferAttribute(new Float32Array(cap), 1));
-      const m = new THREE.InstancedMesh(g, mat, cap); m.customDepthMaterial = depth; m.castShadow = k === 0; m.receiveShadow = k === 0; m.frustumCulled = false; m.count = 0; this.add(m); return m;
-    })); this.start = []; let o = 0; for (const c of meta.clips) { this.start.push(o); o += c.frames; }
+      const m = new THREE.InstancedMesh(g, mat, cap); m.customDepthMaterial = depth; m.castShadow = k < 2; m.receiveShadow = k < 2; m.frustumCulled = false; m.count = 0; this.add(m); return m;
+    })); this.near = 0; this.mid = 26; this.start = []; let o = 0; for (const c of meta.clips) { this.start.push(o); o += c.frames; }
   }
   row(who, clip, t) { const c = this.meta.clips[clip], sec = c[this.meta.people[who].sex] || c.m; const f = ((t / sec) % 1 + 1) % 1 * c.frames, a = Math.floor(f) % c.frames, b = this.F * who + this.start[clip]; return [b + a, b + (a + 1) % c.frames, f - Math.floor(f)]; }
   // sees(x, y, z): is that spot on screen? shadow(...): soft contact shadow
   update(list, eye, sees, shadow) {
     for (const k of this.kinds) for (const m of k) m.count = 0;
     for (const p of list) {
-      const d = Math.hypot(p.x - eye.x, p.z - eye.z); if (d > 14 && !sees(p.x, p.y + 1, p.z)) continue; const m = this.kinds[p.who][d < 22 ? 0 : 1]; if (m.count >= this.cap) continue; const i = m.count++, a = m.instanceMatrix.array, o = i * 16, s = p.size, c = Math.cos(p.yaw) * s, n = Math.sin(p.yaw) * s; a.fill(0, o, o + 16); a[o] = c; a[o + 2] = -n; a[o + 5] = s; a[o + 8] = n; a[o + 10] = c; a[o + 12] = p.x; a[o + 13] = p.y; a[o + 14] = p.z; a[o + 15] = 1;
+      const d = Math.hypot(p.x - eye.x, p.z - eye.z); if (d > 14 && !sees(p.x, p.y + 1, p.z)) continue; const m = this.kinds[p.who][d < this.near ? 0 : d < this.mid ? 1 : 2]; if (m.count >= this.cap) continue; const i = m.count++, a = m.instanceMatrix.array, o = i * 16, s = p.size, c = Math.cos(p.yaw) * s, n = Math.sin(p.yaw) * s; a.fill(0, o, o + 16); a[o] = c; a[o + 2] = -n; a[o + 5] = s; a[o + 8] = n; a[o + 10] = c; a[o + 12] = p.x; a[o + 13] = p.y; a[o + 14] = p.z; a[o + 15] = 1;
       const [f0, f1, k] = this.row(p.who, p.clip, p.t); m.geometry.attributes.aFrame.setXYZW(i, f0, f1, k, p.mix > .01 ? this.row(p.who, p.was || 0, p.wt || 0)[0] : 0); m.geometry.attributes.aMix.setX(i, p.mix); if (d < 60) shadow(p.x, p.y - .01, p.z, p.yaw, .85, .75);
     }
     for (const k of this.kinds) for (const m of k) { m.visible = m.count > 0; if (m.visible) m.instanceMatrix.needsUpdate = m.geometry.attributes.aFrame.needsUpdate = m.geometry.attributes.aMix.needsUpdate = true; }
