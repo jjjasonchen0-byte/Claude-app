@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { material } from './gpu.js';
-import { MODELS } from './models.js';
+import { MODELS as ALL } from './models.js';
+const MODELS = Object.fromEntries(Object.entries(ALL).filter(([, m]) => !m.real));
 // Traffic. Bodies are lofted from the outlines in js/models.js; windows, doors, lamps and grilles of every model live on one texture sheet whose
 // colours are codes: red paint, green glass, blue lamp, yellow chrome, magenta livery, cyan lit sign, white number plate, black trim.
 // Vehicles face +z and their left side, the kerb side in Australia, is +x.
@@ -130,8 +131,8 @@ function wheelGeo(seg) {
 }
 
 export class Vehicles extends THREE.Group {
-  constructor(max = 90, fine = 1) {
-    super(); const sheet = drawSheet(fine); this.kinds = {}; this.max = max;
+  constructor(max = 90, fine = 1, fleet = null) {
+    super(); this.fleet = fleet; if (fleet) this.add(fleet); const sheet = drawSheet(fine); this.kinds = {}; this.max = max;
     const mk = (t) => material('traffic' + (t.accent || 0), { roughness: .3 }, { uniforms: { sheet: { value: sheet }, acc: { value: new THREE.Color(t.accent || 0x222222) } }, vpars: 'attribute vec4 aLamp; varying vec4 vLamp; varying vec3 vO; varying vec2 vS;', vertex: { project_vertex: `vLamp = aLamp; vO = position; vS = uv; if(uv.y > ${(STRIP / SH).toFixed(6)} && uv.y < ${((STRIP + 64.5) / SH).toFixed(6)}) vS.x += floor(fract(aLamp.w)*2.5*${PLATES}.)*${(PLATE / SW).toFixed(8)};` }, defines: { USE_UV: '' },
       fragment: { clipping_planes_pars_fragment: 'uniform sampler2D sheet; uniform vec3 acc; varying vec4 vLamp; varying vec3 vO; varying vec2 vS;', map_fragment: 'vec3 k = texture2D(sheet, vS).rgb; float kn = k.r*k.g*k.b, ks = k.g*k.b*(1.-k.r), kg = k.g*(1.-k.r) - ks, kl = k.b*(1.-k.r) - ks, kw = k.r*k.g - kn, ka = k.r*k.b - kn, kp = max(k.r - kw - ka - kn, 0.);',
         color_fragment: 'float mud = smoothstep(.75, .2, vO.y)*texture2D(cNoise, vO.zy*.35 + vLamp.a).r; vec3 body = vColor.rgb*(1. - .25*mud) + mud*vec3(.05,.042,.03)*.5; diffuseColor.rgb = kp*body + ka*acc + kw*vec3(.62,.63,.64) + kn*vec3(.80,.62,.11) + kg*vec3(.008,.010,.011) + kl*(vO.z > 0. ? vec3(.5) : vec3(.28,.01,.01)) + max(1.-kp-ka-kw-kg-kl-kn-ks, 0.)*vec3(.018);',
@@ -145,16 +146,19 @@ export class Vehicles extends THREE.Group {
     this.pool = flat('pool', THREE.AdditiveBlending, 'float z = (.5 - p.y*.5)*17., a = 0.; for(int k = -1; k < 2; k += 2){ float u = (p.x*5. - float(k))*.7/z; a += .72*exp(-u*u*30.) + .28*exp(-u*u*4.); } a *= smoothstep(.3, 6., z)*smoothstep(17., 6., z)*smoothstep(1., .75, abs(p.x)); gl_FragColor = vec4(vec3(1.,.93,.82)*a*night*.2, 1.);', max * 3);
     this.M = new THREE.Matrix4(); this.W = new THREE.Matrix4(); this.R = new THREE.Matrix4(); this.e = new THREE.Euler(0, 0, 0, 'YXZ');
   }
-  begin() { for (const k in this.kinds) for (const m of this.kinds[k]) m.count = 0; this.wheels.count = this.blob.count = this.pool.count = 0; }
+  begin() { this.fleet?.begin(); for (const k in this.kinds) for (const m of this.kinds[k]) m.count = 0; this.wheels.count = this.blob.count = this.pool.count = 0; }
   shadow(x, y, z, yaw, w, l, pitch = 0) { const b = this.blob; if (b.count >= b.instanceMatrix.count) return; this.R.makeRotationFromEuler(this.e.set(pitch, yaw, 0)).scale(new THREE.Vector3(w, 1, l)).setPosition(x, y + .03, z); b.setMatrixAt(b.count++, this.R); }
   // v: { type, x, y, z, yaw, pitch, roll, r, g, b, brake, left, right, head, steer, spin, seed }
   put(v, dist) {
-    const t = MODELS[v.type], far = dist > 55, m = this.kinds[v.type][far ? 1 : 0]; if (m.count >= this.max) return; const i = m.count++, M = this.M.makeRotationFromEuler(this.e.set(v.pitch || 0, v.yaw, v.roll || 0)).setPosition(v.x, v.y, v.z); m.setMatrixAt(i, M); m.instanceColor.setXYZ(i, v.r, v.g, v.b); m.geometry.attributes.aLamp.setXYZW(i, v.brake ? 1 : 0, v.left ? 1 : 0, v.right ? 1 : 0, (v.head ? 1 : 0) + (v.seed || 0) * .4);
+    const t = ALL[v.type]; if (t.real) { this.fleet.put(v, dist); if (dist < 140) this.shadow(v.x, v.y, v.z, v.yaw, t.W * 1.22, t.L * 1.1, v.pitch || 0); this.beam(v, t, dist); return; } const far = dist > 55, m = this.kinds[v.type][far ? 1 : 0]; if (m.count >= this.max) return; const i = m.count++, M = this.M.makeRotationFromEuler(this.e.set(v.pitch || 0, v.yaw, v.roll || 0)).setPosition(v.x, v.y, v.z); m.setMatrixAt(i, M); m.instanceColor.setXYZ(i, v.r, v.g, v.b); m.geometry.attributes.aLamp.setXYZW(i, v.brake ? 1 : 0, v.left ? 1 : 0, v.right ? 1 : 0, (v.head ? 1 : 0) + (v.seed || 0) * .4);
     if (dist < 140) this.shadow(v.x, v.y, v.z, v.yaw, t.W * 1.22, t.L * 1.1, v.pitch || 0);
     if (!far && !t.tram) for (const s of [-1, 1]) for (const z of t.axles) { if (this.wheels.count >= this.wheels.instanceMatrix.count) break; const W = this.W.makeRotationFromEuler(this.e.set(0, (z > 0 ? v.steer || 0 : 0) + (s < 0 ? Math.PI : 0), 0)); this.R.makeRotationX((v.spin || 0) * s); W.multiply(this.R).scale(new THREE.Vector3(1.15 + (t.box ? .5 : 0), t.r, t.r)).setPosition(s * (t.W / 2 - .115 - (t.box ? .04 : 0)), t.r, z); this.style.setXY(this.wheels.count, t.spokes || 0, t.cap ? 1 : 0); this.wheels.setMatrixAt(this.wheels.count++, W.premultiply(M)); }
+    this.beam(v, t, dist);
+  }
+  beam(v, t, dist) {
     if (v.head && dist < 160 && this.pool.count < this.pool.instanceMatrix.count) { const c = Math.cos(v.yaw), s = Math.sin(v.yaw), d = t.L / 2 + 8.4, y = v.y - Math.sin(v.pitch || 0) * d; this.R.makeRotationFromEuler(this.e.set(v.pitch || 0, v.yaw + Math.PI, 0)).scale(new THREE.Vector3(10 * t.W * .38, 1, 17)).setPosition(v.x + s * d, y + .05, v.z + c * d); this.pool.setMatrixAt(this.pool.count++, this.R); }
   }
-  end(night) { this.pool.material.uniforms.night.value = night; for (const k in this.kinds) for (const m of this.kinds[k]) { m.visible = m.count > 0; if (m.count) { m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = m.geometry.attributes.aLamp.needsUpdate = true; } } this.style.needsUpdate = true; for (const m of [this.wheels, this.blob, this.pool]) { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; } }
+  end(night) { this.fleet?.end(); this.pool.material.uniforms.night.value = night; for (const k in this.kinds) for (const m of this.kinds[k]) { m.visible = m.count > 0; if (m.count) { m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = m.geometry.attributes.aLamp.needsUpdate = true; } } this.style.needsUpdate = true; for (const m of [this.wheels, this.blob, this.pool]) { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; } }
 }
 export const PAINTS = [[.82, .82, .80, 9], [.42, .43, .44, 5], [.20, .21, .22, 5], [.012, .012, .014, 5], [.03, .07, .20, 3], [.34, .012, .012, 2.4], [.10, .16, .24, 2], [.46, .42, .34, 1], [.04, .11, .07, 1], [.55, .16, .02, .6]];
 export const paint = (r) => { let s = r * PAINTS.reduce((a, p) => a + p[3], 0); for (const p of PAINTS) if ((s -= p[3]) <= 0) return p; return PAINTS[0]; };

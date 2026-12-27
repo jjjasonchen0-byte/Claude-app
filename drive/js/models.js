@@ -64,5 +64,14 @@ export const MODELS = {}; for (const [id, m] of Object.entries(M)) { if (m.lamp)
   const h = m.L / 2, z = (d) => h - d, flip = (a) => a.map(([d, y]) => [z(d), y]).reverse(); MODELS[id] = { ...m, id, top: flip(m.top), belt: flip(m.belt), ws: m.ws.map(z), rs: m.rs.map(z), win: m.win?.map(z), post: m.post.map(z), doors: m.doors.map(z), solid: m.solid === undefined ? undefined : z(m.L - m.solid), slide: m.slide && z(m.slide), bed: m.bed && z(m.bed), axles: [h - m.fo, h - m.fo - m.wb], half: Math.max(.93, m.W / 2) }; }
 // a taxi is a Camry with a lit sign on the roof
 MODELS.taxi = { ...MODELS.camry, id: 'taxi', w: 7, p: 0, taxi: 1, paint: [.80, .80, .78] };
+// Real cars, thinned by tools/traffic.mjs, which prints these numbers. `r` tyre, `wx` middle of the tyre from the car's middle line, `plates` front and rear [height, z, lean], `seat` the driver's hips, `rim` whose wheels it wears if its own are not worth showing
+const REAL = {
+  i4: { L: 4.783, W: 1.852, H: 1.448, r: .348, wx: .801, axles: [1.536, -1.344], plates: [[.467, 2.387], [.838, -2.273]], seat: [-.37, .62, .02], w: 6, p: 5 },
+  q4: { L: 4.588, W: 1.865, H: 1.632, r: .374, wx: .8, axles: [1.439, -1.333], plates: [[.6, 2.291], [.941, -2.174]], seat: [-.38, .8, .05], w: 6, p: 5 },
+  cooper: { L: 3.85, W: 1.727, H: 1.42, r: .306, wx: .734, axles: [1.161, -1.311], plates: [[.487, 1.917], [.764, -1.793]], seat: [-.36, .62, -.1], w: 4, p: 5 },
+  fiat500e: { L: 3.632, W: 1.683, H: 1.527, r: .314, wx: .725, axles: [1.074, -1.239], plates: [[.482, 1.816], [.854, -1.661]], seat: [-.33, .75, -.1], w: 4, p: 5, rim: 'cooper' },
+  eqe: { L: 4.946, W: 1.961, H: 1.527, r: .378, wx: .84, axles: [1.569, -1.515], plates: [[.42, 2.44], [.52, -2.42]], w: 5, p: 4 },
+};
+for (const [id, m] of Object.entries(REAL)) MODELS[id] = { ...m, id, real: 1, wb: m.axles[0] - m.axles[1], fo: m.L / 2 - m.axles[0], half: Math.max(.93, m.W / 2) };
 const pick = (k) => { const all = Object.values(MODELS).filter((m) => m[k]), sum = all.reduce((a, m) => a + m[k], 0); return (r) => { r *= sum; for (const m of all) if ((r -= m[k]) <= 0) return m; return all[0]; }; };
 export const inTraffic = pick('w'), atKerb = pick('p');

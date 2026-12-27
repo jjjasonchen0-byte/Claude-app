@@ -1,0 +1,7 @@
+{
+  "i4": { "src": "bmwi4", "L": 4.783, "cabin": [-1.6, 1.1], "rules": "TONI" },
+  "q4": { "src": "q4etron", "L": 4.588, "cabin": [-1.7, 1.1], "rules": "TONI" },
+  "eqe": { "L": 4.946, "nose": "x", "wheel": [["material-a0|Satin_Chrome|-Gray_Opaque", "Rim"], [".", "Tyre"]], "rules": [["material-a0", "Gloss"], ["Burnished", "Paint"], ["Matte_Brass", "Lens"], ["Matte_Blue", "Head"], ["Burgundy", "Tail"], ["Light_Gray_Transparent", "DarkRed"], ["Gray_Glass", "DarkRed"], ["Clear_Glass", "Gloss"], ["Satin_Chrome|-Gray_Opaque", "Chrome"], [".", "Trim"]] },
+  "fiat500e": { "L": 3.632, "cabin": [-1.3, 0.9], "rules": "TONI" },
+  "cooper": { "src": "minicoopers", "L": 3.85, "nose": "x", "cabin": [-1.4, 0.9], "rules": [["Nomera|baked__|02___|Emblema|Logo", null], ["Kuzov_Main", "Paint"], ["Kuzov_potolok", "Roof"], ["Kuzov_black|PANARAMA", "Gloss"], ["Koleso_mat_Base", "RimDark"], ["Koles_mat_Spec", "Rim"], ["support", "Trim"], ["tormoz", "Disc"], ["Tire", "Tyre"], ["Railing", "Chrome"], ["[Bb]aked_|Salon", "Inside"], ["Glass_Windows", "Glass"], ["Glass_backlights$", "DarkRed"], ["Glass_|Front_lights_Spec", "Lens"], ["emissive", "Tail"], ["Mirrors", "Mirror"], ["front_lights_mat", "Head"], [".", "Trim"]] }
+}
