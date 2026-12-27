@@ -321,13 +321,12 @@ def dens(r, s):
     for a, b in zip(r, r[1:]):
         k = max(1, math.ceil(math.dist(a, b) / s)); out += [a + (b - a) * j / k for j in range(k)]
     return np.array(out + [r[-1]])
-def smooth(r):                           # kerbs are laid in long lines and curves: rounds off what is shorter than about 3 m
+def smooth(r, sd=1.5):                           # kerbs are laid in long lines and curves: rounds off what is shorter than about 3 m
     a = np.array(r.coords)[:-1]; l = np.hypot(*(np.roll(a, -1, 0) - a).T); s = np.r_[0, np.cumsum(l)]; n = max(8, int(s[-1])); at = np.arange(n) * s[-1] / n; b = np.r_[a, a[:1]]
-    q = np.c_[np.interp(at, s, b[:, 0]), np.interp(at, s, b[:, 1])]; k = np.exp(-(np.arange(-6, 7) * s[-1] / n / SMOOTH) ** 2 / 2); k /= k.sum()
+    q = np.c_[np.interp(at, s, b[:, 0]), np.interp(at, s, b[:, 1])]; k = np.exp(-(np.arange(-6, 7) * s[-1] / n / sd) ** 2 / 2); k /= k.sum()
     return sum(np.roll(q, i, 0) * w for i, w in zip(range(-6, 7), k))
-SMOOTH = 1.5
 surf = unary_union([Polygon(smooth(p.exterior), [smooth(r) for r in p.interiors if Polygon(r).area > 5]).buffer(0) for p in polys(surf)])
-surf = pull(surf).difference(unary_union(islands)).union(core).intersection(land).intersection(PLAY).simplify(.06)
+surf = unary_union([Polygon(smooth(p.exterior, .9), [smooth(r, .9) for r in p.interiors]).buffer(0) for p in polys(pull(surf))]).difference(unary_union(islands)).union(core).intersection(land).intersection(PLAY).simplify(.06)
 surf = unary_union([p for p in polys(surf) if p.area > 30])
 if HOLD:
     a = np.array([v for p in polys(surf) for r in [p.exterior, *p.interiors] for v in [len(r.coords), 0] + [int(round(v * 100)) for c in r.coords for v in c]], 'i4')
