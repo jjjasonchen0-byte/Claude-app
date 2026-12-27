@@ -1,5 +1,5 @@
 // The PC game: the same pages as the web version in a full-screen window, on the fast graphics card.
-import { app, BrowserWindow, Menu, net, protocol, shell } from 'electron';
+import { app, BrowserWindow, Menu, net, protocol, session, shell } from 'electron';
 import { join, normalize, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -16,8 +16,9 @@ app.whenReady().then(() => {
     const file = normalize(join(root, decodeURIComponent(new URL(req.url).pathname)));
     return file.startsWith(root + sep) ? net.fetch(pathToFileURL(file).href) : new Response('', { status: 404 });
   });
+  session.defaultSession.setSpellCheckerLanguages([]); session.defaultSession.setSpellCheckerEnabled(false);   // or Chromium downloads a dictionary
   Menu.setApplicationMenu(null);
-  const w = new BrowserWindow({ width: 1600, height: 900, fullscreen: !process.argv.includes('--windowed'), backgroundColor: '#0d1a21', autoHideMenuBar: true, icon: join(import.meta.dirname, 'icon.png'), webPreferences: { sandbox: true, contextIsolation: true, backgroundThrottling: true, spellcheck: false } });
+  const w = new BrowserWindow({ width: 1600, height: 900, fullscreen: !process.argv.includes('--windowed'), backgroundColor: '#0d1a21', autoHideMenuBar: true, icon: join(import.meta.dirname, 'icon.png'), webPreferences: { sandbox: true, contextIsolation: true, backgroundThrottling: true } });
   w.webContents.on('before-input-event', (e, k) => {
     if (k.type === 'keyDown' && (k.key === 'F11' || (k.key === 'Enter' && k.alt))) { w.setFullScreen(!w.isFullScreen()); e.preventDefault(); }
   });
