@@ -44,13 +44,21 @@ vec2 nrm(vec2 u, float k){ float a = H(u); return clamp(vec2(a-H(u+vec2(PX,0.)),
 // MeshStandard/Physical material with extra GLSL. `at` maps '#include <chunk>' names to code placed AFTER the chunk
 // (or, with a leading '!', in place of it).
 export const CITY = {};                 // uniforms shared by every lit material (light.js fills it)
+// Photographed surfaces. gTint multiplies the game's own colour and averages 1, so far away a wall looks exactly as it did without the photo.
+// The normal comes back as .5 +- n/2 along the uv axes; the .5 in b stands where the generated grain used to be.
+const PHOTO = /* glsl */`#define PHOTO
+uniform sampler2DArray cPhoto; vec3 gTint = vec3(1.); float gRgh = 1.;
+vec4 photo(float k, vec2 uv){ vec3 a = texture(cPhoto, vec3(uv, k*2.)).rgb, n = texture(cPhoto, vec3(uv, k*2. + 1.)).rgb; gTint = pow(a*2., vec3(2.2)); gRgh = n.b*2.; return vec4(n.rg, .5, 1.); }
+// two turned copies in slow patches, so the tile never shows on a long road
+vec4 photo2(float k, vec2 uv, float m){ m = smoothstep(.42, .58, m); const mat2 R = mat2(.8, .6, -.6, .8); vec4 a = photo(k, uv); vec3 t = gTint; float r = gRgh; vec4 b = photo(k, R*uv*.83 + .37); b.rg = (b.rg - .5)*R + .5; gTint = mix(t, gTint, m); gRgh = mix(r, gRgh, m); return mix(a, b, m); }
+`;
 export function material(name, params, { uniforms = {}, vpars = '', fpars = '', vertex = {}, fragment = {}, physical = false, defines } = {}) {
   const m = new THREE[physical ? 'MeshPhysicalMaterial' : 'MeshStandardMaterial'](params);
   if (defines) Object.assign(m.defines, defines);
   const patch = (src, map) => { for (const [k, code] of Object.entries(map)) { const rep = k[0] === '!', inc = `#include <${rep ? k.slice(1) : k}>`; if (!src.includes(inc)) throw new Error(`${name}: no ${inc}`); src = src.replace(inc, () => rep ? code : inc + '\n' + code); } return src; };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, CITY, uniforms);
-    s.vertexShader = vpars + '\n' + patch(s.vertexShader, vertex); s.fragmentShader = fpars + '\n' + patch(s.fragmentShader, fragment);
+    s.vertexShader = vpars + '\n' + patch(s.vertexShader, vertex); s.fragmentShader = (CITY.cPhoto ? PHOTO : '') + fpars + '\n' + patch(s.fragmentShader, fragment);
   };
   m.customProgramCacheKey = () => name; m.name = name; m.userData.uniforms = uniforms;
   return m;

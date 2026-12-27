@@ -19,7 +19,11 @@ const FRAG = /* glsl */`
   float detail = 1. - smoothstep(.02, .14, px);
   if(L == 0 || L == 10){
     // asphalt: procedural aggregate, patched repairs (texture splatting), cracks, oil and polished wheel paths
+    #ifdef PHOTO
+    vec4 a = photo2(0., P/2.2, n1.g*.5 + n2.b*.5); a.rg = 1. - a.rg; a.b = .4; vec4 b = a;
+    #else
     vec4 a = texture2D(tAsphalt, P/2.3), b = texture2D(tAsphalt, (P.yx + 7.3)/3.71);
+    #endif
     vec2 pc = Q/vec2(2.6, 5.); vec2 id = floor(pc); float pr = h21(id + 3.); vec2 pf = abs(fract(pc) - .5); float patchy = step(.93, pr)*step(max(pf.x/.42, pf.y/(.2 + .25*fract(pr*37.))), 1.);
     float big = n1.r*.6 + n1.g*.3 + n2.r*.35; float v = mix(a.b, b.b, .35);
     alb = vec3(.092,.090,.088)*(.45 + 1.35*v)*(.72 + .55*big); alb = mix(alb, vec3(.036,.036,.038)*(.6 + 1.*v), patchy*.55);
@@ -30,12 +34,26 @@ const FRAG = /* glsl */`
     float gut = smoothstep(1.1, .1, rd); alb = mix(alb, vec3(.085,.078,.066)*(.6 + .8*v), gut*.55*n2.r + .15*gut); ao *= mix(1., .72, smoothstep(.35, 0., rd));
     bump = ((a.rg - .5)*.9 + (b.rg - .5)*.5)*detail*(1. - .5*patchy); rough = .86 - .22*oil + .06*v - .12*patchy; grow = .02;
   } else if(L == 1 || L == 2){
-    float inner = smoothstep(14., 26., M.g*255. + (n1.r - .5)*14.); vec4 s = texture2D(cStone, P/1.1);
+    float inner = smoothstep(14., 26., M.g*255. + (n1.r - .5)*14.); 
+    #ifdef PHOTO
+    bool flag = L == 2 || inner > .5; vec4 s = flag ? photo(2., Q/1.8) : photo2(1., P/4.04, n1.g); s.rg = 1. - s.rg;
+    #else
+    vec4 s = texture2D(cStone, P/1.1);
+    #endif
     if(L == 2){ // plaza: light and dark granite setts
-      vec3 u = units(Q, vec2(.6, .3), .5); float j = joint(u.xy, .004, px); float bandy = step(.86, max(abs(fract(Q.x/7.2)-.5), abs(fract(Q.y/7.2)-.5))*2.);
+      
+      #ifdef PHOTO
+      vec3 u = units(Q, vec2(.6, .9), 0.); float j = 0.;   // the photo has its own joints
+      #else
+      vec3 u = units(Q, vec2(.6, .3), .5); float j = joint(u.xy, .004, px);
+      #endif
+       float bandy = step(.86, max(abs(fract(Q.x/7.2)-.5), abs(fract(Q.y/7.2)-.5))*2.);
       alb = mix(vec3(.30,.285,.262), vec3(.15,.148,.15), bandy)*(.82 + .36*u.z)*(.75 + .5*s.b); alb *= 1. - .6*j; bump = (s.rg - .5)*.35*detail; rough = .62 + .2*s.b; ao = 1. - .3*j;
     } else { // CBD: dark granite flags. Elsewhere: concrete slabs with trowelled joints
       vec3 u = units(Q, vec2(.6, .4), .5), c = units(Q, vec2(1.5, 1.5), 0.); float j1 = joint(u.xy, .004, px), j2 = joint(c.xy, .008, px);
+      #ifdef PHOTO
+      u = units(Q, vec2(.6, .9), 0.); j1 = 0.;
+      #endif
       vec3 g = vec3(.165,.165,.168)*(.7 + .6*u.z)*(.6 + .8*s.b), k = vec3(.255,.242,.222)*(.86 + .22*c.z)*(.7 + .6*s.b)*(.75 + .4*n2.r);
       alb = mix(k*(1. - .55*j2), g*(1. - .5*j1), inner); bump = (s.rg - .5)*.4*detail; rough = mix(.88, .66, inner); ao = 1. - .3*mix(j2, j1, inner);
       float tilt = (u.z - .5)*.014*inner; bump += vec2(tilt, -tilt*.7);
@@ -45,28 +63,53 @@ const FRAG = /* glsl */`
     ao *= mix(.75, 1., smoothstep(0., .6, M.r*1.6));
   } else if(L == 3){
     // grass with dirt splatted in where it wears thin, clipped shorter near paths
-    vec4 a = texture2D(tGrass, P/1.7), b = texture2D(tGrass, (R*R*P)/4.9); float h = a.a*.6 + b.a*.4; float dirt = smoothstep(.55, .8, n2.r*.6 + n1.g*.5 + (1. - smoothstep(.55, 1., M.b))*.55 - h*.35);
+    
+    #ifdef PHOTO
+    vec4 a = photo2(7., P/2., n2.g); a.rg = 1. - a.rg; a.b = .5; a.a = clamp(gTint.g*.42, 0., 1.); vec4 b = a;
+    #else
+    vec4 a = texture2D(tGrass, P/1.7), b = texture2D(tGrass, (R*R*P)/4.9);
+    #endif
+    float h = a.a*.6 + b.a*.4; float dirt = smoothstep(.55, .8, n2.r*.6 + n1.g*.5 + (1. - smoothstep(.55, 1., M.b))*.55 - h*.35);
     vec3 g = mix(vec3(.045,.082,.016), vec3(.115,.145,.034), n1.r*.7 + n2.b*.35)*(.45 + 1.15*mix(a.b, b.b, .4)); vec3 d = vec3(.19,.135,.082)*(.5 + texture2D(cStone, P/.9).b);
+    #ifdef PHOTO
+    if(dirt > .01){ vec3 t = gTint; photo(10., P/2.35); d = vec3(.13,.095,.06)*gTint; g *= t; gTint = vec3(1.); } else { g *= gTint; gTint = vec3(1.); }
+    #endif
     alb = mix(g, d, dirt); bump = (a.rg - .5)*1.3*detail + (b.rg - .5)*.5; rough = .95; ao = mix(.6 + .5*h, 1., dirt);
-  } else if(L == 4){ vec4 s = texture2D(cStone, P/.8); vec3 c = units(Q, vec2(1.8, 1.8), 0.); alb = vec3(.235,.215,.185)*(.6 + .8*s.b)*(.7 + .5*n2.r)*(1. - .45*joint(c.xy, .007, px)); bump = (s.rg - .5)*.5*detail; rough = .9;
+  } else if(L == 4){ vec4 s = GRAIN(1., P/4.04, P/.8); vec3 c = units(Q, vec2(1.8, 1.8), 0.); alb = vec3(.235,.215,.185)*(.6 + .8*s.b)*(.7 + .5*n2.r)*(1. - .45*joint(c.xy, .007, px)); bump = (s.rg - .5)*.5*detail; rough = .9;
   } else if(L == 5 || L == 8){
     // kerbstones: sawn joints, chipped and polished arrises (edge wear), tyre scuffs on the face
-    vec4 s = texture2D(cStone, P/.7 + W.y); float q = Q.x + Q.y, f = fract(q/1.3); float j = (1. - smoothstep(.0, max(.012, px), min(f, 1.-f)*1.3))*clamp(.02/px, 0., 1.);
+    vec4 s = GRAIN(1., P/2. + W.y*.5, P/.7 + W.y); float q = Q.x + Q.y, f = fract(q/1.3); float j = (1. - smoothstep(.0, max(.012, px), min(f, 1.-f)*1.3))*clamp(.02/px, 0., 1.);
     alb = mix(vec3(.245,.235,.215), vec3(.30,.235,.15), step(.55, h21(floor(P/90.))))*(.55 + .85*s.b)*(.8 + .3*h11(floor(q/1.3)))*(1. - .6*j); rough = .8; bump = (s.rg - .5)*.5*detail;
     float wear = L == 8 ? smoothstep(.55, 1., vK)*s.b : smoothstep(-.12, .02, rd)*s.b; alb = mix(alb, alb*1.7 + .03, wear*.55); if(L == 8){ alb *= mix(.45, 1., vK)*(1. - .5*smoothstep(.55,.8,n2.g*1.3)); ao = mix(.6, 1., vK); }
   } else if(L == 6 || L == 12){ vec4 s = crack(P*9.); alb = vec3(.17,.155,.14)*(.35 + s.z)*smoothstep(0., .25, s.y - s.x + .08); rough = .95; bump = (s.zw - .5)*.7*detail; ao = .8;
   } else if(L == 7){ float b = Q.x/.14; float f = fract(b), r = h11(floor(b)); vec4 s = texture2D(cStone, vec2(floor(b)*.37 + f*.05, Q.y*.25)); alb = mix(vec3(.17,.125,.085), vec3(.22,.205,.18), n2.r)*(.6 + .5*r)*(.6 + .8*s.b)*(1. - .8*smoothstep(.08, .0, min(f, 1.-f))*clamp(.05/px, 0., 1.)); rough = .85;
   } else { // sandstone sea wall / deck concrete
-    vec2 u2 = vec2(abs(gn.x) > abs(gn.z) ? W.z : W.x, W.y); vec4 s = texture2D(cStone, u2/1.6); vec3 k = units(u2, vec2(1.1, .46), .5); float j = joint(k.xy, .012, px);
+    vec2 u2 = vec2(abs(gn.x) > abs(gn.z) ? W.z : W.x, W.y); vec3 k = units(u2, vec2(1.1, .46), .5); float j = joint(k.xy, .012, px);
+    #ifdef PHOTO
+    vec4 s = photo(L == 9 ? 3. : 11., vec2(u2.x, -u2.y)/(L == 9 ? 3. : 1.8)); s.g = 1. - s.g; if(L == 9){ j = 0.; k.z = .5; }
+    #else
+    vec4 s = texture2D(cStone, u2/1.6);
+    #endif
+    
     if(L == 9){ float wet = smoothstep(.9, .1, W.y + (n2.r - .5)*.5); alb = vec3(.36,.255,.15)*(.55 + .75*s.b)*(.7 + .5*k.z)*(1. - .55*j); alb = mix(alb, vec3(.035,.04,.022), wet*.85); rough = mix(.9, .45, wet); bump = (s.rg - .5)*.8; }
     else { float st = texture2D(cNoise, vec2(u2.x*.21, u2.y*.012)).r; alb = vec3(.30,.29,.27)*(.7 + .5*s.b)*(.55 + .6*st); if(gn.y < -.5) alb *= .6; rough = .9; bump = (s.rg - .5)*.4*detail; }
   }
+  #ifdef PHOTO
+  alb *= gTint; rough = clamp(rough*gRgh, .3, 1.); bump *= 1.5;
+  #endif
   // rain: darker, glossy, puddles in the low spots
   if(cWet > 0. && gn.y > .5){ float pud = smoothstep(.6, .72, n2.r*.62 + n1.r*.42 + (L == 0 ? smoothstep(1.4, .2, rd)*.18 : 0.))*(L == 3 ? .2 : 1.); float w = cWet*(L == 3 ? .5 : 1.); alb *= mix(1., .55, w); rough = mix(rough, mix(.34, .045, pud), w); bump *= mix(1., mix(.35, .02, pud), w); }
   diffuseColor.rgb = alb;
 `;
 const FPARS = /* glsl */`
 uniform sampler2D tAsphalt, tGrass; varying vec3 vW, vN; varying float vK; flat varying float vL;
+
+#ifdef PHOTO
+vec4 grain(float k, vec2 p){ vec4 s = photo(k, p); s.rg = 1. - s.rg; return s; }
+#define GRAIN(k, p, q) grain(k, p)
+#else
+#define GRAIN(k, p, q) texture2D(cStone, q)
+#endif
 vec4 crack(vec2 p){ vec2 i = floor(p), f = fract(p); vec4 r = vec4(9.,9.,0.,0.); for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g = vec2(x,y); vec2 o = fract(sin(vec2(dot(i+g,vec2(127.1,311.7)),dot(i+g,vec2(269.5,183.3))))*43758.5453); float d = length(g+o-f); if(d<r.x){ r.y=r.x; r.x=d; r.zw=o; } else if(d<r.y) r.y=d; } return r; }
 ` + PAVE;
 

@@ -1,4 +1,5 @@
-import { bake, NORMAL } from './gpu.js';
+import * as THREE from 'three';
+import { CITY, bake, NORMAL } from './gpu.js';
 // Tileable procedural textures (procedural noise, turbulence, normal and roughness maps)
 export function makeTextures(r, hi) {
   const S = hi ? 1024 : 512;
@@ -20,4 +21,13 @@ export function makeTextures(r, hi) {
     water: bake(r, 512, `float H(vec2 u){ return turb(u*5.,5.,6)*.8 + fbm(u*13.,13.,4)*.35; } ${NORMAL}
       vec4 tex(vec2 u){ vec4 c = cell(u*18. + fbm(u*9.,9.,3), 18.); return vec4(nrm(u, 14.), smoothstep(.1, .0, c.y-c.x)*smoothstep(.3,.7,fbm(u*7.,7.,5)), H(u)); }`, 9),
   };
+}
+
+// Photographed surfaces for the PC tiers, made by tools/mats.py: 12 materials, two pictures each, in one texture array (one texture unit)
+export async function loadPhotos(renderer, load, size) {
+  const n = 24, pics = Array.from({ length: n }, (_, i) => load(`assets/mat/${String(i >> 1).padStart(2, '0')}${'ab'[i & 1]}.webp`).then((b) => createImageBitmap(new Blob([b], { type: 'image/webp' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none', resizeWidth: size, resizeHeight: size, resizeQuality: 'high' })));
+  const t = new THREE.DataArrayTexture(null, size, size, n), gl = renderer.getContext(); Object.assign(t, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()), needsUpdate: true });
+  t.source.dataReady = false; renderer.initTexture(t);         // storage only; the pictures go in one by one so they never sit in memory twice
+  for (let i = 0; i < n; i++) { const p = await pics[i]; renderer.state.bindTexture(gl.TEXTURE_2D_ARRAY, renderer.properties.get(t).__webglTexture); gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, size, size, 1, gl.RGBA, gl.UNSIGNED_BYTE, p); p.close(); }
+  gl.generateMipmap(gl.TEXTURE_2D_ARRAY); CITY.cPhoto = { value: t };
 }

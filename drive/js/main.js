@@ -3,7 +3,7 @@ import { fetchBytes, loadCity, clamp, lerp, rng } from './data.js';
 import { CITY } from './gpu.js';
 import { CityLight } from './light.js';
 import { Sky } from './sky.js';
-import { makeTextures } from './textures.js';
+import { loadPhotos, makeTextures } from './textures.js';
 import { buildGround } from './ground.js';
 import { buildBuildings } from './buildings.js';
 import { Horizon, cullTiles, inFrustum, setFrustum, tagTiles } from './cull.js';
@@ -26,21 +26,21 @@ import { $, controls, makeMap, miniMap } from './hud.js';
 const TIERS = [
   { name: 'Low', msaa: 0, ao: 0, vol: 8, shadow: 1024, dpr: 1, steps: 0, cars: 22, people: 36, faces: 8, park: 70 },
   { name: 'Medium', msaa: 2, ao: 0, vol: 10, shadow: 1536, dpr: 1.35, steps: 6, mirror: .35, cars: 32, people: 60, faces: 12, park: 100 },
-  { name: 'High', msaa: 4, ao: 8, vol: 14, shadow: 2048, dpr: 1.75, steps: 9, blur: 1, mirror: .5, cars: 46, people: 100, faces: 16, park: 130 },
-  { name: 'Ultra', msaa: 4, ao: 14, vol: 24, shadow: 3072, dpr: 2, steps: 12, blur: 1, mirror: .7, cars: 64, people: 150, faces: 16, park: 160, near: 7, mid: 34 },
-  { name: 'Max (PC)', msaa: 8, ao: 20, vol: 32, shadow: 4096, dpr: 2, steps: 16, blur: 1, mirror: 1, cars: 90, people: 220, faces: 16, park: 220, near: 16, mid: 50 }];
+  { name: 'High', msaa: 4, ao: 8, vol: 14, shadow: 2048, dpr: 1.75, steps: 9, blur: 1, mirror: .5, cars: 46, people: 100, faces: 16, park: 130, photo: 1024 },
+  { name: 'Ultra', msaa: 4, ao: 14, vol: 24, shadow: 3072, dpr: 2, steps: 12, blur: 1, mirror: .7, cars: 64, people: 150, faces: 16, park: 160, photo: 2048, near: 7, mid: 34 },
+  { name: 'Max (PC)', msaa: 8, ao: 20, vol: 32, shadow: 4096, dpr: 2, steps: 16, blur: 1, mirror: 1, cars: 90, people: 220, faces: 16, park: 220, photo: 2048, near: 16, mid: 50 }];
 const PLACES = [['Harbour Bridge', 200, -1960, -.48, 55], ['Circular Quay', 60, -842, 1.4], ['The Rocks', -131, -1527, .8], ['Opera House', 384, -905, 3.1], ['Macquarie Street', 301, -360, 3.1], ['George Street', -110, -783, 3], ['Bridge Street', 129, -592, 1.5], ['Hyde Park', 336, 212, 0], ['Town Hall', 26, 495, 1.5], ['Pitt Street', -121, 664, 3.1], ['Barangaroo', -560, -640, 0], ['Darling Harbour', -480, 640, 0]];
 const Q = new URLSearchParams(location.search), touch = matchMedia('(pointer: coarse)').matches, desk = location.protocol === 'game:', calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const read = () => { try { return JSON.parse(localStorage.getItem('sydney-drive')) || {}; } catch { return {}; } }, set = { quality: -1, hour: 16.2, weather: 0, cam: 0, sound: true, music: false, busy: 1, colour: 'Carmine', lights: 0, flow: false, ...read() }, save = () => { try { localStorage.setItem('sydney-drive', JSON.stringify({ ...set, grime: app0?.mud !== undefined ? [app0.mud, app0.dust] : set.grime, at: me && !me.sink ? [me.x, me.z, me.y, me.yaw] : set.at })); } catch { /* private window */ } };
 let me = null, app0 = null; for (const k of ['quality', 'hour', 'weather', 'cam']) if (Q.has(k)) set[k] = +Q.get(k);
 const q = TIERS[set.quality >= 0 ? set.quality : touch ? 1 : desk ? 4 : 2], tick = (msg) => { $('stage').textContent = msg; return new Promise((r) => { let done = 0; const go = () => { if (!done++) r(); }; requestAnimationFrame(() => setTimeout(go)); setTimeout(go, 60); }); };
-const TOTAL = 15.33e6; let got = 0; const seen = (n) => { got += n; $('bar').style.width = Math.min(100, got / TOTAL * 100) + '%'; $('mb').textContent = `${(got / 1e6).toFixed(1)} of ${(TOTAL / 1e6).toFixed(1)} MB`; }, load = (u) => fetchBytes(u, seen);
+const TOTAL = 15.33e6 + (q.photo ? 22.07e6 : 0); let got = 0; const seen = (n) => { got += n; $('bar').style.width = Math.min(100, got / TOTAL * 100) + '%'; $('mb').textContent = `${(got / 1e6).toFixed(1)} of ${(TOTAL / 1e6).toFixed(1)} MB`; }, load = (u) => fetchBytes(u, seen);
 
 async function start() {
   const canvas = $('view'), renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); renderer.info.autoReset = false; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
-  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, .22, 9000), carBytes = load('assets/car.glb'), folk = loadPeople(load, q.people, q.faces);
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, .22, 9000), carBytes = load('assets/car.glb'), folk = loadPeople(load, q.people, q.faces), photos = q.photo && loadPhotos(renderer, load, q.photo);
   const C = await loadCity(seen); await tick('Laying out 8,111 buildings');
-  const tex = makeTextures(renderer, q.steps > 6); CITY.cNoise.value = tex.noise; CITY.cStone.value = tex.stone; const light = new CityLight(renderer, C), sky = new Sky(renderer, tex.noise, q); light.setLamps(lampRows(C));
+  await photos; const tex = makeTextures(renderer, q.steps > 6); CITY.cNoise.value = tex.noise; CITY.cStone.value = tex.stone; const light = new CityLight(renderer, C), sky = new Sky(renderer, tex.noise, q); light.setLamps(lampRows(C));
   const ground = buildGround(C, tex); await tick('Raising the skyline'); const buildings = buildBuildings(C), marks = buildLandmarks(C), water = new Water(C, tex, q); await tick('Planting 9,373 trees'); const trees = buildTrees(renderer, C, q), roads = new Roads(C); await tick('Hanging 2,085 shop signs'); const props = buildProps(C, roads, tex, q), ferries = buildFerries(C), fx = new Fx(C, q.vol > 20 ? 2400 : 700); fx.u.noise.value = tex.noise;
   await tick('Starting the traffic'); const world = new World(C); me = new Player(world); const auto = await loadCar(await carBytes), people = Object.assign(await folk, { near: q.near || 0, mid: q.mid || 26 }), fleet = new Vehicles();
   const grime = new Grime(C, fx.u.sun, set.grime); app0 = grime; $('quitbox').hidden = !desk; $('quit').onclick = () => { save(); window.close(); }; $('wash').onclick = () => { grime.wash(); say('Washed'); };

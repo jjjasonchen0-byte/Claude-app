@@ -23,8 +23,15 @@ vec3 room(vec2 o, vec3 d, vec2 size, float deep, vec3 id, float shop, float day)
   if(m == t.y && d.y > 0.){ c = vec3(.62); vec2 q = fract(p.xz/vec2(1.8, 2.4)) - .5; lamp = step(abs(q.x), .3)*step(abs(q.y), .05)*(shop > .5 ? 2.2 : 1.8); }
   else if(m == t.y) c = mix(vec3(.20,.17,.14), vec3(.12,.13,.15), step(.5, k.x))*(.8 + .4*step(.5, fract(p.x*.8)));
   else { c = wall; vec2 q = m == t.z ? p.xy : p.zy;           // shelves, desks, pictures, people-height clutter
-    vec2 gs = shop > .5 ? vec2(.16 + .3*k.y, .36) : vec2(1.1, .85), g = floor(q/gs); float r = h21(g + k.xy*31.); float low = shop > .5 ? 1.1 + 1.1*step(.4, k.x) : 1.15;
-    if(q.y < low && r > .25) c = mix(c*.45, pal(fract(r*7.7 + k.z))*.7 + .10, shop > .5 ? .55 : .35)*(.55 + .45*step(.14, fract(q.y/gs.y)))*(.7 + .5*step(h21(g + 3.), .3 + fract(q.y/gs.y))); else if(r > .93) c *= .45; }
+    float far = m == t.z ? 1. : 0., fx = max(length(fwidth(q)), .002);
+    if(shop > .5 && k.x > .42){ // shelves of small goods: uneven heights, shadow under each board, price strip
+      float sh = .34 + .1*k.y, row = floor(q.y/sh), y = fract(q.y/sh), w = .05 + .09*h11(row + k.z*17.), i = floor(q.x/w), v = h21(vec2(i, row) + k.xy*31.), grp = h21(vec2(floor(q.x/.55), row) + k.yz*9.), lod = smoothstep(.02, .08, fx);
+      if(q.y < 1.3 + 1.*k.y){ vec3 g = mix(vec3(.55,.52,.47), pal(grp), .55)*(.55 + .6*v); float item = step(y, .5 + .32*v)*step(.12, fract(q.x/w)); vec3 dark = wall*.16; c = mix(mix(dark, g, item), mix(dark, g, .58), lod)*(1. - .45*smoothstep(.55, 1., y)); c = mix(c, wall*.95, step(y, .07)*(1. - lod)); }
+      else if(far > .5 && k.z > .4 && abs(q.y - 2.6) < .3 && abs(fract(q.x/3.2) - .5) < .32) c = mix(pal(k.y)*.7, vec3(.85), .15); }
+    else if(shop > .5){ // cafe or office front: panelling, a counter, framed prints
+      c = wall*(.75 + .25*step(.03, fract(q.x/.6))); if(q.y < 1.05) c = mix(vec3(.16,.10,.06), vec3(.3,.3,.29), step(.7, k.y))*(.8 + .3*step(.05, fract(q.x/.45))); else if(q.y < 1.11) c = vec3(.5,.48,.45);
+      vec2 f = abs(vec2(fract(q.x/1.7) - .5, (q.y - 1.9)/1.1)); if(max(f.x/.24, f.y/.32) < 1.) c = max(f.x/.21, f.y/.28) < 1. ? pal(h11(floor(q.x/1.7) + k.z*9.))*.5 + .12 : vec3(.05); }
+    else { vec2 gs = vec2(1.1, .85), g = floor(q/gs); float r = h21(g + k.xy*31.); if(q.y < 1.15 && r > .25) c = mix(c*.45, pal(fract(r*7.7 + k.z))*.7 + .10, .3)*(.55 + .45*step(.14, fract(q.y/gs.y))); else if(r > .93 && q.y > 1.4) c *= .6; } }
   float z = p.z/deep; vec3 light = cSkyCol*day*exp(-z*2.6)*.8 + cSunCol*day*.012*exp(-z*3.) + on*tint*(shop > .5 ? .62 : .36)*(1. - .35*z)*mix(1., .55, smoothstep(.1, .5, cSkyCol.g));
   return c*light + lamp*on*tint*.7;
 }
@@ -34,6 +41,7 @@ const MAP = /* glsl */`
   vec3 N0 = vNw; vec3 T = vec3(-N0.z, 0., N0.x), base = pow(max(vC.rgb, 0.), vec3(2.2)), alb = base; float rough = .85, metal = 0., ao = 1.; vec2 tilt = vec2(0.); vec3 emit = vec3(0.);
   float pxm = max(length(dFdx(vW)), length(dFdy(vW))); vec2 fw = fwidth(vF.xy) + 1e-4; float near = 1. - smoothstep(.015, .09, pxm);
   vec3 D = normalize(vW - cameraPosition); vec3 r = vec3(dot(D, T), D.y, max(-dot(D, N0), .02)), su = vec3(dot(cSunDir, T), cSunDir.y, dot(cSunDir, N0));
+  if(st == 2 || st == 3){ base = mix(vec3(dot(base, vec3(.3,.6,.1))), base, st == 2 ? .62 : .74); alb = base; }   // weathered stone and brick are greyer than their map colour
   if(roof){
     vec4 n = texture2D(cNoise, vW.xz/17.), s = texture2D(cStone, vW.xz/1.3);
     if(st == 6 || vF.z > .5){ // pitched: terracotta tiles, slate or corrugated iron
@@ -62,8 +70,20 @@ const MAP = /* glsl */`
     bool blank = Ln < 1.6 || (v > H - .9 && st != 0) || (st > 1 && Ln < 2.2); bool party = st == 6 && fract(ix*.5) > .3 && Ln > 14.;
     vec2 lo = vec2(mg.x, mg.y), hi = vec2(w - mg.x, ch - mg.z); if(hi.x - lo.x < .5) blank = true;
     // --- wall
-    vec2 wu = vec2(u, vW.y); vec4 sn = texture2D(cStone, wu/1.9), big = texture2D(cNoise, vec2(u + sd*50., vW.y)/23.), str = texture2D(cNoise, vec2(u/3.7 + sd*9., v/61.));
+    vec2 wu = vec2(u, vW.y);
+    #ifdef PHOTO
+    // 3 rough and 4 smooth sandstone, 5 brick, 6 render, 11 cast concrete, each at its real size
+    bool red = st == 3 || (st == 6 && s4 > .55 && base.r > base.b*1.6), ash = st == 2 || (st == 1 && s4 > .8); vec2 kd = ash ? (shop ? vec2(3., 3.) : vec2(4., 1.6)) : red ? vec2(5., 1.15) : st == 1 || st == 0 ? vec2(11., 1.8) : vec2(6., 2.);
+    vec4 sn = photo(kd.x, vec2(u + sd*37., -vW.y)/kd.y); sn.g = 1. - sn.g;
+    #else
+    vec4 sn = texture2D(cStone, wu/1.9);
+    #endif
+    vec4 big = texture2D(cNoise, vec2(u + sd*50., vW.y)/23.), str = texture2D(cNoise, vec2(u/3.7 + sd*9., v/61.));
     alb = base*(.72 + .5*sn.b)*(.85 + .28*big.r); tilt = (sn.rg - .5)*.5*near;
+    #ifdef PHOTO
+    alb *= gTint; tilt *= red || ash ? 3. : 2.; rough = clamp(rough*gRgh, .35, 1.); if(ash) alb = mix(alb, alb*vec3(.62,.6,.58), smoothstep(.45, .8, str.g*1.1)*.7);
+    if(ash || red){} else
+    #endif
     if(st == 2 || (st == 1 && s4 > .8)){ vec2 bs = shop ? vec2(1.25, .52) : vec2(.95, .38); vec2 q = wu/bs; float rw = floor(q.y); q.x += .5*rw; vec2 id = floor(q), f = fract(q); vec2 e = min(f, 1. - f)*bs; float jw = shop ? .035 : .012, j = 1. - smoothstep(jw*.4, jw + pxm, min(e.x, e.y)); j *= clamp(jw*2.4/pxm, 0., 1.);
       alb *= (.78 + .42*h21(id + sd*77.)); alb *= 1. - .5*j; tilt += vec2(f.x < .5 ? -1. : 1., f.y < .5 ? -1. : 1.)*smoothstep(jw*2.2, 0., min(e.x, e.y))*vec2(step(e.x, e.y), step(e.y, e.x))*.8*near; alb = mix(alb, alb*vec3(.62,.6,.58), smoothstep(.45, .8, str.g*1.1)*.7); alb += .10*base*smoothstep(jw*3., jw, min(e.x, e.y))*(1.-j)*near; }
     else if(st == 3 || (st == 6 && s4 > .55 && base.r > base.b*1.6)){ vec2 bs = vec2(.235, .086), q = wu/bs; float rw = floor(q.y); q.x += .5*rw; vec2 id = floor(q), f = fract(q), e = min(f, 1. - f)*bs; float j = 1. - smoothstep(.003, .008 + pxm, min(e.x, e.y)), k = clamp(.03/pxm, 0., 1.);
