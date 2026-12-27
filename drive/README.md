@@ -21,7 +21,7 @@ Keys: W A S D or arrows, Space handbrake, C camera, Esc menu. Gamepads and touch
 
 **Driving** – procedural noise, normal and roughness maps `textures.js`, `ground.js` · caustics `water.js` · Fresnel rim, clearcoat `car.js` · fog, bloom, ACES `post.js`
 
-**Optimisation** – frustum and occlusion culling `cull.js` · batching `car.js`, `gpu.js` · levels of detail `ground.js`, `people.js`, `fleet.js` · tree billboards `trees.js` · baked light `light.js` · object pools `fx.js`, `grime.js`, `sim.js` · quantised meshes and data `tools/*.mjs` · one material for everything in traffic `fleet.js` · tree-shaken three.js `tools/vendor.mjs` · synthesised audio `audio.js`
+**Optimisation** – frustum and occlusion culling `cull.js` · batching `car.js`, `gpu.js` · levels of detail `ground.js`, `people.js`, `fleet.js` · tree billboards `trees.js` · baked light `light.js` · object pools `fx.js`, `grime.js`, `sim.js` · quantised meshes and data `tools/*.mjs` · one material for everything in traffic `fleet.js` · tree-shaken three.js `tools/vendor.mjs` · synthesised audio `audio.js` · near things drawn first so hidden pixels cost nothing `main.js` · coarser meshes for shadows and distance `cull.js` · Auto quality that reads the graphics card, then watches the frame rate and lowers the picture size or the detail `pace.js`
 
 **Ten terms** – mesh detail `fleet.js` · texture mapping `ground.js` · instanced trees `trees.js` · ray-marched clouds lit by sun or moon `sky.js` · PBR paint `car.js` · tail lights that redden the road, inverse-square headlights `light.js` · tyre smoke that flows round cars and walls `fx.js` · skid-mark ribbons from all four tyres `grime.js` · linked steering wheel `car.js` · motion blur `post.js`
 
@@ -41,11 +41,19 @@ Keys: W A S D or arrows, Space handbrake, C camera, Esc menu. Gamepads and touch
 
 **Traffic** – 28 real cars, utes and vans, weighted towards what you meet in Sydney: Mazda 3 and CX-5, HiLux, Ranger, Tucson, Tesla Model 3 and BT-50 often, a VE Commodore, Golf or E-Class now and then, a 1991 Civic, a Micra or a Volvo 240 seldom; one in fifteen is a taxi. `tools/traffic.mjs` thins openly licensed models (`tools/traffic.json` says which part is what) to at most 36,000, 8,000 and 1,400 triangles, throws away what the street cannot see, turns faces round that were modelled inside out, and marks every triangle with what it is made of, so all of them share one material and no textures (`fleet.js`, `assets/traffic/`, 12 MB). Up close many have clear glass, a cabin and someone at the wheel; the others have dark windows. The delivery truck, three buses (a diesel low-floor bus, an electric one, a yellow three-axle double-decker) and the tram are our own models, without badges: `tools/heavy.py` builds them at about their real sizes, with seats, rails, a driver's cab, twin rear tyres, mirrors and roof units (39,000 to 102,000 triangles before thinning, at most 60,000 in the game), and `tools/traffic.mjs` thins them like the cars. Close to you they carry a driver and passengers, show a route, and are lit inside at night; further off the windows are plain dark or lit panes. The colours are from general knowledge of Sydney's buses and trams, not measured, and the routes on the signs do not follow the streets they run on.
 
+**Crashes** – `crash.js`. A car that is hit leaves its lane and becomes a loose body with its own weight: it is pushed, spins, slides on its tyres and can hit the next car, a wall or a parked car. After a light blow the driver waits with the hazard lights on and drives back into the lane; after a hard one the car stays, steaming, and traffic goes round it. Dents are a few numbers per car that the vertex shader folds the metal with, so they cost nothing to draw; paint tears, glass clouds and a broken headlight stops shining. "Wash and repair" in the menu, or R, mends your car. `tests/crash.test.mjs` checks momentum, spin, chains, and a minute of ramming cars downtown.
+
+**Headlights** – `fleet.js` measures every lamp when the models load and puts a reflector and a bulb behind clear glass, drawn in the shader.
+
+**Grass** – `grass.js`, after the grass reel: dark roots and light tips, no two blades the same green, dried blades and flowers between them, and gusts that travel over the lawn. Tyres press it flat. Only 4 m squares that hold grass and are in view are drawn; further out the painted ground takes over in the same colour. Low has none.
+
+**Trim sheet** – after the texture reel: one picture in `textures.js` holds eight strips of carved stone (dentils, egg and dart, Greek key, corbelled brick, triglyphs, rosettes, guilloche, plain moulding). Every cornice, string course and frieze in `buildings.js` takes its strip from it, sharp at any length.
+
 **Edge of the map** – `bounds.js`. Dashed diagonal bars stand along the edge and the harbour, strong from a distance and fading as you come near. They are solid: `player.js` keeps the car on land. Swap the two numbers in `mix(.12, .85, …)` to make them grow stronger instead.
 
 **Loading** – bars for each part on the start screen, and a pop-up with bars when you change car.
 
-Measured on the way: the view from the Harbour Bridge went from 859 draw calls and 1.96 M triangles to 316 and 0.65 M; three.js from 455 KB to 169 KB compressed.
+Measured on the way: the view from the Harbour Bridge went from 859 draw calls and 1.96 M triangles to 316 and 0.65 M; three.js from 455 KB to 169 KB compressed. Time to draw a whole frame on High, before and after the last round of optimising (software renderer, so only the proportion counts): George Street −24 %, Macquarie Street −21 %, a lawn −8 % with the new grass on it.
 
 ## Rebuild the data
 

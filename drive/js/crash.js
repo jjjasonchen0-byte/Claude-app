@@ -67,7 +67,7 @@ export class Crash {
     const c = b.c; if (b.rail) return; c.harm = (c.harm || 0) + dv; let i = c.slot ? c.slot - 1 : this.slots.findIndex((q, j) => !q || q.slot !== j + 1); if (i < 0) { let far = -1; this.slots.forEach((q, j) => { const d = Math.hypot(q.x - b.x, q.z - b.z); if (d > far) { far = d; i = j; } }); this.slots[i].slot = 0; } const two = CRUSH.cDent.value.slice(i * 2 + 2, i * 2 + 4); if (!c.slot) { this.slots[i] = c; c.slot = i + 1; two[0].set(0, 0, 0, 0); two[1].set(0, 0, 0, 0); } this.press(two, lx, lz, px, pz);
   }
   hit(a, b, t) {
-    const s = strike(a, b, t); if (!s.k) return s; for (const [q, dv, g] of [[a, s.a, 1], [b, s.b, -1]]) { this.dent(q, t.x, t.z, t.nx * g, t.nz * g, dv); this.shake(q, t.nx * g * dv, t.nz * g * dv); } if (s.k > 2.5) this.hits.push({ x: t.x, y: (a.y + b.y) / 2 + .55, z: t.z, k: s.k, vx: (a.vx + b.vx) / 2, vz: (a.vz + b.vz) / 2, paint: b.c && [b.c.r, b.c.g, b.c.b], nx: t.nx, nz: t.nz }); return s;
+    const s = strike(a, b, t); if (s.k > .15 || t.depth > .03) a.rest = b.rest = 0; if (!s.k) return s; for (const [q, dv, g] of [[a, s.a, 1], [b, s.b, -1]]) { this.dent(q, t.x, t.z, t.nx * g, t.nz * g, dv); this.shake(q, t.nx * g * dv, t.nz * g * dv); } if (s.k > 2.5) this.hits.push({ x: t.x, y: (a.y + b.y) / 2 + .55, z: t.z, k: s.k, vx: (a.vx + b.vx) / 2, vz: (a.vz + b.vz) / 2, paint: b.c && [b.c.r, b.c.g, b.c.b], nx: t.nx, nz: t.nz }); return s;
   }
   // the body dives and leans on its springs
   shake(b, x, z) { const f = x * b.dx + z * b.dz, l = x * b.dz - z * b.dx; if (b.c) { b.nv = clamp(b.nv - f * .13, -3, 3); b.lv = clamp(b.lv + l * .2, -3, 3); } else { b.pv = clamp(b.pv - f * .1, -1.6, 1.6); b.rv = clamp(b.rv + l * .12, -1.8, 1.8); b.hv += Math.min(.8, Math.hypot(x, z) * .06); } }
