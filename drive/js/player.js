@@ -41,13 +41,15 @@ export class Player {
     const sgn = u > .05 ? 1 : u < -.05 ? -1 : 0, still = sp < .35; let Fxf = fd - sgn * Math.min(bf, mu * Nf * .97), Fxr = rd - sgn * (Math.min(br, mu * Nr * .95) + engineBrake + hand); const over = Math.abs(rd) - mu * Nr * .98; this.slip = lerp(this.slip, clamp(over / 3500, 0, 1.4) + (inp.hand && sp > 2 ? .9 : 0), Math.min(1, h * 9));
     Fxf = clamp(Fxf, -mu * Nf, mu * Nf); Fxr = clamp(Fxr, -mu * Nr, mu * Nr);
     const af = Math.atan2(v + A * this.r, Math.max(sp, .6)) * 1 - this.steer * (u < -.3 ? -1 : 1), ar = Math.atan2(v - B * this.r, Math.max(sp, .6)), tyre = (a, D) => -D * Math.sin(1.42 * Math.atan(10.5 * a)), circ = (D, F) => Math.sqrt(Math.max(.06 * D * D, D * D - F * F));
-    let Fyf = tyre(af, circ(mu * Nf, Fxf * .85)), Fyr = tyre(ar, circ(mu * Nr * 1.04, Fxr * .85) * (inp.hand ? .42 : 1)); this.skid = Math.max(0, Math.abs(ar) - .13) * sp * .3 + this.slip * .7 + (brk > .8 && sp > 5 ? .35 : 0);
+    // below walking pace the wheels simply roll where they point: a tyre that is not rolling must not push the car round
+    const slow = clamp(1 - (sp - 1.5) / 3.5, 0, 1), kr = u * Math.tan(this.steer) / L;
+    let Fyf = (1 - slow) * tyre(af, circ(mu * Nf, Fxf * .85)), Fyr = (1 - slow) * tyre(ar, circ(mu * Nr * 1.04, Fxr * .85) * (inp.hand ? .42 : 1)); this.skid = Math.max(0, Math.abs(ar) - .13) * sp * .3 + this.slip * .7 + (brk > .8 && sp > 5 ? .35 : 0);
     const drag = .46 * u * Math.abs(u) + (green ? 900 : 190) * sgn * Math.min(1, sp), cs = Math.cos(this.steer), sn = Math.sin(this.steer), slope = this.deck || !air ? 0 : 1, gx = slope * (C.ground(this.x + dx * 1.4, this.z + dz * 1.4) - C.ground(this.x - dx * 1.4, this.z - dz * 1.4)) / 2.8;
-    let ax = (Fxf * cs - Fyf * sn + Fxr - drag) * air / M - gx * G * .55 * (still && brk + (gas < .05) > 0 ? 0 : 1), ay = (Fyf * cs + Fxf * sn + Fyr) * air / M, rr = (A * (Fyf * cs + Fxf * sn) - B * Fyr) * air / IZ; if (this.sink) { ax = -u * 2; ay = -v * 2; rr = -this.r * 2; }
+    let ax = (Fxf * cs - Fyf * sn + Fxr - drag) * air / M - gx * G * .55 * (still && brk + (gas < .05) > 0 ? 0 : 1), ay = (Fyf * cs + Fxf * sn * (1 - slow) + Fyr) * air / M + slow * u * kr, rr = (A * (Fyf * cs + Fxf * sn * (1 - slow)) - B * Fyr) * air / IZ; if (this.sink) { ax = -u * 2; ay = -v * 2; rr = -this.r * 2; }
     if (still && gas < .05) { u *= Math.exp(-h * 9); if (Math.abs(u) < .03) u = 0; } this.ax = lerp(this.ax, ax, Math.min(1, h * 12)); this.ay = lerp(this.ay, ay, Math.min(1, h * 12));
     // in the car's turning frame
     const u1 = u + (ax + v * this.r) * h; let v1 = v + (ay - u * this.r) * h; this.r += rr * h; if (brk > 0 && sgn && Math.sign(u1) !== sgn && !gas) u = 0; else u = u1;
-    const slow = clamp(1 - (Math.abs(u) - 1.5) / 3.5, 0, 1); if (slow > 0 && air) { const kr = u * Math.tan(this.steer) / L, k = 1 - Math.exp(-h * 18 * slow); this.r += (kr - this.r) * k; v1 += (kr * B - v1) * k; } this.r *= 1 - h * .35; v = v1;
+    if (slow > 0 && air) { const k = 1 - Math.exp(-h * 18 * slow); this.r += (kr - this.r) * k; v1 += (kr * B - v1) * k; } this.r *= 1 - h * .35; v = v1;
     this.yaw += this.r * h; const c = Math.sin(this.yaw), d = Math.cos(this.yaw); this.vx = c * u + d * v; this.vz = d * u - c * v; this.x += this.vx * h; this.z += this.vz * h; this.dx = c; this.dz = d; this.fwd = u; this.lat = v; this.speed = Math.hypot(this.vx, this.vz); this.brake = brk; this.thr = gas; this.spin += u / RW * h; this.spinR += (inp.hand ? 0 : (u + Math.sign(drive) * this.slip * 6) / RW) * h;
   }
   push(nx, nz, depth, cx, cz, e = .1, mass = 1) {      // resolve one contact; n points out of the obstacle

@@ -3,15 +3,17 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 const TYPES = { i2: Int16Array, u1: Uint8Array, u2: Uint16Array, i4: Int32Array };
 
 export async function fetchBytes(url, onBytes) {
-  const r = await fetch(url);
+  let r = await fetch(url), k = 1;
+  if (!r.ok && /\.(bin|glb)$/.test(url)) { r = await fetch(url + '.txt'); k = .75; }     // base64 copy, see tools/page.mjs
   if (!r.ok) throw new Error(`${url}: ${r.status}`);
   if (!r.body) { const b = await r.arrayBuffer(); onBytes?.(b.byteLength); return b; }
   const parts = []; let n = 0;
   for (const rd = r.body.getReader(); ;) {
     const { done, value } = await rd.read(); if (done) break;
-    parts.push(value); n += value.length; onBytes?.(value.length);
+    parts.push(value); n += value.length; onBytes?.(value.length * k);
   }
   const out = new Uint8Array(n); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; }
+  if (k < 1) { const t = atob(new TextDecoder().decode(out)), b = new Uint8Array(t.length); for (let i = 0; i < b.length; i++) b[i] = t.charCodeAt(i); return b.buffer; }
   return out.buffer;
 }
 
