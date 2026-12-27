@@ -3,5 +3,5 @@
 import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync, renameSync } from 'node:fs';
 const [dir, out] = process.argv.slice(2); mkdirSync(out, { recursive: true });
 for (const f of ['index.html', 'js', 'vendor', 'assets']) cpSync(`${dir}/${f}`, `${out}/${f}`, { recursive: true });
-for (const f of ['car.glb', 'city.bin', 'people.bin', ...readdirSync(`${dir}/assets/cars`).map((f) => 'cars/' + f)]) { writeFileSync(`${out}/assets/${f}.txt`, readFileSync(`${out}/assets/${f}`).toString('base64')); rmSync(`${out}/assets/${f}`); }
+for (const f of ['car.glb', 'city.bin', 'people.bin', ...['cars', 'traffic'].flatMap((d) => readdirSync(`${dir}/assets/${d}`).map((f) => `${d}/${f}`))]) { writeFileSync(`${out}/assets/${f}.txt`, readFileSync(`${out}/assets/${f}`).toString('base64')); rmSync(`${out}/assets/${f}`); }
 for (const f of ['vendor', 'assets/fonts']) renameSync(`${out}/${f}/LICENSE`, `${out}/${f}/LICENSE.txt`);
