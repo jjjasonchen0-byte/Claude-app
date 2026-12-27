@@ -26,8 +26,8 @@ export async function loadCar(bytes, k) {
   const E = new THREE.Euler(0, 0, 0, 'YXZ');
   return { car, body, wheels, mats: M, dispose() { car.removeFromParent(); car.traverse((m) => { if (!m.isMesh) return; m.geometry.dispose(); for (const t of Object.values(m.material)) if (t?.isTexture) t.dispose(); m.material.dispose(); }); }, paint: (hex) => { for (const n in M) if (n.startsWith('Paint')) { M[n].color.setHex(hex); if (M[n].map) { M[n].map = null; M[n].needsUpdate = true; } } },
     pose(p, lights) {
-      car.position.set(p.x, p.y, p.z); car.quaternion.setFromEuler(E.set(p.py, p.yaw, p.ry)); body.rotation.set(p.pitch, 0, p.roll);
-      wheels.forEach((w, i) => { const front = i < 2; if (front) w.rotation.y = p.steer; w.children[w.children.length - 1].rotation.x = (front ? p.spin : p.spinR) % 6.2832; w.position.y = w.userData.y + THREE.MathUtils.clamp(-p.roll * w.position.x + p.pitch * w.position.z * .5, -.05, .05); });
+      car.position.set(p.x, p.y, p.z); car.quaternion.setFromEuler(E.set(p.py, p.yaw, p.ry)); body.rotation.set(p.pitch, 0, p.roll); body.position.y = p.heave;
+      wheels.forEach((w, i) => { const front = i < 2; if (front) w.rotation.y = p.steer; w.children[w.children.length - 1].rotation.x = (front ? p.spin : p.spinR) % 6.2832; w.position.y = w.userData.y + p.dent[i]; });
       if (rim) { rim.quaternion.copy(tilt); k.id === 'concept' ? rim.rotateY(p.steer * 5 - .262) : rim.rotateZ(-p.steer * 5); }     // the concept's column points at the driver, and its file has the wheel 15° off centre
       if (M.Headlight) M.Headlight.emissiveIntensity = lights ? 14 : 1.2; if (M.Brakelight) M.Brakelight.emissiveIntensity = p.brake > .05 && !p.rev ? 9 : lights ? 1.6 : 0;
     } };

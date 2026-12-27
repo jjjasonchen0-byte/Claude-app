@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { material } from './gpu.js';
 import { Path } from './path.js';
 import { rng } from './data.js';
+import { RELIEF } from './relief.js';
 // Roads, footpaths, plazas, parks, kerbs, quay walls, elevated roads, painted lines and the land beyond the map.
 // Layers 0-7 come from the data; the extra ones are: 8 kerb face, 9 quay wall, 10 elevated road, 11 its concrete, 12 elevated track
 const KERB = .15;
@@ -14,6 +15,25 @@ float joint(vec2 e, float w, float px){ float d = min(e.x, e.y); return (1. - sm
 const FRAG = /* glsl */`
   vec3 W = vW, gn = normalize(vN); vec2 P = W.xz; int L = int(vL + .5); float px = max(length(dFdx(W)), length(dFdy(W)));
   vec2 cu = cityUV(P); vec4 M = texture2D(cMap, cu); float rd = M.a*15.9375 - 8.; if(L >= 10) rd = 5.;
+  // dents and bumps (relief.js): the eye's ray is followed down into holes, then the slope there turns the light
+  const mat2 G = mat2(.99911813, .04198765, -.04198765, .99911813); vec2 slope = vec2(0.), hole = vec2(0.); float side = 0., low = textureLod(cRelief, G*P/37., 0.).b, fine = 1. - smoothstep(.12, .4, px);
+  if(fine > 0. && gn.y > .5 && L < 7 && L != 5){
+    vec2 g = G*P; float lod = log2(max(px*32., 1.)), near = L == 0 ? smoothstep(.1, .8, rd) : smoothstep(.1, .9, -rd);
+    #ifdef DEEP
+    if(L == 0 && px < .16){
+      vec3 v = W - cameraPosition; vec2 d = G*v.xz/max(-v.y, .04*length(v))*.085; d *= min(1., 1.6/length(d)); float n = 14., was = 0.; vec2 far = g + d;
+      if(thing(g, 5.).x < 0. || thing(far, 5.).x < 0. || thing(g + d*.5, 5.).x < 0.) for(float i = 0.; i <= n; i++){ float t = i/n, h = -thing(g + d*t, lod).x*near/.085; if(h <= t){ float a = was - (t - 1./n), b = t - h; t = i == 0. ? 0. : t - b/max(a + b, 1e-4)/n; g += d*t; break; } was = h; }
+      P = g*G; 
+      if(cSunDir.y > .02){ vec2 s = G*cSunDir.xz/cSunDir.y; float h0 = thing(g, lod).x, sh = 0.; if(h0 < -.012) for(float i = 1.; i < 7.; i++){ float up = (-h0 + .004)*i/6.; vec2 q = s*up; q *= min(1., .8/max(length(q), 1e-4)); sh = max(sh, thing(g + q, lod).x*1. - (h0 + up)); } gSunK = 1. - .9*smoothstep(0., .008, sh)*near; }
+    }
+    #endif
+    float e = max(.03, px); vec2 ex = vec2(e, 0.), ey = vec2(0., e); hole = L == 0 ? thing(g, lod)*vec2(near, step(.05, near)) : vec2(0.);
+    float swell = L == 0 ? .022 : L == 3 || L == 6 ? .03 : .014, lump = L == 0 ? .004 : L == 3 || L == 6 ? .055 : 0.;
+    #define HILL(q) (textureLod(cRelief, (q)/37., max(lod - 2., 0.)).b*swell + textureLod(cRelief, (q)/11., max(lod - .6, 0.)).a*lump)
+    slope = vec2(HILL(g + ex) - HILL(g - ex), HILL(g + ey) - HILL(g - ey))*2.2/e*near*(1. - .6*cWet);     // shown steeper than it is: flat light hides real swells, a wet road does not
+    if(L == 0){ vec2 k = vec2(thing(g + ex, lod).x - thing(g - ex, lod).x, thing(g + ey, lod).x - thing(g - ey, lod).x)/(2.*e)*near; slope += k; side = smoothstep(.25, .8, length(k))*fine; }
+    slope = slope*G*fine; hole *= fine;
+  }
   vec4 n1 = texture2D(cNoise, P/83.), n2 = texture2D(cNoise, P/13.); vec3 alb = vec3(.1); float rough = .9, ao = 1., grow = 0.; vec2 bump = vec2(0.);
   const float A = -.042; mat2 R = mat2(cos(A), -sin(A), sin(A), cos(A)); vec2 Q = R*P;
   float detail = 1. - smoothstep(.02, .14, px);
@@ -28,11 +48,18 @@ const FRAG = /* glsl */`
     float big = n1.r*.6 + n1.g*.3 + n2.r*.35; float v = mix(a.b, b.b, .35);
     alb = vec3(.092,.090,.088)*(.45 + 1.35*v)*(.72 + .55*big); alb = mix(alb, vec3(.036,.036,.038)*(.6 + 1.*v), patchy*.55);
     float edge = patchy*(1. - smoothstep(0., .05, min(.42 - pf.x, .1)*3.4)); alb *= 1. - .45*edge;
+    // two worn tracks to a lane
+    float rut = (.5 + .5*cos((rd - .95)*3.808))*smoothstep(.2, .7, rd)*smoothstep(7.4, 6., rd)*smoothstep(.25, .7, n1.g + n2.b*.3); if(L == 10) rut = 0.; alb *= 1. - .2*rut;
     vec2 cw = P/3.1 + (texture2D(cNoise, P/7.).rg - .5)*1.1; vec4 vc = crack(cw); float cr = smoothstep(.022, .0, vc.y - vc.x)*smoothstep(.52, .7, n1.g + n2.g*.35)*detail; alb *= 1. - .75*cr;
     float oil = smoothstep(.72, .95, n2.r*.7 + n1.b*.45); alb *= 1. - .3*oil;
     // edge wear and grit where the road meets the kerb
     float gut = smoothstep(1.1, .1, rd); alb = mix(alb, vec3(.085,.078,.066)*(.6 + .8*v), gut*.55*n2.r + .15*gut); ao *= mix(1., .72, smoothstep(.35, 0., rd));
-    bump = ((a.rg - .5)*.9 + (b.rg - .5)*.5)*detail*(1. - .5*patchy); rough = .86 - .22*oil + .06*v - .12*patchy; grow = .02;
+    bump = ((a.rg - .5)*.9 + (b.rg - .5)*.5)*detail*(1. - .5*patchy); rough = .86 - .22*oil + .06*v - .12*patchy - .1*rut; grow = .02;
+    float pit = smoothstep(.022, .042, -hole.x)*(1. - step(.3, hole.y)), rim = smoothstep(.003, .012, -hole.x)*(1. - smoothstep(.02, .035, -hole.x))*(1. - step(.2, hole.y)), tar = smoothstep(.15, .4, hole.y)*(1. - smoothstep(.7, .9, hole.y)), iron = smoothstep(.7, .9, hole.y);
+    vec4 gr = crack(P*17.); float net = smoothstep(.06, .0, abs(crack(P*5.5 + n2.rg).y - crack(P*5.5 + n2.rg).x))*rim*detail; alb *= 1. - .7*net;
+    alb = mix(alb, mix(vec3(.075,.068,.06), vec3(.17,.158,.14), gr.z)*(.35 + .8*smoothstep(0., .3, gr.y - gr.x)), pit*.9); alb *= 1. - .72*side; ao *= 1. - .5*side; bump += (gr.zw - .5)*.9*pit*detail; ao *= 1. - .45*pit;
+    alb = mix(alb, vec3(.034,.034,.036)*(.65 + .9*v), tar*.8); rough = mix(rough, .78, tar);
+    vec2 st = abs(fract((G*P)*13.) - .5); float stud = smoothstep(.36, .28, max(st.x, st.y)); alb = mix(alb, vec3(.075,.068,.062)*(.6 + .5*stud)*(.7 + .6*n2.r), iron); rough = mix(rough, .5 + .2*n2.g, iron); bump = mix(bump, (fract((G*P)*13.) - .5)*.5*(1. - stud)*detail, iron);
   } else if(L == 1 || L == 2){
     float inner = smoothstep(14., 26., M.g*255. + (n1.r - .5)*14.); 
     #ifdef PHOTO
@@ -50,13 +77,14 @@ const FRAG = /* glsl */`
        float bandy = step(.86, max(abs(fract(Q.x/7.2)-.5), abs(fract(Q.y/7.2)-.5))*2.);
       alb = mix(vec3(.30,.285,.262), vec3(.15,.148,.15), bandy)*(.82 + .36*u.z)*(.75 + .5*s.b); alb *= 1. - .6*j; bump = (s.rg - .5)*.35*detail; rough = .62 + .2*s.b; ao = 1. - .3*j;
     } else { // CBD: dark granite flags. Elsewhere: concrete slabs with trowelled joints
-      vec3 u = units(Q, vec2(.6, .4), .5), c = units(Q, vec2(1.5, 1.5), 0.); float j1 = joint(u.xy, .004, px), j2 = joint(c.xy, .008, px);
+      vec3 u = units(Q, vec2(.6, .4), .5), c = units(Q, vec2(1.5, 1.5), 0.); float j1 = joint(u.xy, .004, px), j2 = joint(c.xy, .005 + .016*c.z*c.z, px);
       #ifdef PHOTO
       u = units(Q, vec2(.6, .9), 0.); j1 = 0.;
       #endif
       vec3 g = vec3(.165,.165,.168)*(.7 + .6*u.z)*(.6 + .8*s.b), k = vec3(.255,.242,.222)*(.86 + .22*c.z)*(.7 + .6*s.b)*(.75 + .4*n2.r);
       alb = mix(k*(1. - .55*j2), g*(1. - .5*j1), inner); bump = (s.rg - .5)*.4*detail; rough = mix(.88, .66, inner); ao = 1. - .3*mix(j2, j1, inner);
-      float tilt = (u.z - .5)*.014*inner; bump += vec2(tilt, -tilt*.7);
+      vec2 tilt = mix((vec2(c.z, h21(floor(Q/1.5) + 7.)) - .5)*.07, (vec2(u.z, h11(u.z*91.)) - .5)*.055, inner); bump += tilt;   // no two slabs quite level, and one in nine is broken
+      vec2 bk = crack(P*1.1 + n2.rg*1.6).xy; alb *= 1. - .6*step(.89, c.z)*(1. - inner)*smoothstep(.02 + px, .0, abs(bk.y - bk.x));
     }
     // chewing gum, stains and wet-look grime (turbulence), darker where people do not walk
     float gum = smoothstep(.10, .06, crack(P*2.7).x)*step(.82, h21(floor(P*2.7))); alb *= 1. - .35*gum*detail; alb *= .72 + .42*smoothstep(.2, .8, n2.r*.6 + n1.g*.7);
@@ -98,8 +126,9 @@ const FRAG = /* glsl */`
   alb *= gTint; rough = clamp(rough*gRgh, .3, 1.); bump *= 1.5;
   #endif
   // rain: darker, glossy, puddles in the low spots
-  if(cWet > 0. && gn.y > .5){ float pud = smoothstep(.6, .72, n2.r*.62 + n1.r*.42 + (L == 0 ? smoothstep(1.4, .2, rd)*.18 : 0.))*(L == 3 ? .2 : 1.); float w = cWet*(L == 3 ? .5 : 1.); alb *= mix(1., .55, w); rough = mix(rough, mix(.34, .045, pud), w); bump *= mix(1., mix(.35, .02, pud), w); }
-  diffuseColor.rgb = alb;
+  if(cWet > 0. && gn.y > .5){ float pool = smoothstep(.014, .024, -hole.x), pud = max(smoothstep(.6, .72, n2.r*.5 + n1.r*.3 + (1. - low)*.3 + (L == 0 ? smoothstep(1.4, .2, rd)*.18 : 0.))*(L == 3 ? .2 : 1.), pool); alb = mix(alb, vec3(.06,.052,.04), pool*cWet*.9); ao = mix(ao, 1., pool*cWet); slope *= 1. - pud*cWet; float w = cWet*(L == 3 ? .5 : 1.); alb *= mix(1., .55, w); rough = mix(rough, mix(.34, .045, pud), w); bump *= mix(1., mix(.35, .02, pud), w); }
+  if(gn.y > .5 && L < 3) alb *= 1. - .2*smoothstep(.5, .15, low);     // dirt settles in the dips
+  bump += slope; diffuseColor.rgb = alb;
 `;
 const FPARS = /* glsl */`
 uniform sampler2D tAsphalt, tGrass; varying vec3 vW, vN; varying float vK; flat varying float vL;
@@ -111,16 +140,16 @@ vec4 grain(float k, vec2 p){ vec4 s = photo(k, p); s.rg = 1. - s.rg; return s; }
 #define GRAIN(k, p, q) texture2D(cStone, q)
 #endif
 vec4 crack(vec2 p){ vec2 i = floor(p), f = fract(p); vec4 r = vec4(9.,9.,0.,0.); for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g = vec2(x,y); vec2 o = fract(sin(vec2(dot(i+g,vec2(127.1,311.7)),dot(i+g,vec2(269.5,183.3))))*43758.5453); float d = length(g+o-f); if(d<r.x){ r.y=r.x; r.x=d; r.zw=o; } else if(d<r.y) r.y=d; } return r; }
-` + PAVE;
+` + PAVE + RELIEF;
 
-export function groundMaterial(tex) {
+export function groundMaterial(tex, deep) {
   return material('ground', { roughness: 1 }, {
     uniforms: { tAsphalt: { value: tex.asphalt }, tGrass: { value: tex.grass } },
     vpars: 'attribute vec4 aux; varying vec3 vW, vN; varying float vK; flat varying float vL;',
     vertex: { '!beginnormal_vertex': 'vec3 objectNormal = normalize(aux.xyz); vN = objectNormal; vL = aux.w;', project_vertex: 'vW = (modelMatrix*vec4(transformed, 1.)).xyz; vK = uv.x;' },
     fpars: '', fragment: { clipping_planes_pars_fragment: FPARS, map_fragment: FRAG, roughnessmap_fragment: 'roughnessFactor = rough;',
       normal_fragment_maps: 'if(abs(gn.y) > .5) normal = normalize(normal - (viewMatrix*vec4(bump.x, 0., bump.y, 0.)).xyz); else normal = normalize(normal + (viewMatrix*vec4(0., bump.y, 0., 0.)).xyz); gAO = ao;' },
-    defines: { USE_UV: '' },
+    defines: { USE_UV: '', ...deep && { DEEP: '' } },
   });
 }
 
@@ -131,8 +160,8 @@ class Buf {                              // growing vertex buffer for hand-made 
   mesh(mat) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('aux', new THREE.BufferAttribute(new Int8Array(this.a), 4)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.k, 2)); g.setIndex(this.i); const m = new THREE.Mesh(g, mat); m.receiveShadow = true; return m; }
 }
 
-export function buildGround(C, tex) {
-  const group = new THREE.Group(), mat = groundMaterial(tex), [X0, Z0, NX, NZ] = C.play, T = C.tile, { gv, gi, gt, gf, gl } = C.A;
+export function buildGround(C, tex, deep) {
+  const group = new THREE.Group(), mat = groundMaterial(tex, deep), [X0, Z0, NX, NZ] = C.play, T = C.tile, { gv, gi, gt, gf, gl } = C.A;
   // --- surfaces: one mesh per 256 m tile, 16-bit positions
   const tiles = new Map(), key = (x, z) => ((x - X0) / T | 0) + ',' + ((z - Z0) / T | 0);
   for (let r = 0; r < gt.length; r += 7) { const k = gt[r + 1] + ',' + gt[r + 2]; (tiles.get(k) || tiles.set(k, { rows: [], walls: [] }).get(k)).rows.push(r); }
@@ -235,8 +264,8 @@ function paint(C) {
     if (kind === 1) { line(P, 0, -1.6, .2, .1, l - .1); line(P, 0, 1.6, .2, .1, l - .1); } else for (let s = .5; s < l - .5; s += 1.05) { const c = P.at(s); poly([[-.27, -1.8], [-.27, 1.8], [.27, 1.8], [.27, -1.8]], c, dx, dz, [0, 1, 2, 0, 2, 3]); }
   }
   const mat = material('paint', { color: 0xffffff, roughness: .62, transparent: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -30, depthWrite: false, side: THREE.DoubleSide }, {
-    vpars: 'varying vec3 vW;', vertex: { project_vertex: 'vW = transformed;' }, fragment: { clipping_planes_pars_fragment: 'varying vec3 vW;',
-      map_fragment: 'vec4 a = texture2D(cNoise, vW.xz/3.3), b = texture2D(cNoise, vW.xz/27.), c = texture2D(cStone, vW.xz/.6); float wear = a.r*.42 + b.r*.45 + c.b*.3; diffuseColor.rgb = vec3(.62,.615,.58)*(.7 + .35*c.b)*(1. - .25*a.g); diffuseColor.a = (1. - smoothstep(.56, .8, wear))*.93;' } });
+    vpars: 'varying vec3 vW;', vertex: { project_vertex: 'vW = transformed;' }, fragment: { clipping_planes_pars_fragment: 'varying vec3 vW;' + RELIEF,
+      map_fragment: 'vec2 dug = thing(mat2(.99911813, .04198765, -.04198765, .99911813)*vW.xz, log2(max(length(fwidth(vW.xz))*32., 1.))); vec4 a = texture2D(cNoise, vW.xz/3.3), b = texture2D(cNoise, vW.xz/27.), c = texture2D(cStone, vW.xz/.6); float wear = a.r*.42 + b.r*.45 + c.b*.3; diffuseColor.rgb = vec3(.62,.615,.58)*(.7 + .35*c.b)*(1. - .25*a.g); diffuseColor.a = (1. - smoothstep(.56, .8, wear))*.93*(1. - smoothstep(.1, .3, dug.y))*(1. - smoothstep(.012, .03, -dug.x));' } });
   const g = new THREE.Group(); g.renderOrder = 1; for (const b of parts.values()) { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(b.p, 3)); q.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(b.p.length).map((_, i) => i % 3 === 1 ? 127 : 0), 3, true)); q.setAttribute('uv', new THREE.Float32BufferAttribute(b.u, 2)); q.setIndex(b.i); const m = new THREE.Mesh(q, mat); m.receiveShadow = true; m.renderOrder = 1; g.add(m); }
   return g;
 }

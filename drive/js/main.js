@@ -18,6 +18,7 @@ import { Roads, Traffic, Walkers } from './sim.js';
 import { Vehicles, paint } from './vehicles.js';
 import { loadPeople } from './people.js';
 import { Player, World } from './player.js';
+import { addRelief } from './relief.js';
 import { COLOURS, loadCar } from './car.js';
 import { CARS } from './cars.js';
 import { Fx, buildFerries } from './fx.js';
@@ -43,14 +44,14 @@ async function start() {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, .22, 9000), carBytes = load(CARS[set.ride].file), folk = loadPeople(load, q.people, q.faces), photos = q.photo && loadPhotos(renderer, load, q.photo);
   const C = await loadCity(seen), street = await loadStreet(load, C, q.photo ? 8192 : 4096); $('pics').append(...street.photos.flatMap(([title, by, lic, url, page]) => { const a = (t, h) => Object.assign(document.createElement('a'), { textContent: t, href: h }); return ['“', a(title, page), `” by ${by}, `, a(lic, url), '. ']; })); await tick('Laying out 8,111 buildings');
   await photos; const tex = makeTextures(renderer, q.steps > 6); CITY.cNoise.value = tex.noise; CITY.cStone.value = tex.stone; const light = new CityLight(renderer, C), sky = new Sky(renderer, tex.noise, q); light.setLamps(lampRows(C));
-  const ground = buildGround(C, tex); await tick('Raising the skyline'); const buildings = buildBuildings(C), fronts = buildStreet(C, street), marks = buildLandmarks(C), water = new Water(C, tex, q); await tick('Planting 9,373 trees'); const trees = buildTrees(renderer, C, q), roads = new Roads(C); await tick('Hanging 2,085 shop signs'); const props = buildProps(C, roads, tex, q), ferries = buildFerries(C), fx = new Fx(C, q.vol > 20 ? 2400 : 700); fx.u.noise.value = tex.noise;
+  addRelief(C); const ground = buildGround(C, tex, q.steps > 0); await tick('Raising the skyline'); const buildings = buildBuildings(C), fronts = buildStreet(C, street), marks = buildLandmarks(C), water = new Water(C, tex, q); await tick('Planting 9,373 trees'); const trees = buildTrees(renderer, C, q), roads = new Roads(C); await tick('Hanging 2,085 shop signs'); const props = buildProps(C, roads, tex, q), ferries = buildFerries(C), fx = new Fx(C, q.vol > 20 ? 2400 : 700); fx.u.noise.value = tex.noise;
   await tick('Starting the traffic'); const world = new World(C); me = new Player(world, CARS[set.ride]); let auto = await loadCar(await carBytes, me.k); const people = Object.assign(await folk, { near: q.near || 0, mid: q.mid || 26 }), fleet = new Vehicles();
   const grime = new Grime(C, fx.u.sun, set.grime); app0 = grime; $('quitbox').hidden = !desk; $('quit').onclick = () => { save(); window.close(); }; $('wash').onclick = () => { grime.wash(); say('Washed'); };
   scene.add(grime.mesh, sky.dome, ground, buildings, fronts, marks, water.mesh, trees, props, ferries, fx, auto.car, people, fleet); tagTiles(ground); for (const g of ground.children) if (g.isGroup) tagTiles(g); tagTiles(buildings);
   const sun = new THREE.DirectionalLight(0xffffff, 1); sun.castShadow = true; sun.shadow.mapSize.setScalar(q.shadow); Object.assign(sun.shadow.camera, { left: -75, right: 75, top: 75, bottom: -75, near: 1, far: 500 }); sun.shadow.normalBias = .06; sun.shadow.bias = -.0004; scene.add(sun, sun.target);
   const H = new Horizon(C), post = new Post(renderer, sky.map.texture, q), snd = new Sound(), map = makeMap(C), traffic = new Traffic(roads, { max: q.cars, seed: Date.now() % 1e6, paint }), walkers = new Walkers(roads, { max: q.people, people: people.count, seed: Date.now() % 1e5 });
   const visible = (x, y, z, r = 4) => inFrustum(x, y, z, r) && H.sees(x, z, r, y + 4); traffic.sees = walkers.sees = (x, z) => visible(x, C.ground(x, z) + 1.5, z);
-  const parked = parkCars(C); let S, wet = 0;
+  const parked = parkCars(C); let S, wet = 0, thump = 0;
 
   // --- light and weather
   function sunlight() { const cloud = [.36, .62, .86][set.weather]; S = sky.set(set.hour, cloud); light.setSun(S.dir); scene.environment = S.env; sun.color.copy(S.col).multiplyScalar([1, .45, .12][set.weather]); CITY.cSunCol.value.copy(sun.color); const u = post.final.uniforms; u.key.value = lerp(.235, .1, S.night); u.eMin.value = lerp(.16, .7, S.night); u.eMax.value = lerp(1.6, 2.7, S.night); post.glow = lerp(4.5, .9, S.night); post.vol.uniforms.dens.value = lerp(.00015, .0004, S.night) * [1, 1.6, 4][set.weather]; fx.rain.visible = set.weather === 2; $('clock').textContent = `${Math.floor(set.hour)}:${String(Math.floor(set.hour % 1 * 60)).padStart(2, '0')}`; }
@@ -105,6 +106,7 @@ async function start() {
     if (set.flow && play) { set.hour = (set.hour + dt / 60) % 24; if ((sunlight.t = (sunlight.t || 0) + dt) > 2) { sunlight.t = 0; sunlight(); } }
     wet += ((set.weather === 2 ? 1 : 0) - wet) * Math.min(1, dt * .5); CITY.cWet.value = wet; CITY.cTime.value += dt; CITY.cSway.value = calm ? .3 : 1; me.wet = wet;
     const near = parked.near(me.x, me.z, 14), hard = [...traffic.cars]; for (const t of traffic.trams) hard.push(...t.parts); hard.push(...near); me.step(dt, inp, hard, traffic); if (me.sink > 2.2) { say('Into the harbour'); go(me.x, me.z); }
+    if ((thump -= dt) < 0 && me.jolt > .9 && !me.hitK) { thump = .16; snd.hit(Math.min(4, me.jolt * 1.3)); view.shake = Math.min(1, view.shake + Math.min(.25, me.jolt * .06)); }
     if (me.hitK > .8) { snd.hit(me.hitK); view.shake = Math.min(1, view.shake + me.hitK * .07); if (me.contact) for (let i = 0; i < Math.min(16, me.hitK * 2); i++) fx.emit('spark', me.contact[0], me.y + .5, me.contact[1], me.vx * .5, 1.5, me.vz * .5); } else if (me.scrape > 3 && me.contact && Math.random() < .6) fx.emit('spark', me.contact[0], me.y + .45, me.contact[1], me.vx * .6, .8, me.vz * .6);
     // who is in whose way
     obs.length = 0; for (const o of [1.6, 0, -1.6]) obs.push({ x: me.x + me.dx * o, y: me.y, z: me.z + me.dz * o, r: .9, player: true }); for (const p of walkers.list) if (p.road) obs.push({ x: p.x, y: p.y, z: p.z, r: .45 }); C.crossings.forEach((X, i) => { if (X[4] === 2 && (walkers.want[i] > 0 || walkers.on[i])) obs.push({ x: (X[0] + X[2]) / 2, y: C.ground(X[0], X[1]), z: (X[1] + X[3]) / 2, r: Math.min(4.5, Math.hypot(X[0] - X[2], X[1] - X[3]) / 2), soft: true }); }); for (const t of traffic.trams) for (const c of t.parts) if (Math.hypot(c.x - me.x, c.z - me.z) < 260) for (const o of [-4.4, 0, 4.4]) obs.push({ x: c.x + Math.sin(c.yaw) * o, y: c.y, z: c.z + Math.cos(c.yaw) * o, r: 1.9, tram: true });

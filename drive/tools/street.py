@@ -6,7 +6,7 @@ import hashlib, io, json, os, re, sys, time, urllib.error, urllib.parse, urllib.
 import numpy as np
 from PIL import Image
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); OUT = f'{HERE}/assets/street'; TMP = sys.argv[1] if len(sys.argv) > 1 else '/tmp/street'
-SHEETS, PAD, PPM = [(1024, 1024), (2048, 2048), (4096, 4096), (8192, 4096)], 8, 64   # the smallest that fits, gap between photos, most pixels to a metre
+SHEETS, PAD, PPM = [(1024, 1024), (2048, 1024), (2048, 2048), (4096, 4096), (8192, 4096)], 8, 96   # the smallest that fits, gap between photos, most pixels to a metre
 FREE = re.compile(r'^(CC0|Public domain|CC BY(-SA)? \d\.\d( \w+)?)$')   # nothing else gets in
 
 def ask(url):                                # one at a time, and as slowly as the server says
@@ -33,7 +33,7 @@ def about(titles):
 def photo(t, src):
     f = f'{TMP}/{hashlib.md5(t.encode()).hexdigest()[:12]}.img'
     if not os.path.exists(f): open(f, 'wb').write(ask(src))
-    return Image.open(f).convert('RGB')
+    hd = f[:-4] + '.hd.png'; return Image.open(hd if os.path.exists(hd) else f).convert('RGB')      # tools/hd.py makes these
 
 def warp(im, quad, w, h):                    # quad: left-top, right-top, right-foot, left-foot as fractions of the photo
     s = [(x * im.width, y * im.height) for x, y in quad]; A, b = [], []
@@ -50,7 +50,7 @@ def pack(sizes, W, H):                       # shelves, tallest first
     for i in sorted(range(len(sizes)), key=lambda i: -sizes[i][1]):
         w, h = sizes[i]
         if x + w + PAD > W: x, y, row = PAD, y + row + 2 * PAD, 0
-        if y + h + PAD > H: return None
+        if w + 2 * PAD > W or y + h + PAD > H: return None
         at[i] = (x, y); x += w + 2 * PAD; row = max(row, h)
     return at
 
