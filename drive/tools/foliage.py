@@ -2,6 +2,7 @@
 # Every leaf is a piece of a scanned one (Poly Haven, CC0) bent into the shape of the species and set on a twig in 3D the way it grows; the twig is then seen from the front.
 # 4 x 4 pictures: plane, fig, gum, gum 2 | brush box, paperbark, bottlebrush, she-oak | Norfolk pine, jacaranda flowers, jacaranda leaf, palm frond | small leaves, fern, strap leaves, cypress
 # usage: python3 foliage.py <folder with <id>__<map>.<ext> 2k> <out folder> [bark | numbers, for a look at only those]
+from multiprocessing import Pool
 import sys, glob, math, numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage as nd
@@ -56,66 +57,66 @@ Z = A([0, 0, 1.]); ell = lambda a: (lambda v: np.sin(np.pi * np.clip(v, 0, 1) **
 _p = [(0, 0), (.14, .06), (.5, -.04), (.42, .1), (.62, .18), (.48, .24), (.98, .5), (.72, .5), (.78, .62), (.5, .52), (.34, .56), (.46, .76), (.3, .74), (.26, .86), (0, 1)]; _i = Image.new('L', (256, 256)); ImageDraw.Draw(_i).polygon([(128 + x * 126, 12 + y * 240) for x, y in _p + [(-x, y) for x, y in _p[::-1]]], fill=255); LOBES = np.asarray(_i) > 0
 def lobed(v, t): return LOBES[(v * 255).astype(int), ((t + 1) * 127.5).astype(int)]
 def plane(s):
-    for p, a, b in bush(s, 7, .46):
+    for p, a, b in bush(s, 9, .48):
         s.stem(p, a, b, (96, 88, 62))
-        for t in np.linspace(.12, 1, 11): q, d = along(p, t); g = s.r.choice([-1, 1]); e = unit(d * s.r.uniform(.2, 1) + A([0, g * s.r.uniform(.2, 1.), s.r.normal(0, .3)])); f = q + e * .05; s.stem([q, f], .0022, .0018, (120, 124, 70)); s.leaf('plane', f, e, Z + s.r.normal(0, .38, 3), s.r.uniform(.08, .125), s.r.uniform(.09, .135), (86, 112, 48), lobed, droop=.2, fold=.1)
+        for t in np.linspace(.08, 1, 17): q, d = along(p, t); g = s.r.choice([-1, 1]); e = unit(d * s.r.uniform(.2, 1) + A([0, g * s.r.uniform(.2, 1.), s.r.normal(0, .3)])); f = q + e * .05; s.stem([q, f], .0022, .0018, (120, 124, 70)); s.leaf('plane', f, e, Z + s.r.normal(0, .38, 3), s.r.uniform(.095, .14), s.r.uniform(.105, .15), (86, 112, 48), lobed, droop=.2, fold=.1)
 def fig(s):
-    for p, a, b in bush(s, 8, .45):
+    for p, a, b in bush(s, 11, .46):
         s.stem(p, a * 1.3, b * 1.4, (92, 84, 70))
-        for t in np.r_[np.linspace(.35, .9, 4), [1] * 6]: q, d = along(p, t); e = unit(d * s.r.uniform(.3, 1) + A([0, s.r.normal(0, .8), s.r.normal(0, .4)])); s.leaf('fig', q + e * .03, e, Z + s.r.normal(0, .4, 3), s.r.uniform(.13, .2), s.r.uniform(.055, .08), (60, 84, 38) if s.r.random() < .97 else (120, 112, 48), ell(.85), droop=.12, fold=.18)
-def gum(s, seed=0, n=9, tip=(100, 110, 66)):      # leaves hang from thin twigs like sickles, edge on as often as not
+        for t in np.r_[np.linspace(.15, .92, 8), [1] * 7]: q, d = along(p, t); e = unit(d * s.r.uniform(.3, 1) + A([0, s.r.normal(0, .8), s.r.normal(0, .4)])); s.leaf('fig', q + e * .03, e, Z + s.r.normal(0, .4, 3), s.r.uniform(.13, .2), s.r.uniform(.064, .09), (60, 84, 38) if s.r.random() < .97 else (120, 112, 48), ell(.85), droop=.12, fold=.18)
+def gum(s, seed=0, n=14, tip=(100, 110, 66)):      # leaves hang from thin twigs like sickles, edge on as often as not
     for p, a, b in bush(s, n, .52):
         p[:, 1] += .02 * np.linspace(0, 1, len(p)); s.stem(p, a * .8, b * .7, (128, 92, 62))
-        for t in np.linspace(.1, 1, 17): q, d = along(p, t); g = s.r.choice([-1, 1]); e = unit(A([1.1, 0, 0]) + d * .3 + A([0, g * s.r.uniform(.1, .95), s.r.normal(0, .35)])); s.leaf('gum', q + e * .012, e, unit(Z * .8 + s.r.normal(0, .75, 3)), s.r.uniform(.11, .2), s.r.uniform(.017, .029), tip if s.r.random() < .95 else (134, 100, 66), lambda v: np.interp(v, [0, .12, .3, .6, .85, 1], [.1, .7, 1, .8, .35, 0]), k=g * s.r.uniform(.08, .3), droop=s.r.uniform(-.05, .15), fold=.12, vary=.2)
+        for t in np.linspace(.06, 1, 32): q, d = along(p, t); g = s.r.choice([-1, 1]); e = unit(A([1.1, 0, 0]) + d * .3 + A([0, g * s.r.uniform(.1, .95), s.r.normal(0, .35)])); s.leaf('gum', q + e * .012, e, unit(Z * .8 + s.r.normal(0, .75, 3)), s.r.uniform(.12, .21), s.r.uniform(.024, .037), tip if s.r.random() < .95 else (134, 100, 66), lambda v: np.interp(v, [0, .12, .3, .6, .85, 1], [.1, .7, 1, .8, .35, 0]), k=g * s.r.uniform(.08, .3), droop=s.r.uniform(-.05, .15), fold=.12, vary=.2)
 def box(s):
-    for p, a, b in bush(s, 7, .44):
+    for p, a, b in bush(s, 10, .46):
         s.stem(p, a, b * 1.3, (112, 84, 62))
-        for t in (.3, .5, .72, 1, 1): q, d = along(p, t); [s.leaf('box', q, unit(d * s.r.uniform(.3, .8) + A([0, math.sin(h), math.cos(h) * .5])), Z + s.r.normal(0, .3, 3) + d * .2, s.r.uniform(.1, .15), s.r.uniform(.038, .052), (68, 94, 42), ell(.9), droop=.15, fold=.2) for h in s.r.uniform(0, 6.28) + np.arange(5) * 1.257]
+        for t in (.18, .34, .5, .66, .82, 1, 1): q, d = along(p, t); [s.leaf('box', q, unit(d * s.r.uniform(.3, .8) + A([0, math.sin(h), math.cos(h) * .5])), Z + s.r.normal(0, .3, 3) + d * .2, s.r.uniform(.1, .15), s.r.uniform(.044, .06), (68, 94, 42), ell(.9), droop=.15, fold=.2) for h in s.r.uniform(0, 6.28) + np.arange(5) * 1.257]
 def spike(s, q, d, l, n, L, W, col, kind='dull'):      # stiff narrow leaves all round a stem
     for t in np.linspace(0, 1, n): h = s.r.uniform(0, 6.28); e = unit(d * .75 + A([0, math.sin(h), math.cos(h) * .8])); s.leaf(kind, q + d * l * t, e, Z + s.r.normal(0, .6, 3), L * s.r.uniform(.7, 1.1), W, col, ell(.9), droop=.05, fold=.1, vary=.14, keep=.5)
 def paper(s, red=0):
-    for p, a, b in bush(s, 12, .46):
-        s.stem(p, a * .7, b, (118, 98, 78)); q, d = along(p, .2); e, _ = along(p, 1); l = np.linalg.norm(e - q); spike(s, q, unit(e - q), l, int(l * 230), .075, .0125, (78, 96, 54))
+    for p, a, b in bush(s, 17, .46):
+        s.stem(p, a * .7, b, (118, 98, 78)); q, d = along(p, .2); e, _ = along(p, 1); l = np.linalg.norm(e - q); spike(s, q, unit(e - q), l, int(l * 340), .078, .0155, (78, 96, 54))
         if red and s.r.random() < red:      # bottlebrush: red threads round the twig, a tuft of new leaves beyond
             o, d = along(p, .62); [s.stem([o + d * k, o + d * k + unit(A([d[0] * .3, d[1] * .3, 0]) + A([0, 0, 1]) * math.cos(h) + A([-d[1], d[0], 0]) * math.sin(h)) * .03], .0011, .0016, (176, 26 + s.r.integers(30), 34)) for k, h in zip(s.r.uniform(-.045, .055, 620), s.r.uniform(0, 6.28, 620))]
 def oak(s):      # she-oak: hundreds of thin green twigs hang like hair
-    for p, a, b in bush(s, 9, .4):
+    for p, a, b in bush(s, 12, .42):
         s.stem(p, a, b, (84, 70, 56))
-        for t in np.linspace(.08, 1, 46): q, d = along(p, t); e = unit(A([1, 0, 0]) + d * .35 + s.r.normal(0, .26, 3)); L = s.r.uniform(.16, .3); s.stem([q, q + e * L * .5 + s.r.normal(0, .006, 3), q + (e + A([.3, 0, 0])) * L * .8], .0026, .0016, tuple(A((84, 94, 60)) * s.r.uniform(.75, 1.2)))
+        for t in np.linspace(.05, 1, 80): q, d = along(p, t); e = unit(A([1, 0, 0]) + d * .35 + s.r.normal(0, .26, 3)); L = s.r.uniform(.16, .3); s.stem([q, q + e * L * .5 + s.r.normal(0, .006, 3), q + (e + A([.3, 0, 0])) * L * .8], .003, .002, tuple(A((84, 94, 60)) * s.r.uniform(.75, 1.2)))
 def norfolk(s):      # a flat spray: ropes of short needles left and right of one stem
     for y0 in (0,):
         s.stem([[0, 0, 0], [s.w * .97, 0, 0]], .011, .004, (86, 74, 54))
-        for i, x in enumerate(np.linspace(.03, .97, 84)):
+        for i, x in enumerate(np.linspace(.03, .97, 100)):
             g = 1 if i % 2 else -1; L = s.w * .4 * min(1, (1 - x) * 2.2 + .22) * s.r.uniform(.85, 1.05); q = A([x * s.w, 0, 0]); e = unit(A([.62, g, s.r.normal(0, .15)])); s.stem([q, q + e * L * .6, q + e * L + A([L * .08, 0, 0])], .0085, .006, tuple(A((60, 82, 42)) * s.r.uniform(.8, 1.15)))
             for k in np.linspace(.04, 1, int(L * 150)): h = s.r.uniform(-1, 1); o = q + e * L * k; s.stem([o, o + unit(e * .9 + A([-e[1], e[0], 0]) * h + Z * .5) * .022], .0022, .0014, tuple(A((66, 92, 46)) * s.r.uniform(.8, 1.3)))
 def bloom(s):      # jacaranda in November: loose heads of lilac trumpets on bare twigs
     for p, a, b in bush(s, 8, .46):
         s.stem(p, a, b, (104, 92, 78))
-        for t in 1.02 - .8 * s.r.random(120) ** 1.6: q, d = along(p, min(1, t)); o = q + s.r.normal(0, .03, 3); e = unit(A([.7, -.1, .3]) + s.r.normal(0, .7, 3)); L = s.r.uniform(.026, .042); s.leaf('dull', o, e, Z + s.r.normal(0, .5, 3), L, L * .7, [(150, 124, 206), (134, 106, 194), (168, 146, 216)][s.r.integers(3)], lambda v: np.interp(v, [0, .5, .8, .93, 1], [.35, .55, 1, .85, .35]), droop=-.2, fold=.5, vary=.1, keep=.35)
+        for t in 1.02 - .8 * s.r.random(190) ** 1.6: q, d = along(p, min(1, t)); o = q + s.r.normal(0, .03, 3); e = unit(A([.7, -.1, .3]) + s.r.normal(0, .7, 3)); L = s.r.uniform(.026, .042); s.leaf('dull', o, e, Z + s.r.normal(0, .5, 3), L, L * .7, [(150, 124, 206), (134, 106, 194), (168, 146, 216)][s.r.integers(3)], lambda v: np.interp(v, [0, .5, .8, .93, 1], [.35, .55, 1, .85, .35]), droop=-.2, fold=.5, vary=.1, keep=.35)
 JF = [((105, 143), (628, 130), 285), ((638, 513), (160, 498), 255), ((2, 320), (270, 330), 230)]
 def jaca(s):
-    for i in range(11): f, t, h = JF[s.r.integers(2)]; y = (i / 10 - .5) * 1.5; q = A([s.r.uniform(0, .42) * s.w, y * .16 * s.w, s.r.normal(0, .05)]); s.frond(JAC, h, f, t, q, A([1, y * .75, s.r.normal(0, .2)]), Z + s.r.normal(0, .25, 3), s.w * s.r.uniform(.42, .55), (84, 108, 46))
+    for i in range(18): f, t, h = JF[s.r.integers(2)]; y = (i / 17 - .5) * 1.5; q = A([s.r.uniform(0, .42) * s.w, y * .16 * s.w, s.r.normal(0, .05)]); s.frond(JAC, h, f, t, q, A([1, y * .75, s.r.normal(0, .2)]), Z + s.r.normal(0, .25, 3), s.w * s.r.uniform(.42, .55), (84, 108, 46))
     s.stem([[0, 0, -.02], [s.w * .5, 0, -.02]], .012, .005, (104, 92, 78))
 def palm(s):      # one whole frond, seen from above: long leaflets either side of the stem
     s.stem([[0, 0, .03], [s.w * .5, 0, .03], [s.w * .98, 0, .02]], .028, .006, (128, 132, 66))
-    for i, x in enumerate(np.linspace(.07, .985, 92)):
-        g = 1 if i % 2 else -1; L = s.w * .43 * min(1, .3 + x * 4) * min(1, (1 - x) * 1.7 + .3); q = A([x * s.w, 0, .02]); e = unit(A([.55 + x * .9, g, s.r.normal(0, .12)])); s.leaf('box', q, e, Z + A([0, g * .3, 0]) + s.r.normal(0, .15, 3), L * s.r.uniform(.92, 1.05), s.w * .0155, (82, 104, 46), lambda v: np.interp(v, [0, .1, .6, 1], [.5, 1, .8, 0]), droop=.12, fold=.35, vary=.1, keep=.5)
+    for i, x in enumerate(np.linspace(.07, .985, 112)):
+        g = 1 if i % 2 else -1; L = s.w * .43 * min(1, .3 + x * 4) * min(1, (1 - x) * 1.7 + .3); q = A([x * s.w, 0, .02]); e = unit(A([.55 + x * .9, g, s.r.normal(0, .12)])); s.leaf('box', q, e, Z + A([0, g * .3, 0]) + s.r.normal(0, .15, 3), L * s.r.uniform(.92, 1.05), s.w * .018, (82, 104, 46), lambda v: np.interp(v, [0, .1, .6, 1], [.5, 1, .8, 0]), droop=.12, fold=.35, vary=.1, keep=.5)
 def small(s):
-    for p, a, b in bush(s, 13, .46):
+    for p, a, b in bush(s, 16, .47):
         s.stem(p, a * .8, b, (98, 80, 60))
-        for t in np.linspace(.1, 1, 14): q, d = along(p, t); g = s.r.choice([-1, 1]); e = unit(d * .6 + A([0, g, s.r.normal(0, .5)])); s.leaf('small', q + e * .005, e, Z + s.r.normal(0, .42, 3), s.r.uniform(.05, .075), s.r.uniform(.024, .034), (70, 98, 42) if s.r.random() < .95 else (132, 84, 52), ell(.9), droop=.12, fold=.2)
+        for t in np.linspace(.06, 1, 24): q, d = along(p, t); g = s.r.choice([-1, 1]); e = unit(d * .6 + A([0, g, s.r.normal(0, .5)])); s.leaf('small', q + e * .005, e, Z + s.r.normal(0, .42, 3), s.r.uniform(.05, .075), s.r.uniform(.028, .04), (70, 98, 42) if s.r.random() < .95 else (132, 84, 52), ell(.9), droop=.12, fold=.2)
 FB = [((106, 606), (114, 72), 92), ((245, 482), (232, 20), 88), ((512, 566), (497, 72), 78)]
 def fern(s):      # two fronds side by side
     for k, y in enumerate((-.25, .25)): f, t, h = FB[k]; s.frond(FERN, h, f, t, A([.01 * s.w, y * s.w, 0]), A([1, 0, 0]), Z, s.w * .97, (84, 112, 44), droop=.05)
 def strap(s):      # lomandra, grass trees, flax: blades out of one foot
-    for i in range(120): h = float(np.clip(s.r.normal(0, .26), -.5, .5)); L = s.w * s.r.uniform(.6, 1.0); e = A([math.cos(h), math.sin(h), 0]); g = math.copysign(1, h); s.leaf('gum', A([0, h * .05 * s.w, s.r.uniform(-.05, .05)]), e, Z + s.r.normal(0, .5, 3), L, s.w * s.r.uniform(.011, .018), (92, 114, 52) if s.r.random() < .86 else (160, 142, 92), lambda v: np.interp(v, [0, .1, .7, 1], [.8, 1, .8, 0]), k=g * s.r.uniform(0, .28), fold=.3, keep=.4)
+    for i in range(190): h = float(np.clip(s.r.normal(0, .26), -.5, .5)); L = s.w * s.r.uniform(.6, 1.0); e = A([math.cos(h), math.sin(h), 0]); g = math.copysign(1, h); s.leaf('gum', A([0, h * .05 * s.w, s.r.uniform(-.05, .05)]), e, Z + s.r.normal(0, .5, 3), L, s.w * s.r.uniform(.014, .022), (92, 114, 52) if s.r.random() < .86 else (160, 142, 92), lambda v: np.interp(v, [0, .1, .7, 1], [.8, 1, .8, 0]), k=g * s.r.uniform(0, .28), fold=.3, keep=.4)
 def cypress(s):      # flat fans of scale leaves
     for p, a, b in bush(s, 15, .42, z=.08):
         s.stem(p, a * .8, b, (92, 74, 54))
-        for t in np.linspace(.1, 1, 16):
+        for t in np.linspace(.08, 1, 23):
             q, d = along(p, t); g = s.r.choice([-1, 1]); e = unit(d + A([0, g * .7, s.r.normal(0, .35)])); L = s.r.uniform(.05, .09); s.stem([q, q + e * L], .0034, .0022, (76, 104, 44))
             for k in np.linspace(.15, 1, 7): h = 1 if s.r.random() < .5 else -1; f = unit(e + A([-e[1], e[0], 0]) * h * .7 + A([0, 0, s.r.normal(0, .25)])); s.stem([q + e * L * k, q + e * L * k + f * .026], .0032, .002, tuple(A((78, 108, 44)) * s.r.uniform(.8, 1.2)))
-CELLS = [(plane, 1.05), (fig, .95), (gum, 1.05), (lambda s: gum(s, 1, 7, (108, 112, 72)), 1.15), (box, .85), (paper, .62), (lambda s: paper(s, .75), .62), (oak, .95), (norfolk, 1.3), (bloom, .8), (jaca, .95), (palm, 3.2), (small, .55), (fern, .8), (strap, .9), (cypress, .55)]
+CELLS = [(plane, 1.05), (fig, .95), (gum, 1.05), (lambda s: gum(s, 1, 13, (108, 112, 72)), 1.15), (box, .85), (paper, .62), (lambda s: paper(s, .75), .62), (oak, .95), (norfolk, 1.3), (bloom, .8), (jaca, .95), (palm, 3.2), (small, .55), (fern, .8), (strap, .9), (cypress, .55)]
 # barks of the trunks -> bN.webp (colour) and bNn.webp (direction, roughness): scan, colour the bark has on that tree in Sydney, how much of the scan's own colours and blotches to keep
 BARK = [('japanese_sycamore', None, 1, 0), ('bark_bluegum', (172, 156, 136), .7, .5), ('bark_brown_02', (76, 65, 56), .15, .8), ('chinese_hackberry_bark', (126, 117, 104), .4, .5), ('palm_tree_bark', (138, 126, 110), .5, .7), ('pine_bark', (92, 77, 64), .35, .5), ('japanese_camphor_bark', (184, 166, 144), .4, .7), ('trident_maple_bark', (100, 87, 72), .5, .5)]
 def bark(i):
@@ -133,13 +134,14 @@ def less():
             for i in range(4): k = n // 4; q = b[j * k:j * k + k, i * k:i * k + k]; q += r.normal(0, q.std() * (.35 if n == 1024 else .85) * (.4 if j * 4 + i in (8, 11, 15) else 1), q.shape) * (q > .06) - (q <= .06); q[:] = .5 + (q - np.quantile(q, 1 - keep[j, i])) * 1.4
         at = (0, 0) if n == 1024 else (y, 1024); out[at[0]:at[0] + n, at[1]:at[1] + n] = np.dstack([(c * np.exp(r.normal(0, .25 if n == 1024 else .5, (n, n, 1)))) ** (1 / 2.2), b]); y += n if n < 1024 else 0
     Image.fromarray((np.clip(out, 0, 1) * 255 + .5).astype(np.uint8), 'RGBA').save(f'{OUT}/leaf_m.webp', quality=88, method=6, exact=True)
+def draw(i): f, w = CELLS[i]; s = Cell(100 + i, w); f(s); return (i, *s.shoot())
 if __name__ == '__main__':
     if sys.argv[3:] == ['less']: less(); sys.exit()
     if sys.argv[3:] == ['bark']: [bark(i) for i in range(len(BARK))]; sys.exit()
     one = np.zeros((4 * C, 4 * C, 7), np.float32); al = np.zeros((4 * C, 4 * C), np.float32)
-    for i, (f, w) in enumerate(CELLS):
-        if ONLY and i not in ONLY: continue
-        s = Cell(100 + i, w); f(s); v, a = s.shoot(); y, x = i // 4 * C, i % 4 * C; one[y:y + C, x:x + C] = v; al[y:y + C, x:x + C] = a; ys, xs = np.nonzero(nd.uniform_filter(a, 5) > .15); print(i, 'fills', [round(float(k) / C, 3) for k in (xs.min(), xs.max(), ys.min(), ys.max())], 'covers %.2f' % a.mean(), 'colour', (((v[..., :3] * a[..., None]).sum((0, 1)) / a.sum()) ** (1 / 2.2) * 255).round(), flush=True)
+    with Pool(4) as pool:
+        for i, v, a in pool.imap_unordered(draw, [i for i in range(16) if not ONLY or i in ONLY]):
+            y, x = i // 4 * C, i % 4 * C; one[y:y + C, x:x + C] = v; al[y:y + C, x:x + C] = a; ys, xs = np.nonzero(nd.uniform_filter(a, 5) > .15); print(i, 'fills', [round(float(k) / C, 3) for k in (xs.min(), xs.max(), ys.min(), ys.max())], 'covers %.2f' % a.mean(), flush=True)
     # as dark as real leaves, and wood takes its one texel of this picture from the corner, which must have no hole
     for i in range(16):
         c = one[i // 4 * C:(i // 4 + 1) * C, i % 4 * C:(i % 4 + 1) * C]; m = al[i // 4 * C:(i // 4 + 1) * C, i % 4 * C:(i % 4 + 1) * C] > .5

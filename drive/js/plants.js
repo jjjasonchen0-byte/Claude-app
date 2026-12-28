@@ -4,22 +4,22 @@
 //   h height, w crown radius, r trunk radius, fork: where the first bough leaves, bottom: where the crown starts, line: its outline from there to the top (parts of w)
 //   puffs [how many, radius, flatness], twigs [near, far, length], hang: how much the twigs droop, cell: their pictures (two: how often the second), bark: its picture
 export const SPEC = [
-  { id: 'London plane', h: 14, w: 5.2, r: .27, fork: 3.3, bottom: 3.2, line: [.55, .92, 1, .98, .84, .5], puffs: [38, 1.5, .85], twigs: [780, 135, 1.12], hang: .18, cell: [0, 0, 0], bark: 0 },
-  { id: 'Moreton Bay fig', h: 15, w: 7.8, r: .85, fork: 2, bottom: 2.6, line: [.8, 1, .98, .86, .66, .34], puffs: [42, 2.2, .7], twigs: [1050, 185, 1.3], hang: .1, cell: [1, 1, 0], bark: 3, flare: 2.3 },
+  { id: 'London plane', h: 14, w: 5.2, r: .27, fork: 3.3, bottom: 3.2, line: [.55, .92, 1, .98, .84, .5], puffs: [38, 1.5, .85], twigs: [1050, 180, 1.16], hang: .18, cell: [0, 0, 0], bark: 0 },
+  { id: 'Moreton Bay fig', h: 15, w: 7.8, r: .85, fork: 2, bottom: 2.6, line: [.8, 1, .98, .86, .66, .34], puffs: [42, 2.2, .7], twigs: [1210, 250, 1.4], hang: .1, cell: [1, 1, 0], bark: 3, flare: 2.3 },
   { id: 'palm', h: 11, w: 3, r: .2, palm: 40, cell: [11, 11, 0], bark: 4 },
-  { id: 'jacaranda', h: 9.5, w: 4.7, r: .22, fork: 1.9, bottom: 2.6, line: [.6, .95, 1, .92, .7, .35], puffs: [24, 1.35, .7], twigs: [640, 110, 1], hang: .12, cell: [9, 10, .22], bark: 7 },
-  { id: 'spotted gum', h: 19, w: 4.8, r: .27, fork: 6.5, bottom: 7, line: [.4, .75, 1, .98, .8, .45], puffs: [19, 1.5, .72], twigs: [680, 150, 1.12], hang: .75, cell: [2, 3, .4], bark: 1, up: .35 },
-  { id: 'ironbark', h: 16, w: 4.8, r: .29, fork: 4, bottom: 4.6, line: [.5, .85, 1, .9, .8, .45], puffs: [21, 1.45, .75], twigs: [700, 150, 1.12], hang: .6, cell: [3, 2, .4], bark: 2, up: .2 },
-  { id: 'brush box', h: 10.5, w: 4.6, r: .25, fork: 2.2, bottom: 2.3, line: [.65, .95, 1, .96, .78, .42], puffs: [36, 1.35, .85], twigs: [760, 130, 1.05], hang: .12, cell: [4, 4, 0], bark: 7 },
-  { id: 'paperbark', h: 11, w: 3.4, r: .29, fork: 2.4, bottom: 2.5, line: [.6, .95, 1, .95, .78, .4], puffs: [28, 1, 1.05], twigs: [640, 110, .9], hang: .3, cell: [5, 5, 0], bark: 6, up: .3 },
-  { id: 'she-oak', h: 14, w: 3.4, r: .2, fork: 2, bottom: 2.2, line: [.75, 1, .92, .72, .5, .2], puffs: [34, .95, 1.25], twigs: [760, 130, 1], hang: .95, cell: [7, 7, 0], bark: 2, up: .3 },
+  { id: 'jacaranda', h: 9.5, w: 4.7, r: .22, fork: 1.9, bottom: 2.6, line: [.6, .95, 1, .92, .7, .35], puffs: [24, 1.35, .7], twigs: [860, 150, 1.04], hang: .12, cell: [9, 10, .22], bark: 7 },
+  { id: 'spotted gum', h: 19, w: 4.8, r: .27, fork: 6.5, bottom: 7, line: [.4, .75, 1, .98, .8, .45], puffs: [25, 1.55, .74], twigs: [990, 200, 1.16], hang: .75, cell: [2, 3, .4], bark: 1, up: .35 },
+  { id: 'ironbark', h: 16, w: 4.8, r: .29, fork: 4, bottom: 4.6, line: [.5, .85, 1, .9, .8, .45], puffs: [27, 1.5, .78], twigs: [1020, 200, 1.16], hang: .6, cell: [3, 2, .4], bark: 2, up: .2 },
+  { id: 'brush box', h: 10.5, w: 4.6, r: .25, fork: 2.2, bottom: 2.3, line: [.65, .95, 1, .96, .78, .42], puffs: [36, 1.35, .85], twigs: [1030, 175, 1.09], hang: .12, cell: [4, 4, 0], bark: 7 },
+  { id: 'paperbark', h: 11, w: 3.4, r: .29, fork: 2.4, bottom: 2.5, line: [.6, .95, 1, .95, .78, .4], puffs: [28, 1, 1.05], twigs: [860, 150, 0.94], hang: .3, cell: [5, 5, 0], bark: 6, up: .3 },
+  { id: 'she-oak', h: 14, w: 3.4, r: .2, fork: 2, bottom: 2.2, line: [.75, 1, .92, .72, .5, .2], puffs: [34, .95, 1.25], twigs: [1030, 175, 1.04], hang: .95, cell: [7, 7, 0], bark: 2, up: .3 },
   { id: 'Norfolk Island pine', h: 24, w: 4.2, r: .34, tiers: 20, cell: [8, 8, 0], bark: 5 },
-  { id: 'bottlebrush', h: 5, w: 2.5, r: .1, fork: 1.1, bottom: 1.1, line: [.7, 1, 1, .9, .7, .35], puffs: [15, .85, .85], twigs: [400, 80, .62], hang: .55, cell: [5, 6, .5], bark: 2 },
-  { id: 'cypress', h: 10.5, w: 2.2, r: .17, fork: .7, bottom: .3, line: [.8, 1, .93, .78, .55, .15], puffs: [60, .7, 1.5], twigs: [820, 140, .8], hang: -.75, cell: [15, 15, 0], bark: 7, up: .8 },
-  { id: 'lilly pilly', h: 7.5, w: 3.1, r: .15, fork: 1.2, bottom: 1, line: [.7, .97, 1, .95, .76, .4], puffs: [32, 1, .95], twigs: [720, 120, .8], hang: .05, cell: [12, 12, 0], bark: 7 }];
+  { id: 'bottlebrush', h: 5, w: 2.5, r: .1, fork: 1.1, bottom: 1.1, line: [.7, 1, 1, .9, .7, .35], puffs: [15, .85, .85], twigs: [540, 110, 0.64], hang: .55, cell: [5, 6, .5], bark: 2 },
+  { id: 'cypress', h: 10.5, w: 2.2, r: .17, fork: .7, bottom: .3, line: [.8, 1, .93, .78, .55, .15], puffs: [60, .7, 1.5], twigs: [1110, 190, 0.83], hang: -.75, cell: [15, 15, 0], bark: 7, up: .8 },
+  { id: 'lilly pilly', h: 7.5, w: 3.1, r: .15, fork: 1.2, bottom: 1, line: [.7, .97, 1, .95, .76, .4], puffs: [32, 1, .95], twigs: [970, 160, 0.83], hang: .05, cell: [12, 12, 0], bark: 7 }];
 export const SHRUB = [{ id: 'garden bush', h: 1.5, w: .85, cell: 12 }, { id: 'fern', h: .8, w: .8, cell: 13 }, { id: 'strap leaves', h: 1, w: .7, cell: 14 }, { id: 'clipped hedge', h: 1.15, w: .45, cell: 12 }];
 // how much of each twig picture is used: its first and last row
-const ROWS = [[.13, .92], [.11, .95], [.15, .86], [.15, .75], [.12, .91], [.13, .81], [.1, .86], [.26, .78], [.14, .85], [.13, .84], [0, .91], [.18, .82], [.19, .95], [.14, .5], [0, .94], [.14, .88]];
+const ROWS = [[.15, .91], [.07, .97], [.15, .86], [.11, .79], [.09, .96], [.13, .84], [.08, .88], [.25, .85], [.14, .86], [.14, .84], [0, .93], [.18, .82], [.14, .95], [.14, .5], [0, 1], [.13, .87]];
 export const SOLID = [.995, .995];      // a spot of the leaf picture with no hole, for the wood
 
 export function rng(seed) { let s = seed >>> 0 || 1; return () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -65,7 +65,10 @@ const bones = new Map(); function skeleton(K, seed) {
   // the puffs: well apart, near the outside of the outline
   for (let tries = 0, gap = pr * 1.15; puffs.length < n && tries < 4000; tries++) { if (tries % 300 === 299) gap *= .85; const t = R(), q = R() * 6.283, r = Math.max(0, room(t) - pr * .75) * Math.sqrt(.12 + R() * .88), p = [Math.cos(q) * r, K.bottom + pr * flat * .7 + t * (H - pr * flat * 1.5), Math.sin(q) * r]; if (puffs.every((o) => Math.hypot(o[0] - p[0], (o[1] - p[1]) / flat, o[2] - p[2]) > gap)) puffs.push(p); }
   const goal = []; puffs.forEach((c) => { for (let i = 0; i < 15; i++) { const d = unit([R() - .5, R() - .5, R() - .5]), r = pr * .85 * Math.cbrt(R()); goal.push([c[0] + d[0] * r, c[1] + d[1] * r * flat, c[2] + d[2] * r]); } });
-  const N = boughs(K, R, goal), kids = N.map(() => []), rad = new Float64Array(N.length); for (let i = 1; i < N.length; i++) if (N[i][3] >= 0) kids[N[i][3]].push(i); for (let i = N.length - 1; i >= 0; i--) rad[i] = kids[i].length ? kids[i].reduce((s, k) => s + rad[k], 0) : 1; const pow = Math.log(K.r / .014) / Math.log(rad[0]); for (let i = 0; i < N.length; i++) rad[i] = .014 * rad[i] ** pow;
+  const N = boughs(K, R, goal), kids = N.map(() => []), rad = new Float64Array(N.length); for (let i = 1; i < N.length; i++) if (N[i][3] >= 0) kids[N[i][3]].push(i); for (let i = N.length - 1; i >= 0; i--) rad[i] = kids[i].length ? kids[i].reduce((s, k) => s + rad[k], 0) : 1;
+  // boughs bend, they have no elbows: every point moves towards the middle of the one before and the thickest one after
+  for (let t = 0; t < 4; t++) for (let i = 1; i < N.length; i++) if (kids[i].length) { const a = N[N[i][3]], b = N[kids[i].reduce((m, k) => rad[k] > rad[m] ? k : m)]; for (const c of [0, 1, 2]) N[i][c] = N[i][c] * .5 + (a[c] + b[c]) * .25; }
+  const pow = Math.log(K.r / .014) / Math.log(rad[0]); for (let i = 0; i < N.length; i++) rad[i] = .014 * rad[i] ** pow;
   const o = { N, kids, rad, puffs }; bones.set(K, o); return o;
 }
 
@@ -87,8 +90,8 @@ export function grow(K, far, seed = 7) {
   }
   const [, pr, flat] = K.puffs, H = K.h - K.bottom, { N, kids, rad, puffs } = skeleton(K, seed);
   const near = (p) => { let b = puffs[0], d = 1e9; for (const c of puffs) { const e = Math.hypot(c[0] - p[0], (c[1] - p[1]) / flat, c[2] - p[2]); if (e < d) { d = e; b = c; } } return b; }, mid = [0, K.bottom + H * .42, 0], puff = (p) => unit(add(add(unit(sub(p, near(p))), unit(sub(p, mid)), .9), [0, .35, 0]));
-  // twigs sit on thin wood, out from the middle of their puff, more of them towards the outside
-  const [n0, n1, size] = K.twigs, want = far ? n1 * 1.8 : n0, L = size * (far ? 1.42 : 1), thin = []; for (let i = 1; i < N.length; i++) if (rad[i] < Math.max(.03, K.r * .13)) thin.push(i); const spots = []; for (let i = 0; i < want; i++) { const k = thin[Math.floor((i + R()) / want * thin.length)], p = N[k].slice(0, 3), c = near(p), out = unit(add(sub(p, c), [R() - .5, R() - .5, R() - .5], .7)), way = unit(sub(p, N[N[k][3]])), any = unit([R() - .5, R() - .5, R() - .5]); spots.push([add(p, any, pr * .5 * Math.cbrt(R()) * (far ? .8 : 1)), unit(add(add(add(add(out, any, .75), way, .4), unit(sub(p, mid)), .35), [0, -1, 0], K.hang * (.6 + R() * .8)))]); }
+  // twigs sit on thin wood, out from the middle of their puff, more of them towards the outside; one in six on the boughs further in, which would be bare
+  const [n0, n1, size] = K.twigs, want = far ? n1 * 1.8 : n0, L = size * (far ? 1.42 : 1), thin = [], inner = []; for (let i = 1; i < N.length; i++) if (rad[i] < Math.max(.03, K.r * .13)) thin.push(i); else if (rad[i] < Math.max(.05, K.r * .3)) inner.push(i); const spots = []; for (let i = 0; i < want; i++) { const on = i % 6 || !inner.length ? thin : inner, k = on[Math.floor((i + R()) / want * on.length)], p = N[k].slice(0, 3), c = near(p), out = unit(add(sub(p, c), [R() - .5, R() - .5, R() - .5], .7)), way = unit(sub(p, N[N[k][3]])), any = unit([R() - .5, R() - .5, R() - .5]); spots.push([add(p, any, pr * (on === thin ? .42 : .5) * Math.cbrt(R()) * (far ? .8 : 1)), unit(add(add(add(add(out, any, .75), way, .4), unit(sub(p, mid)), .35), [0, -1, 0], K.hang * (.6 + R() * .8)))]); }
   const lit = shade(spots.map(([p, d]) => add(p, d, L * .45)), K);
   spots.forEach(([p, d], i) => M.twig(add(p, d, -L * .22), d, side(d), L * (.8 + R() * .4), K.cell[R() < K.cell[2] ? 1 : 0], .12 + Math.max(0, K.hang) * .35, puff, lit, i, R() < .5));
   // the wood: every node hands its thickest child on, the others start boughs of their own
