@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { CITY, material } from './gpu.js';
 import { rng } from './data.js';
-import { GF, eaveOf, pitched as isPitched } from './frontage.js';
+import { GF, eaveOf, head, pitched as isPitched } from './frontage.js';
+import { KIT, MAT, Rows, dress, tone, turn } from './dress.js';
 // Real footprints and heights; the façade is worked out per pixel: bays, floors, recessed windows (displacement by
 // tracing the recess), rooms behind the glass, and reflections of the skyline. Street fronts are in fronts.js.
 // Styles: 0 curtain wall 1 concrete tower 2 sandstone 3 brick 4 rendered 5 apartments 6 terrace 9 canopy; +16 = roof
@@ -154,6 +155,9 @@ const MAP = /* glsl */`
     alb = base*(.72 + .5*sn.b)*(.85 + .28*big.r); tilt = (sn.rg - .5)*.5*near;
     #ifdef PHOTO
     alb *= gTint; tilt *= red || ash ? 3. : 2.; rough = clamp(rough*gRgh, .35, 1.); if(ash) alb = mix(alb, alb*vec3(.62,.6,.58), smoothstep(.45, .8, str.g*1.1)*.7);
+    #ifdef SUBURB
+    if(st == 8 && !red && s2 < .62){ float f = fract(vW.y/.16), k = clamp(.05/pxm, 0., 1.), w = max(.05, pxm/.16); alb *= (1. - .55*min(1., .05/w)*(1. - smoothstep(0., w*1.4, min(f, 1. - f))))*(.97 + .06*h11(floor(vW.y/.16) + sd*9.)); tilt = vec2(tilt.x*.4, tilt.y*.4 - .22*k); }      // weatherboards: each one overhangs the next
+    #endif
     if(ash || red){} else
     #endif
     if(st == 2 || (st == 1 && s4 > .8)){ vec2 bs = low ? vec2(1.25, .52) : vec2(.95, .38); vec2 q = wu/bs; float rw = floor(q.y); q.x += .5*rw; vec2 id = floor(q), f = fract(q); vec2 e = min(f, 1. - f)*bs; float jw = low ? .035 : .012, j = 1. - smoothstep(jw*.4, jw + pxm, min(e.x, e.y)); j *= clamp(jw*2.4/pxm, 0., 1.);
@@ -250,6 +254,7 @@ export function buildBuildings(C) {
   const group = new THREE.Group(), mat = buildingMaterial(), { bb } = C.A, [X0, Z0] = C.play, T = 256, tiles = new Map(), R = rng(77), up = [0, 1, 0];
   const walls = C.walls = [];                                       // [ax, az, bx, bz] of everything a car can hit
   const tile = (x, z) => { const k = ((x - X0) / T | 0) + ',' + ((z - Z0) / T | 0); return tiles.get(k) || tiles.set(k, { x: X0 + (((x - X0) / T | 0) + .5) * T, z: Z0 + (((z - Z0) / T | 0) + .5) * T, p: [], f: [], c: [], n: [], i: [], d: [] }).get(k); };   // d: rooftop clutter, left out far away
+  const sets = new Map(), rows = (x, z) => { const X = X0 + (((x - X0) / 256 | 0) + .5) * 256, Z = Z0 + (((z - Z0) / 256 | 0) + .5) * 256, k = X + ',' + Z; return sets.get(k) || sets.set(k, new Rows(X, Z)).get(k); };
   const vert = (B, x, y, z, n, st, f, c, s) => { B.p.push(x, y, z); B.f.push(...f); B.n.push(n[0] * 127, n[1] * 127, n[2] * 127, st); B.c.push(c >> 16 & 255, c >> 8 & 255, c & 255, s); return B.p.length / 3 - 1; };
   const box = (B, cx, cz, w, d, a, y0, y1, c, s) => { const ca = Math.cos(a), sa = Math.sin(a), q = [[-w, -d], [w, -d], [w, d], [-w, d]].map(([x, z]) => [cx + (x * ca - z * sa) / 2, cz + (x * sa + z * ca) / 2]); for (let i = 0; i < 4; i++) { const [ax, az] = q[i], [bx, bz] = q[(i + 1) % 4], l = Math.hypot(bx - ax, bz - az), n = [(bz - az) / l, 0, -(bx - ax) / l], v = [[ax, y0, az], [bx, y0, bz], [bx, y1, bz], [ax, y1, az]].map((p) => vert(B, ...p, n, 9, [0, 0, 1, 1], c, s)); B.d.push(v[0], v[2], v[1], v[0], v[3], v[2]); } const v = q.map((p) => vert(B, p[0], y1, p[1], up, 9 + 16, [0, 0, 0, 0], c, s)); B.d.push(v[0], v[2], v[1], v[0], v[3], v[2]); };
   for (let i = 0; i < bb.length; i += 11) {
@@ -261,6 +266,11 @@ export function buildBuildings(C) {
       const foot = q === outer && fronts?.get(k)?.top || y0, a = vert(B, ax, foot, az, n, st, [0, foot - gnd, l, eave - gnd], col, seed), b = vert(B, bx, foot, bz, n, st, [l, foot - gnd, l, eave - gnd], col, seed), c = vert(B, bx, eave, bz, n, st, [l, eave - gnd, l, eave - gnd], col, seed), d = vert(B, ax, eave, az, n, st, [0, eave - gnd, l, eave - gnd], col, seed);
       B.i.push(a, c, b, a, d, c); if (!float && st !== 9) walls.push([ax, az, bx, bz]);
     } }
+    // everything that stands out from the walls (dress.js): piers, floor ledges, fins, sills, balconies; and between the shops below
+    if (st !== 9 && !float && H > 2.5) { const n = outer.length, P = rows(sx, sz);
+      for (let k = 0; k < n; k++) { const [ax, az] = outer[k], [bx, bz] = outer[(k + 1) % n], mx = (ax + bx) / 2, mz = (az + bz) / 2, f = fronts?.get(k); if (C.region?.out(mx, mz) || C.shot?.(mx, mz)) continue;
+        dress(P, { ax, az, bx, bz, g: gnd, foot: (f?.top || y0) - gnd, top: eave - gnd, st, colour: col, seed: seed & 255, ends: [turn(outer, k), turn(outer, (k + 1) % n)], hid: (x, z) => C.topAt(x, z) });
+        if (f && !f.photo) shopfront(P, f, col, st); } }
     // cornice along the top and a string course above the shops, as real ledges with mitred corners
     const ledge = st === 9 || float ? 0 : [.0, .14, .55, .3, .36, .14, .34][st] || 0, gf = st > 1 && st < 5 ? GF[st] : 0; if (ledge) for (const q of rings) {
       const N = q.map(([ax, az], k) => { const [bx, bz] = q[(k + 1) % q.length], l = Math.hypot(bx - ax, bz - az) || 1; return [(bz - az) / l, -(bx - ax) / l, l]; }), out = (k, d) => { const [ax, az] = N[(k + N.length - 1) % N.length], [bx, bz] = N[k], m = d / Math.max(.5, 1 + ax * bx + az * bz); return [q[k][0] + (ax + bx) * m, q[k][1] + (az + bz) * m]; };
@@ -292,7 +302,13 @@ export function buildBuildings(C) {
     at('position', P, 4); at('fac', Int16Array.from(B.f, (v) => v * 64), 4); at('nst', new Int8Array(B.n), 4); at('col', new Uint8Array(B.c), 4, true); g.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), 1)); g.computeBoundingSphere();
     const m = new THREE.Mesh(g, mat); m.userData.main = B.i.length; m.scale.setScalar(.01); m.position.set(B.x, 0, B.z); m.updateMatrix(); m.receiveShadow = true; m.matrixAutoUpdate = false; group.add(m);
   }
-  if (!C.region) group.add(tower(farRows(C))); return group;
+  C.dressing = [...sets].map(([k, r]) => ['core' + k, r.pack()]); if (!C.region) group.add(tower(farRows(C))); return group;
+}
+// piers between the shops and a moulding over each name board
+function shopfront(P, f, col, st) {
+  const at = (kit, a, b, y0, y1, d, c, m, e) => { if (b - a > .02 && y1 - y0 > .02) P.put(kit, f.ax + f.dx * (a + b) / 2, y0, f.az + f.dz * (a + b) / 2, f.dx, f.dz, b - a, y1 - y0, d, c, m, e); }, m = st === 2 ? MAT.STONE : st === 3 ? MAT.BRICK : st === 1 ? MAT.CONCRETE : MAT.PAINT, c = tone(col, 1.02);
+  f.units.forEach((u, i) => { const [h, b] = head(u, f, f.awn), e = u.a + u.w; at(KIT.BAR, Math.max(0, u.a - .15), u.a + .15, u.foot + .3, f.top, .1, c, m); if (i === f.units.length - 1) at(KIT.BAR, e - .15, e, u.foot + .3, f.top, .1, c, m); if (b) { const y = u.y + h + .05; at(KIT.BAR, u.a + .15, e - .15, y + b, Math.min(y + b + .1, f.top), .16, 0x2c2e30, MAT.PAINT); at(KIT.BAR, u.a + .15, e - .15, y - .06, y, .09, 0x2c2e30, MAT.PAINT); } });
+  at(KIT.BAR, 0, f.l, f.top - .1, f.top + .06, .13, c, m);
 }
 export function inside(q, x, z) { let c = false; for (let i = 0, j = q.length - 1; i < q.length; j = i++) { const [xi, zi] = q[i], [xj, zj] = q[j]; if (zi > z !== zj > z && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; }
 

@@ -52,9 +52,9 @@ vec4 photo(float k, vec2 uv){ vec3 a = texture(cPhoto, vec3(uv, k*2.)).rgb, n = 
 // two turned copies in slow patches, so the tile never shows on a long road
 vec4 photo2(float k, vec2 uv, float m){ m = smoothstep(.42, .58, m); const mat2 R = mat2(.8, .6, -.6, .8); vec4 a = photo(k, uv); vec3 t = gTint; float r = gRgh; vec4 b = photo(k, R*uv*.83 + .37); b.rg = (b.rg - .5)*R + .5; gTint = mix(t, gTint, m); gRgh = mix(r, gRgh, m); return mix(a, b, m); }
 `;
-export function material(name, params, { uniforms = {}, vpars = '', fpars = '', vertex = {}, fragment = {}, physical = false, defines } = {}) {
-  const m = new THREE[physical ? 'MeshPhysicalMaterial' : 'MeshStandardMaterial'](params);
-  if (defines) Object.assign(m.defines, defines);
+export function material(name, params, { uniforms = {}, vpars = '', fpars = '', vertex = {}, fragment = {}, physical = false, depth = false, defines } = {}) {
+  const m = new THREE[depth ? 'MeshDepthMaterial' : physical ? 'MeshPhysicalMaterial' : 'MeshStandardMaterial'](params);
+  if (defines) m.defines = { ...m.defines, ...defines };
   const patch = (src, map) => { for (const [k, code] of Object.entries(map)) { const rep = k[0] === '!', inc = `#include <${rep ? k.slice(1) : k}>`; if (!src.includes(inc)) throw new Error(`${name}: no ${inc}`); src = src.replace(inc, () => rep ? code : inc + '\n' + code); } return src; };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, CITY, uniforms);

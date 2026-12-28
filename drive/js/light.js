@@ -37,15 +37,15 @@ float cityBeam(vec3 p, vec3 n){
   }
   return sum*1.5;
 }
-vec3 gP, gN, gBounce, gLamp; float gSunK = 1., gSun = 1., gVis = 1., gAO = 1., gInside = 0.;
+vec3 gP, gN, gBounce, gLamp; float gSunK = 1., gSun = 1., gVis = 1., gAO = 1., gInside = 0.; vec3 gOut = vec3(0.);       // gOut: the way out from the wall, for a small part whose own faces look elsewhere
 void cityBegin(vec3 viewPos, vec3 n){
   gP = ((vec4(viewPos, 1.) - viewMatrix[3])*viewMatrix).xyz; gN = normalize((vec4(n, 0.)*viewMatrix).xyz);
-  vec2 u = cityUV(gP.xz + gN.xz*1.7);
+  vec3 gO = dot(gOut, gOut) > 0. ? gOut : gN; vec2 u = cityUV(gP.xz + gO.xz*1.7);
   if(cityIn(u)){
     vec4 F = texture2D(cField, u), M = texture2D(cMap, u);
     float up = max(gP.y - F.b, 0.);
     gVis = mix(M.r, 1., smoothstep(0., 1., up/max(M.g*255.*1.25, 9.)));
-    gSun = cityShadow(gP + gN*vec3(1.7, .3, 1.7));
+    gSun = cityShadow(gP + gO*vec3(1.7, .3, 1.7));
     // light coming back off sunlit road and walls
     float lit = mix(F.g, .55, smoothstep(4., 60., up));
     // …and down from the sunlit upper storeys, which is what really lights a shaded street
