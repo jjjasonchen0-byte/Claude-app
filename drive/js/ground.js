@@ -155,7 +155,7 @@ const FRAG = /* glsl */`
     #endif
     step(.55, h21(floor(P/90.))))*(.55 + .85*s.b)*(.8 + .3*h11(floor(q/1.3)))*(1. - .6*j); rough = .8; bump = (s.rg - .5)*.5*detail;
     float wear = L == 8 ? smoothstep(.55, 1., vK)*s.b : smoothstep(-.12, .02, rd)*s.b; alb = mix(alb, alb*1.7 + .03, wear*.55); if(L == 8){ alb *= mix(.45, 1., vK)*(1. - .5*smoothstep(.55,.8,n2.g*1.3)); ao = mix(.6, 1., vK); }
-  } else if(L == 6 || L == 12){ vec4 s = crack(P*9.); alb = vec3(.17,.155,.14)*(.35 + s.z)*smoothstep(0., .25, s.y - s.x + .08); rough = .95; bump = (s.zw - .5)*.7*detail; ao = .8;
+  } else if(L == 6 || L == 12){ vec4 s = crack(P*9.); alb = vec3(.17,.155,.14)*(.35 + s.z)*smoothstep(0., .25, s.y - s.x + .08); alb = mix(vec3(.105,.096,.087), alb, detail); rough = .95; bump = (s.zw - .5)*.7*detail; ao = .8;
   } else if(L == 7){ float b = Q.x/.14; float f = fract(b), r = h11(floor(b)); vec4 s = texture2D(cStone, vec2(floor(b)*.37 + f*.05, Q.y*.25)); alb = mix(vec3(.17,.125,.085), vec3(.22,.205,.18), n2.r)*(.6 + .5*r)*(.6 + .8*s.b)*(1. - .8*smoothstep(.08, .0, min(f, 1.-f))*clamp(.05/px, 0., 1.)); rough = .85;
   } else { // sandstone sea wall / deck concrete
     vec2 u2 = vec2(abs(gn.x) > abs(gn.z) ? W.z : W.x, W.y); vec3 k = units(u2, vec2(1.1, .46), .5); float j = joint(k.xy, .012, px);
@@ -220,24 +220,31 @@ class Buf {                              // growing vertex buffer for hand-made 
 export function buildGround(C, tex, deep) {
   const group = new THREE.Group(), mat = groundMaterial(tex, deep), [X0, Z0, NX, NZ] = C.play, T = C.tile, { gv, gi, gt, gf, gl } = C.A;
   // --- surfaces: one mesh per 256 m tile, 16-bit positions
-  const tiles = new Map(), key = (x, z) => ((x - X0) / T | 0) + ',' + ((z - Z0) / T | 0);
+  const tiles = new Map(), key = (x, z) => ((x - X0) / T | 0) + ',' + ((z - Z0) / T | 0), within = (x, z, m) => x > X0 + m && z > Z0 + m && x < X0 + NX - m && z < Z0 + NZ - m;      // C.inPlay is all of Sydney by now
   for (let r = 0; r < gt.length; r += 7) { const k = gt[r + 1] + ',' + gt[r + 2]; (tiles.get(k) || tiles.set(k, { rows: [], walls: [] }).get(k)).rows.push(r); }
+  // streets that go on into the suburbs: the data closes them with a kerb and rounded corners where the map was cut, and that is drawn as road
+  const rim = (x, z) => Math.min(x - X0, X0 + NX - x, z - Z0, Z0 + NZ - z), through = []; if (C.region) for (const e of C.edges) { const p = e[14]; if (!e[11]) for (let i = 0; i + 5 < p.length; i += 3) if (rim(p[i], p[i + 1]) * rim(p[i + 3], p[i + 4]) < 0) through.push([p[i], p[i + 1], p[i + 3], p[i + 4], e[7], e[8]]); }
+  const open = (x, z, m) => rim(x, z) < 5 && through.some(([ax, az, bx, bz, wl, wr]) => { const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz), s = ((x - ax) * dx + (z - az) * dz) / l, r = ((z - az) * dx - (x - ax) * dz) / l; return s > -6 && s < l + 6 && r > -wl - m && r < wr + m; });
   const wall = (rings, layer) => { for (const p of rings) for (let i = 0; i + 1 < p.length; i++) {
     const [ax, az] = p[i], [bx, bz] = p[i + 1], l = Math.hypot(bx - ax, bz - az); if (l < .02) continue; let nx = (bz - az) / l, nz = -(bx - ax) / l; const mx = (ax + bx) / 2, mz = (az + bz) / 2;
-    if (layer === 9) { if (!C.inPlay(mx, mz, 3)) continue; if (C.cover8(mx + nx * 9, mz + nz * 9) && !C.cover8(mx - nx * 9, mz - nz * 9)) { nx = -nx; nz = -nz; } }
-    else { if (!C.inPlay(mx, mz, .5)) continue; if (C.roadDist(mx + nx * .9, mz + nz * .9) < C.roadDist(mx - nx * .9, mz - nz * .9)) { nx = -nx; nz = -nz; } }
+    if (layer === 9) { if (!within(mx, mz, 3)) continue; if (C.cover8(mx + nx * 9, mz + nz * 9) && !C.cover8(mx - nx * 9, mz - nz * 9)) { nx = -nx; nz = -nz; } }
+    else { if (!within(mx, mz, .5) && (!C.region || open(mx, mz, -.2))) continue; if (C.roadDist(mx + nx * .9, mz + nz * .9) < C.roadDist(mx - nx * .9, mz - nz * .9)) { nx = -nx; nz = -nz; } }
     tiles.get(key(mx, mz))?.walls.push([ax, az, bx, bz, nx, nz, layer]); } };
   wall(C.rings('kerbs', 100), 8); wall(C.rings('quay', 100), 9);
   for (const [k, { rows, walls }] of tiles) {
-    const [tx, tz] = k.split(',').map(Number), ox = X0 + tx * T, oz = Z0 + tz * T; let nv = walls.length * 4, ni = walls.length * 6, nf = walls.filter((w) => w[6] === 9).length * 6, qf = 0; for (const r of rows) { nv += gt[r + 4]; ni += gt[r + 6]; nf += gl[r / 7 * 2 + 1]; }
+    const [tx, tz] = k.split(',').map(Number), ox = X0 + tx * T, oz = Z0 + tz * T; let nv = walls.length * 4, ni = walls.length * 6, nf = walls.filter((w) => w[6] === 9).length * 6, qf = 0; const fix = new Set(), gone = []; for (const r of rows) { nv += gt[r + 4]; ni += gt[r + 6]; nf += gl[r / 7 * 2 + 1]; if (gt[r] && through.length) for (let i = gt[r + 5], e = i + gt[r + 6]; i < e; i += 3) { const t = [0, 1, 2].map((k) => [ox + gv[gi[i + k] * 2] / 200, oz + gv[gi[i + k] * 2 + 1] / 200]); if (t.every(([x, z]) => open(x, z, .8))) { fix.add(i); gone.push(t); nv += 3; } } }
+    // and the footpath that stays gets a kerb along the new road
+    if (fix.size) for (const r of rows) { const left = new Set(), a = gt[r + 5], e = a + gt[r + 6], side = (i, k) => { const p = gi[i + k], q = gi[i + (k + 1) % 3]; return p < q ? p * 1e7 + q : q * 1e7 + p; }; if (!gt[r]) continue; for (let i = a; i < e; i += 3) if (!fix.has(i)) for (let k = 0; k < 3; k++) left.add(side(i, k));
+      for (let i = a; i < e; i += 3) if (fix.has(i)) for (let k = 0; k < 3; k++) if (left.has(side(i, k))) { const [A, B, D] = [0, 1, 2].map((n) => { const v = gi[i + (k + n) % 3] * 2; return [ox + gv[v] / 200, oz + gv[v + 1] / 200]; }), l = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1; let nx = (B[1] - A[1]) / l, nz = -(B[0] - A[0]) / l; if ((D[0] - A[0]) * nx + (D[1] - A[1]) * nz < 0) { nx = -nx; nz = -nz; } walls.push([...A, ...B, nx, nz, 8]); nv += 4; ni += 6; } }
     const pos = new Uint16Array(nv * 4), aux = new Int8Array(nv * 4), uv = new Uint8Array(nv * 4), idx = new (nv > 65535 ? Uint32Array : Uint16Array)(ni), fdx = new idx.constructor(nf); let v = 0, q = 0;
     const put = (x, y, z, nx, ny, nz, l, e) => { const o = v * 4; pos[o] = Math.max(0, x - ox) * 200; pos[o + 1] = (y + 20) * 200; pos[o + 2] = Math.max(0, z - oz) * 200; aux[o] = nx * 127; aux[o + 1] = ny * 127; aux[o + 2] = nz * 127; aux[o + 3] = l; uv[o] = e * 255; v++; };
     for (const r of rows) {
       const l = gt[r], b = gt[r + 3], n = gt[r + 4], s = gt[r + 5], c = gt[r + 6], v0 = v, up = l === 0 ? 0 : KERB;
       for (let i = b; i < b + n; i++) { const x = ox + gv[i * 2] / 200, z = oz + gv[i * 2 + 1] / 200, dx = (C.ground(x - 3, z) - C.ground(x + 3, z)) / 6, dz = (C.ground(x, z - 3) - C.ground(x, z + 3)) / 6, m = 1 / Math.hypot(dx, 1, dz); put(x, C.ground(x, z) + up, z, dx * m, m, dz * m, l, 1); }
-      for (let i = s; i < s + c; i++) idx[q++] = v0 + gi[i] - b; for (let i = gl[r / 7 * 2], e = i + gl[r / 7 * 2 + 1]; i < e; i++) fdx[qf++] = v0 + gf[i] - b;
+      for (let i = s; i < s + c; i += 3) if (fix.has(i)) for (let k = 0; k < 3; k++) { const x = ox + gv[gi[i + k] * 2] / 200, z = oz + gv[gi[i + k] * 2 + 1] / 200; idx[q++] = v; put(x, C.ground(x, z), z, 0, 1, 0, 0, 1); } else for (let k = 0; k < 3; k++) idx[q++] = v0 + gi[i + k] - b; for (let i = gl[r / 7 * 2], e = i + gl[r / 7 * 2 + 1]; i < e; i++) fdx[qf++] = v0 + gf[i] - b;
     }
     for (const [ax, az, bx, bz, nx, nz, l] of walls) {
+      if (l === 8 && gone.length) { const x = (ax + bx) / 2 - nx * .1, z = (az + bz) / 2 - nz * .1; if (gone.some((t) => { const s = t.map(([px, pz], k) => { const [qx, qz] = t[(k + 1) % 3]; return (qx - px) * (z - pz) - (qz - pz) * (x - px); }); return s.every((v) => v > -.02) || s.every((v) => v < .02); })) continue; }      // the footpath behind this kerb is road now
       const v0 = v, lo = l === 8 ? 0 : -4, ya = C.ground(ax, az), yb = C.ground(bx, bz), flip = nx * (bz - az) - nz * (bx - ax) > 0, f = (y) => l === 8 ? y - .02 : Math.min(y, lo);
       put(ax, f(ya), az, nx, 0, nz, l, 0); put(bx, f(yb), bz, nx, 0, nz, l, 0); put(bx, yb + KERB, bz, nx, 0, nz, l, 1); put(ax, ya + KERB, az, nx, 0, nz, l, 1);
       idx.set(flip ? [v0, v0 + 2, v0 + 1, v0, v0 + 3, v0 + 2] : [v0, v0 + 1, v0 + 2, v0, v0 + 2, v0 + 3], q); if (l === 9) { fdx.set(idx.subarray(q, q + 6), qf); qf += 6; } q += 6;
@@ -323,7 +330,7 @@ function paint(C) {
 // --- hills and shores beyond the drivable area
 function farLand(C) {
   const [WX, WZ] = C.wide, [w, h, c] = C.wgrid, g = new THREE.PlaneGeometry((w - 1) * c, (h - 1) * c, w - 1, h - 1).rotateX(-Math.PI / 2).translate(WX + (w - 1) * c / 2, 0, WZ + (h - 1) * c / 2), p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) p.setY(i, C.ground(p.getX(i), p.getZ(i)) * (C.inPlay(p.getX(i), p.getZ(i), 1) ? 1 : 1)); g.computeVertexNormals();
+  for (let i = 0; i < p.count; i++) p.setY(i, C.ground(p.getX(i), p.getZ(i))); g.computeVertexNormals();
   const cover = new THREE.DataTexture(C.A.cover.map((v) => v * 100), C.cover[0], C.cover[1], THREE.RedFormat); cover.magFilter = cover.minFilter = THREE.LinearFilter; cover.unpackAlignment = 1; cover.needsUpdate = true;
   const [X0, Z0, NX, NZ] = C.play;
   const m = new THREE.Mesh(g, material('far', { roughness: 1 }, { uniforms: { cover: { value: cover }, wr: { value: new THREE.Vector4(WX, WZ, 1 / (C.cover[0] * 8), 1 / (C.cover[1] * 8)) } }, vpars: 'varying vec3 vW;', vertex: { project_vertex: 'vW = transformed;' },

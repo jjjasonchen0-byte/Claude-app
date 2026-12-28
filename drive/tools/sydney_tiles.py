@@ -7,6 +7,7 @@
 import sys, json, pickle, time, math, zlib, struct, os
 from multiprocessing import Pool
 import numpy as np, shapely, pyarrow.parquet as pq
+from shapely.ops import substring
 from scipy import ndimage as nd
 from scipy.spatial import cKDTree
 from PIL import Image, ImageDraw
@@ -37,7 +38,7 @@ HOUSE = {'house', 'detached', 'bungalow', 'semidetached_house', 'terrace', 'farm
 SMALL = {'garage', 'garages', 'shed', 'carport', 'outbuilding', 'hut', 'boathouse', 'greenhouse'}
 
 def load():
-    global E, NAMES, EB, ET, BD, BT, BA, LU, LG, LA, WG, WA, PL, PG, RAIL, STOP, TIDE
+    global E, NAMES, EB, ET, BD, BT, BA, LU, LG, LA, WG, WA, PL, PG, RAIL, DIG, LIFT, STOP, TIDE
     E, NAMES = pickle.load(open(f'{WORK}/roads.pkl', 'rb')); EL = [shapely.LineString(e[10][:, :2]) for e in E]; ET = shapely.STRtree(EL); EB = EL
     t, BT = table('building', ['class', 'subtype', 'height', 'num_floors', 'roof_shape']); BD = {k: np.array(t[k].to_pylist(), object) for k in ('class', 'subtype', 'height', 'num_floors', 'roof_shape')}; BA = shapely.STRtree(BT)
     LU, LG = [], []
@@ -51,7 +52,20 @@ def load():
         if p.area > 2000: d.polygon([tuple(c) for c in (shapely.get_coordinates(p.exterior) - AREA[:2]) / 16], fill=1); [d.polygon([tuple(c) for c in (shapely.get_coordinates(r) - AREA[:2]) / 16], fill=0) for r in p.interiors]
     dem = np.nan_to_num(hgt(*np.meshgrid(AREA[0] + 8. + np.arange(w) * 16, AREA[1] + 8. + np.arange(h) * 16))); l, n = nd.label(np.asarray(im) > 0, np.ones((3, 3))); T = (nd.minimum(dem, l, np.arange(n + 1)) < 1)[l] & (l > 0); TIDE = T & (nd.minimum_filter(np.where(T, dem, 99), 75) < 1.2); log('tidal', int(TIDE.sum() * 256 / 1e4), 'ha')
     t, PG = table('place', ['names', 'basic_category', 'confidence']); PL = list(zip([(n or {}).get('primary') for n in t['names'].to_pylist()], t['basic_category'].to_pylist(), t['confidence'].to_pylist()))
-    t, g = table('segment', ['class', 'road_flags', 'level_rules', 'rail_flags'], filters=[('subtype', '=', 'rail')]) if 0 else table('segment', ['class', 'level_rules', 'rail_flags'], filters=[('subtype', '=', 'rail')]); RAIL = [(c, str(f), str(l), q) for c, f, l, q in zip(t['class'].to_pylist(), t['rail_flags'].to_pylist(), t['level_rules'].to_pylist(), g)]
+    t, g = table('segment', ['class', 'road_flags', 'level_rules', 'rail_flags'], filters=[('subtype', '=', 'rail')]) if 0 else table('segment', ['class', 'level_rules', 'rail_flags'], filters=[('subtype', '=', 'rail')]); RAIL = []
+    for c, f, q in zip(t['class'].to_pylist(), t['rail_flags'].to_pylist(), g):      # one line can be 10 km long, with bridges and tunnels in it
+        if c not in ('standard_gauge', 'light_rail') or q.geom_type != 'LineString': continue
+        at = sorted({0., 1., *(b for r in f or [] for b in r['between'] or [])})
+        for a, b in zip(at, at[1:]):
+            have = {v for r in f or [] if not r['between'] or r['between'][0] <= (a + b) / 2 <= r['between'][1] for v in r['values']}
+            if 'is_tunnel' not in have and (b - a) * q.length > 3: RAIL.append((substring(q, a, b, normalized=True), int('is_bridge' in have)))
+    # where a street crosses the line on a bridge, or the line a street: x, z and the height of the street. The terrain model is too coarse to show cuttings and banks
+    def cross(rail, road):
+        out = []; a, b = shapely.STRtree([EL[i] for i in road]).query(rail, predicate='intersects')
+        for i, j in zip(a, b):
+            q = E[road[j]][10]; out += [(*p, q[np.argmin(np.hypot(q[:, 0] - p[0], q[:, 1] - p[1])), 2]) for p in shapely.get_coordinates(shapely.intersection(rail[i], EL[road[j]]))]
+        return np.array(out)
+    DIG = cross([g_ for g_, br in RAIL if not br], [i for i, e in enumerate(E) if e[5]]); LIFT = cross([g_ for g_, br in RAIL if br], [i for i, e in enumerate(E) if not e[5]])
     t, g = table('infrastructure', ['class', 'source_tags'], filters=[('class', '=', 'bus_stop')]); g2 = shapely.get_coordinates(g[shapely.get_type_id(g) == 0]); STOP = [(*p, 1 if dict(s or []).get('shelter') == 'yes' else 0) for p, s in zip(g2, [s for s, q in zip(t['source_tags'].to_pylist(), g) if shapely.get_type_id(q) == 0])]
     log('read')
 
@@ -122,8 +136,9 @@ def block(b):
     u = lu[4::8, 4::8]
     for k, v in ((1, TURF), (3, TAR), (5, SAND), (6, BALLAST)): cov[u == k] = v
     cov[(u == 4) & (cov == PAVED)] = GRASS; cov[(u == 12) & (cov != SAND)] = LITTER; seaf = cov8(sea.astype(np.float32)); cov[seaf > .5] = WATER
+    rl = pic(); d = ImageDraw.Draw(rl); [d.line([tuple(v) for v in shapely.get_coordinates(g_) - [X0, Z0]], fill=1, width=7) for g_, br in RAIL if not br and g_.intersects(box)]; rl = arr(rl) > 0; cov[(cov8(rl.astype(np.float32)) > .3) & (cov != WATER)] = BALLAST
     # --- trees: one for each crown, the wide ones first
-    c = leafy & ~road; r = np.minimum(nd.distance_transform_edt(c), 7.5); r += nd.uniform_filter(rng.random(r.shape).astype(np.float32), 3) * .2; top = nd.maximum_filter(r, 5) == r; zs, xs = np.nonzero(top & (r > 1.7)); R = r[zs, xs]; o = np.argsort(-R); xs, zs, R = xs[o], zs[o], R[o]; ground = lu[zs, xs]
+    c = leafy & ~road & ~rl; r = np.minimum(nd.distance_transform_edt(c), 7.5); r += nd.uniform_filter(rng.random(r.shape).astype(np.float32), 3) * .2; top = nd.maximum_filter(r, 5) == r; zs, xs = np.nonzero(top & (r > 1.7)); R = r[zs, xs]; o = np.argsort(-R); xs, zs, R = xs[o], zs[o], R[o]; ground = lu[zs, xs]
     kt = cKDTree(np.column_stack([xs, zs])) if len(xs) else None; keep = np.ones(len(xs), bool)
     if kt:
         for i, near in enumerate(kt.query_ball_point(np.column_stack([xs, zs]), np.maximum(3.2, R * 1.05))):
@@ -131,7 +146,7 @@ def block(b):
     solid = nd.distance_transform_edt(~(road | built)); xs, zs, R = xs[keep], zs[keep], R[keep]; ok = (solid[zs, xs] > .9) & (lu[zs, xs] != 1) & ~sea[zs, xs]; xs, zs, R = xs[ok], zs[ok], R[ok]
     # --- terrain
     g = np.arange(-1, 258) * 16.; gx, gz = np.meshgrid(X0 + g, Z0 + g); raw = hgt(gx, gz); hole = hgt(gx, gz, np.isnan(DEM).astype(np.float32)); wet = nd.uniform_filter(sea.astype(np.float32), 9); ws = np.zeros((259, 259)); ws[1:-1, 1:-1] = wet[np.minimum(np.arange(257) * 16, B - 1)][:, np.minimum(np.arange(257) * 16, B - 1)]; ws[0], ws[-1], ws[:, 0], ws[:, -1] = ws[1], ws[-2], ws[:, 1], ws[:, -2]
-    tide = TIDE[np.clip((gz - AREA[1]) // 16, 0, len(TIDE) - 1).astype(int), np.clip((gx - AREA[0]) // 16, 0, TIDE.shape[1] - 1).astype(int)]; raw = np.where((ws > .5) & ((raw < 1.6) | tide) | (hole > .5), -3 * np.maximum(ws, hole > .5), np.maximum(raw, .5 if 0 else raw)); hh = np.round(raw[1:-1, 1:-1] * 10).astype(int)
+    tide = TIDE[np.clip((gz - AREA[1]) // 16, 0, len(TIDE) - 1).astype(int), np.clip((gx - AREA[0]) // 16, 0, TIDE.shape[1] - 1).astype(int)]; raw = np.where((ws > .5) & ((raw < 1.6) | tide) | (hole > .5), -3 * np.maximum(ws, hole > .5), np.where((raw < .35) & (ws > .08), -3 * np.maximum(ws, .4), raw)); hh = np.round(raw[1:-1, 1:-1] * 10).astype(int)
     # --- buildings
     lines = [EB[i] for i in ei if E[i][0] < 13 and not E[i][5]]; lt = shapely.STRtree(lines) if lines else None; houses, blocks = [], []
     polys = [(i, p) for i in bidx for p in shapely.get_parts(BT[i])[:1] if p.geom_type == 'Polygon']; cen = shapely.get_coordinates(shapely.centroid(np.array([p for _, p in polys], object))) if polys else np.zeros((0, 2)); area = np.array([p.area for _, p in polys]); touch = np.zeros(len(polys), int); geo = np.array([p for _, p in polys], object)
@@ -196,10 +211,14 @@ def block(b):
         for s, i, _ in v: c = min(free_, key=lambda f: abs((f + .5) * w - s)); free_.remove(c); f = a + u * (c + .5) * w; shops.append((*f, math.atan2(no[0], no[1]) % 6.2832, min(w, 24), nm(PL[i][0][:34]), SHOPS[PL[i][1]]))
     # --- rails above ground, and bus stops
     rails = []
-    for c, f, l, g_ in RAIL:
-        if c not in ('standard_gauge', 'light_rail') or 'tunnel' in f or "'value': -" in l or not g_.intersects(box): continue
-        for q in shapely.get_parts(g_.intersection(box)):
-            if q.geom_type == 'LineString' and q.length > 4 and not q.intersects(shapely.box(*CORE)): c2 = shapely.get_coordinates(q.segmentize(24)); rails.append((np.column_stack([c2, nd.gaussian_filter1d(hgt(c2[:, 0], c2[:, 1]).astype(float), 1, mode='nearest')]), int('bridge' in f)))
+    for g_, br in RAIL:
+        if not g_.intersects(box): continue
+        away = lambda c2, p: np.maximum(0, np.hypot(c2[:, :1] - p[:, 0], c2[:, 1:2] - p[:, 1]) - 12); dig = lambda c2, y: np.minimum(np.maximum(y, (LIFT[:, 2] + 5.2 - away(c2, LIFT) * .04).max(1)), (DIG[:, 2] - 5.4 + away(c2, DIG) * .06).min(1)); ends = shapely.get_coordinates(g_)[[0, -1]]; he = dig(ends, hgt(ends[:, 0], ends[:, 1])); lev = lambda c2: dig(c2, np.interp([shapely.line_locate_point(g_, shapely.Point(p)) for p in c2], [0, g_.length], he) if br else nd.gaussian_filter1d(hgt(c2[:, 0], c2[:, 1]).astype(float), 1, mode='nearest'))
+        for q in shapely.get_parts(g_.intersection(box).difference(shapely.box(*CORE))):
+            if q.geom_type == 'LineString' and q.length > 4:
+                c2 = shapely.get_coordinates(q.segmentize(24)); u = [np.floor(c2[:, k] / T) for k in (0, 1)]
+                cut = sorted({(i, 0.) for i in range(len(c2))} | {(i, float((T * m - c2[i, k]) / (c2[i + 1, k] - c2[i, k]))) for k in (0, 1) for i in range(len(c2) - 1) if u[k][i] != u[k][i + 1] for m in [max(u[k][i], u[k][i + 1])]}); c2 = np.array([c2[i] if f == 0 else c2[i] + (c2[i + 1] - c2[i]) * f for i, f in cut])      # a point where it leaves a square
+                rails.append((np.column_stack([c2, lev(c2)]), br))
     # ------------------------------------------------------------------ out: tile by tile
     hs = np.array([(v[0], v[1], v[2], v[3]) for v in houses]).reshape(-1, 4); blobs = []; count = dict.fromkeys(SPEC, 0); size = dict.fromkeys([*SPEC, 'h', 'cov'], 0); elines = {i: EB[i] for i in ei}
     tw = Tw = None; tt = shapely.STRtree(list(elines.values())) if elines else None; eids = list(elines)
@@ -218,10 +237,9 @@ def block(b):
             t['tree'] = [(int(tx[i]), int(tz[i]), 0 if bush[i] and kr[i] < .85 or kr[i] < .46 else 1 if kr[i] < .72 else 2 if kr[i] < .77 else 3 if kr[i] < .9 else 4, int(min(15, round(tr[i] * 2)))) for i in o]
             t['shop'] = [(dm_(a, x0), dm_(c, z0), round(y / 6.2832 * 256) % 256, round(w * 5), i, k) for a, c, y, w, i, k in shops if x0 <= a < x0 + T and z0 <= c < z0 + T]
             for p, br in rails:
-                a = (p[:, 0] >= x0) & (p[:, 0] <= x0 + T) & (p[:, 1] >= z0) & (p[:, 1] <= z0 + T)
-                if not a.any(): continue
-                i = np.nonzero(a)[0]
-                for run in np.split(i, np.nonzero(np.diff(i) > 1)[0] + 1): run = np.arange(max(0, run[0] - 0), min(len(p), run[-1] + 2)); t['rail'].append((len(run), br)); t['rpt'] += [(dm_(a, x0), dm_(c, z0), round(y * 20)) for a, c, y in p[run]]
+                m = (p[:-1, :2] + p[1:, :2]) / 2 - [x0, z0]; k = np.where(((m >= 0) & (m <= T)).all(1), 1, np.where(((m > -40) & (m < T + 40)).all(1), 2, 0))      # 1 in this square, 2 beside it: only shapes the land
+                for r in np.split(np.arange(len(k)), np.nonzero(np.diff(k))[0] + 1):
+                    if k[r[0]]: r = np.append(r, r[-1] + 1); t['rail'].append((len(r), br + 2 * (k[r[0]] == 2))); t['rpt'] += [(dm_(a, x0), dm_(c, z0), round(y * 20)) for a, c, y in p[r]]
             t['stop'] = [(dm_(a, x0), dm_(c, z0), k) for a, c, k in STOP if x0 <= a < x0 + T and z0 <= c < z0 + T]
             for k in SPEC: count[k] += len(t[k])
             blobs.append(pack(t))

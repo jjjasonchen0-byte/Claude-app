@@ -2,7 +2,7 @@
   "name": "sydney-drive",
   "productName": "Sydney Drive",
   "version": "0.1.0",
-  "description": "Drive the real Sydney CBD",
+  "description": "Drive the real Sydney",
   "private": true,
   "type": "module",
   "main": "main.js",

@@ -7,6 +7,7 @@ A driving game set in the real Sydney, from the CBD out to Chatswood, Blacktown,
 **All of Sydney is one rule, not one model.** Outside the CBD, 43 x 37 km are cut into squares of 512 m. A square is a few kilobytes: street lines, building outlines, heights, what covers the ground, and where trees and shops are, 33 MB in all. `js/worker.js` grows it into streets with kerbs, houses, fences, driveways, shops, power poles and bridges about 1.5 km ahead of the car (`tile.js`), and lets it go again behind (`region.js`). `suburbs.js` joins its streets to the lanes that traffic, signals and people use, and to the CBD's own streets at the edge. The CBD keeps its own, finer map.
 
 - Real: every street, building outline, park, river, tree position, roof colour and shop name. Estimated: heights of most buildings, house shapes under the roof, fences, gardens, number of lanes where nobody has counted them.
+- Railways lie where they are, with cuttings, banks and bridges; where the 5 m terrain model is too coarse to show enough room under a bridge, the line is dug in or raised until a bus or a train fits.
 - Simplified: motorway tunnels are closed at their portals, and trains do not run.
 - The web page has the CBD only; without `assets/sydney/` the game is the CBD alone.
 
