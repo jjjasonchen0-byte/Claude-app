@@ -18,17 +18,24 @@ export class Roads {
       }
     });
     this.sides = sides; this.turns = []; this.byJ = new Map();
-    const join = (...a) => this.turns.push(this.join(...a));
+    const plan = [], join = (...a) => plan.push(a);
     for (const [ei, end, eo, oe, ang] of C.turns) {
       const A = sides.get(ei * 2 + end), B = sides.get(eo * 2 + (oe ? 0 : 1)); if (!A || !B) continue;
       if (ang < -.6) join(A[0], B[0], ang); else if (ang > .6) join(A[A.length - 1], B[B.length - 1], ang); else for (let l = 0; l < A.length; l++) join(A[l], B[Math.min(l, B.length - 1)], ang);
     }
-    for (const a of this.lanes) if (!a.out.length) { const k = sides.get(a.e * 2 + 1 - a.dir), b = a.out.length ? 0 : k?.[k.length - 1]; if (b && a.l === a.n - 1) join(a, b, 3.1); }      // dead end: turn round
+    this.ease(plan); for (const p of plan.splice(0)) this.turns.push(this.join(...p));
+    for (const a of this.lanes) if (!a.out.length) { const k = sides.get(a.e * 2 + 1 - a.dir), b = a.out.length ? 0 : k?.[k.length - 1]; if (b && a.l === a.n - 1) this.turns.push(this.join(a, b, 3.1)); }      // dead end: turn round
     // lights that belong to one crossing of two dual roads must change together
     const sj = C.junctions.map((j, i) => [j, i]).filter(([j]) => j[2]), root = new Map(sj.map(([, i]) => [i, i])), find = (i) => { while (root.get(i) !== i) i = root.get(i); return i; };
     for (let a = 0; a < sj.length; a++) for (let b = a + 1; b < sj.length; b++) if (Math.hypot(sj[a][0][0] - sj[b][0][0], sj[a][0][1] - sj[b][0][1]) < 34) root.set(find(sj[a][1]), find(sj[b][1]));
     this.shift = new Map(sj.map(([, i]) => [i, (find(i) * 17.3) % PERIOD]));
     this.spots = new Map(); for (const t of this.lanes) for (let s = 6; s < t.len - 4; s += 24) { const q = this.at(t, s), k = key(q.x, q.z); if (!this.spots.has(k)) this.spots.set(k, []); this.spots.get(k).push([t, s, q.x, q.z]); }
+  }
+  // where a way straight on also moves sideways, both lanes give up some length for it: three metres on for every metre across
+  ease(plan) {
+    const cut = new Map(), more = (l, i, v) => { const c = cut.get(l) || [0, 0]; c[i] = Math.max(c[i], Math.min(v, l.len * .35)); cut.set(l, c); };
+    for (const [a, b, ang] of plan) { if (Math.abs(ang) > .35) continue; const A = this.at(a, a.len), B = this.at(b, 0), dx = B.x - A.x, dz = B.z - A.z, side = Math.abs(dx * A.dz - dz * A.dx), miss = Math.min(24, side * 3) - (dx * A.dx + dz * A.dz); if (side < 1 || miss < 1) continue; if (a.phase >= 0) more(b, 0, miss); else { more(a, 1, miss / 2); more(b, 0, miss / 2); } }
+    for (const [l, [s, e]] of cut) { l.a += s; l.len -= s + e; }
   }
   // the way from the end of lane a to the start of lane b
   join(a, b, ang) {

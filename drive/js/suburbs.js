@@ -4,7 +4,7 @@ import { PERIOD, key } from './sim.js';
 import { hash, laneOf, nodeKey, stopAt } from './tile.js';
 // The rules of the road for the suburbs: lanes, turns, traffic lights and footpaths of each 512 m square, tied together while it is loaded
 // and tied to the city's own streets where those end. Pure logic, no three.js. One rule for every street instead of a stored network.
-const T = 512, REACH = 32;
+const T = 512, REACH = 32, EASE = 9;      // EASE: metres either side in which cars move over where the number of lanes changes
 export class Town {
   constructor(C, roads, walkers) {
     Object.assign(this, { C, roads, walkers }); this.edges = new Map(); this.nodes = new Map(); this.tiles = new Map(); this.free = []; const [X, Z, W, D] = C.play;
@@ -22,7 +22,7 @@ export class Town {
     if (first || last) { const q = first ? p : flip(p); let i = 1; while (i < n && this.inside(q[i * 3], q[i * 3 + 1])) i++; let a = 0, b = 1; const at = (k) => [0, 1, 2].map((c) => q[i * 3 - 3 + c] + (q[i * 3 + c] - q[i * 3 - 3 + c]) * k); for (let k = 0; k < 12; k++) { const m = (a + b) / 2, v = at(m); if (this.inside(v[0], v[1])) a = m; else b = m; } const r = [...at(b), ...q.slice(i * 3)]; p = first ? r : flip(r); cut = first ? [1, 0] : [0, 1]; }
     const P = new Path(p), lw = laneOf(e), { F, B } = e, k0 = nodeKey(e.p[0], e.p[1]), k1 = nodeKey(e.p[n * 3 - 3], e.p[n * 3 - 2]), lanes = [[], []]; if (P.length < 2) return null;
     for (const [dir, n] of [[1, F], [0, B]]) for (let l = 0; l < n; l++) lanes[dir].push({ lane: true, id: e.id, e: e.id, dir, l, n, P, off: dir ? (B ? (l - F + .5) * lw : (l + .5 - F / 2) * lw) : (l - B + .5) * lw, a: 0, len: P.length, up: e.up, cls: e.cls, name: e.name, v: e.v / 3.6, j: dir ? k1 : k0, from: dir ? k0 : k1, phase: -1, out: [], cars: [] });
-    return { e, P, lanes, cut, go: [0, 0], stop: [0, 0], n: 0, spots: [] };
+    const ease = cut.map((c) => c * Math.min(EASE, P.length * .4)), r = { e, P, lanes, cut, go: [...ease], stop: ease, n: 0, spots: [] }; this.fit(r); return r;
   }
   fit(r) { const L = r.P.length; for (const dir of [0, 1]) for (const t of r.lanes[dir]) { const a = r.go[1 - dir], b = r.stop[dir]; t.a = Math.min(a, L - 1); t.len = Math.max(1, L - t.a - b); if (t.a + t.len > L) t.a = Math.max(0, L - t.len); } }
   *sow(k, t) {
@@ -35,7 +35,8 @@ export class Town {
     for (const [id, A] of arms) {
       const lit = A.length > 2 && A.some((a) => a.e.sig >> a.end & 1), N = { x: A[0].px, z: A[0].pz, lit, shift: 0, ax: 1, az: 0 }; if (lit) { const main = A.reduce((a, b) => b.w - b.e.cls > a.w - a.e.cls ? b : a), mate = this.pair(N); if (mate) Object.assign(N, { shift: mate.shift, ax: mate.ax, az: mate.az }); else Object.assign(N, { shift: hash(N.x * 10, N.z * 10) * PERIOD, ax: main.x, az: main.z }); roads.shift.set(id, N.shift); }
       this.nodes.set(id, N); me.nodes.push(id);
-      A.forEach((a, i) => { const s = stopAt(A, i) + (A.length > 2 ? .2 : 0); a.s = Math.min(s, a.r.P.length * .45); a.phase = lit ? Math.abs(a.x * N.ax + a.z * N.az) > .707 ? 0 : 1 : -1; a.r.go[a.end] = a.s; a.r.stop[a.end] = Math.min(a.s + (lit ? 4 : A.length > 2 ? .5 : 0), a.r.P.length * .49); for (const l of a.r.lanes[a.end]) l.phase = a.phase; }); for (const a of A) this.fit(a.r);
+      const count = (a, out) => a.r.lanes[out ? a.end : 1 - a.end].length, slip = !lit && A.every((a) => Math.abs(a.x * A[0].z - a.z * A[0].x) < .4) && (A.length === 1 && this.inside(N.x, N.z, -REACH) || A.length === 3 || A.length === 2 && (count(A[0], 1) !== count(A[1], 0) || count(A[0], 0) !== count(A[1], 1)));
+      A.forEach((a, i) => { const s = Math.max(slip ? EASE : 0, stopAt(A, i) + (A.length > 2 ? .2 : 0)); a.s = Math.min(s, a.r.P.length * .45); a.phase = lit ? Math.abs(a.x * N.ax + a.z * N.az) > .707 ? 0 : 1 : -1; a.r.go[a.end] = a.s; a.r.stop[a.end] = Math.min(a.s + (lit ? 4 : A.length > 2 ? .5 : 0), a.r.P.length * .49); for (const l of a.r.lanes[a.end]) l.phase = a.phase; }); for (const a of A) this.fit(a.r);
     }
     yield;
     for (const [id, A] of arms) {
@@ -52,7 +53,7 @@ export class Town {
   pair(N) { for (const M of this.nodes.values()) if (M.lit && Math.hypot(M.x - N.x, M.z - N.z) < 34) return M; }
   // where a suburb's street meets the end of a city street: drive on from one to the other
   tie(r, end, me) {
-    r.tied = true; const { roads } = this, best = (list, q, sg) => { let b = null, bd = 7; for (const c of list) { const dx = (c.p.x - q.x) * sg, dz = (c.p.z - q.z) * sg, on = dx * q.dx + dz * q.dz, side = Math.abs(dx * q.dz - dz * q.dx); if (c.p.dx * q.dx + c.p.dz * q.dz < .75 || on < -6 || on > REACH + 12) continue; const d = side + Math.max(0, on) * .06; if (d < bd) { bd = d; b = c; } } return b; };
+    r.tied = true; const { roads } = this, best = (list, q, sg) => { let b = null, bd = 7; for (const c of list) { const dx = (c.p.x - q.x) * sg, dz = (c.p.z - q.z) * sg, on = dx * q.dx + dz * q.dz, side = Math.abs(dx * q.dz - dz * q.dx); if (Math.abs(c.p.y - q.y) > 3 || c.p.dx * q.dx + c.p.dz * q.dz < .75 || on < -6 || on > REACH + 12) continue; const d = side + Math.max(0, on) * .06; if (d < bd) { bd = d; b = c; } } return b; };
     for (const l of r.lanes[end]) { const b = best(this.ins, roads.at(l, l.len), 1); if (b) { for (const t of l.out) roads.part(t); l.out.length = 0; me.turns.push(roads.join(l, b.l, 0)); } }
     for (const o of this.outs) { if (o.on) continue; const c = r.lanes[1 - end].map((l) => ({ l, p: roads.at(l, 0) })), b = best(c, o.p, 1); if (!b) continue; o.on = true; me.tied = (me.tied || []).concat(o); me.turns.push(roads.join(o.l, b.l, 0)); }
   }

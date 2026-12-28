@@ -149,12 +149,15 @@ export class CityLight {
     blit(r, join, this.map); if (keep) this.sum = sum; for (const x of [...keep ? [] : [sum], ...lo, sky, roofs, blur, join]) x.dispose();
   }
   // dir points to the sun
-  setSun(dir) {
+  setSun(dir) { for (const _ of this.shade(dir)); }
+  // the same, with pauses so that no frame carries all of it
+  *shade(dir) {
     const run = (m, src, dst, dx, dz, k = 0) => { m.uniforms.s.value = src.texture || src; m.uniforms.d.value.set(dx, dz); m.uniforms.k.value = k; blit(this.r, m, dst); };
     const l = Math.max(Math.hypot(dir.x, dir.z), 1e-3), y = Math.max(dir.y, .06), slope = y / l * this.cell * 1.02, ux = dir.x / l / this.w * 1.02, uz = dir.z / l / this.h * 1.02;
     run(this.first, this.src, this.a, ux, uz, slope);
     const steps = Math.min(10, Math.ceil(Math.log2(300 / slope)));
-    for (let i = 0, s = 1; i < steps; i++, s *= 2) { run(this.grow, this.a, this.b, ux * s, uz * s, slope * s); [this.a, this.b] = [this.b, this.a]; }
+    for (let i = 0, s = 1; i < steps; i++, s *= 2) { run(this.grow, this.a, this.b, ux * s, uz * s, slope * s); [this.a, this.b] = [this.b, this.a]; if (i % 3 === 2) yield; }
+    yield;
     this.lit.uniforms.t.value = this.src; this.lit.uniforms.w.value = Math.min(1, y * 1.4 + .25); run(this.lit, this.a, this.lo[0], 0, 0);
     run(this.blur, this.lo[0], this.lo[1], 4 / this.w, 0); run(this.blur, this.lo[1], this.lo[0], 0, 4 / this.h);
     this.join.uniforms.t.value = this.src; this.join.uniforms.l.value = this.lo[0].texture; run(this.join, this.a, this.field, 0, 0);
