@@ -1,7 +1,0 @@
-// The picture on the map screen, from the game's own map files: node sydney_map.mjs <drive folder> <work folder> && python3 sydney_map.py <work folder> <out.webp>
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs'; const [dir, work] = process.argv.slice(2), { openBlock, readTile } = await import(dir + '/js/tile.js');
-const A = [-32256, -14336, 11264, 22528], W = 5440, H = 4608, cov = new Uint8Array(W * H).fill(5), roads = new Map(), D = dir + '/assets/sydney/';
-for (const f of readdirSync(D).filter((f) => /_/.test(f))) { const b = readFileSync(D + f), B = await openBlock(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)), [bi, bj] = f.replace('.bin', '').split('_').map(Number);
-  for (let k = 0; k < 64; k++) { const t = await readTile(B, k); if (!t) continue; const X = bi * 4096 + (k & 7) * 512, Z = bj * 4096 + (k >> 3) * 512, x = (X - A[0]) / 8, z = (Z - A[1]) / 8; for (let j = 0; j < 64; j++) for (let i = 0; i < 64; i++) if (z + j >= 0 && z + j < H && x + i >= 0 && x + i < W) cov[(z + j) * W + x + i] = t.cov[j * 64 + i];
-    for (let i = 0, o = 0; i < t.edge.length; i += 12) { const n = t.edge[i + 10], p = []; for (let q = 0; q < n; q++, o += 3) p.push(X + t.pt[o] / 10 - A[0], Z + t.pt[o + 1] / 10 - A[1]); if (t.edge[i] < 12) roads.set(t.edge[i + 11], [t.edge[i], p.map(Math.round)]); } } }
-writeFileSync(work + '/cov.bin', cov); writeFileSync(work + '/roads.json', JSON.stringify([...roads.values()])); console.log(roads.size, 'streets');

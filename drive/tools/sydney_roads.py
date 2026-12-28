@@ -24,9 +24,9 @@ def hgt(x, z, a=H, order=1):
     e, n = TR.transform(LON0 + np.asarray(x) / KX, LAT0 - np.asarray(z) / KY); return nd.map_coordinates(a, [(N1 - n) / 5 - .5, (e - E0) / 5 - .5], order=order, mode='nearest')
 log('terrain', H.shape)
 
-if __name__ == '__main__':
-    # ------------------------------------------------------------------ segments -> pieces between junctions
-    lanes = {}
+def segments(under=False):
+    """Every street as pieces between junctions: [points, (class, lanes, lanes back, speed, name, bridge)], and the names. under: tunnels as well, with bridge = 2, and at the end whether it is part of a roundabout"""
+    lanes, ring = {}, set(json.load(open(f'{SRC}/osm/round.json'))) if under else ()
     for f in glob.glob(f'{SRC}/osm/l*.json'):
         for e in json.load(open(f)).get('elements', []): lanes[e['id']] = e.get('tags', {})
     log('lane tags', len(lanes))
@@ -54,10 +54,10 @@ if __name__ == '__main__':
         for b, f in flags:
             if {'is_bridge', 'is_tunnel'} & set(f): cut |= {b[0] * L, b[1] * L}
         cut = sorted(cut); cut = [a for i, a in enumerate(cut) if i == 0 or a - cut[i - 1] > .3 or a == L]
-        t = {}
+        t, rb = {}, 0
         for q in r['sources'] or []:
             m = str(q.get('record_id') or '')
-            if m.startswith('w'): t = lanes.get(int(m[1:].split('@')[0]), t)
+            if m.startswith('w'): rb |= int(m[1:].split('@')[0]) in ring; t = lanes.get(int(m[1:].split('@')[0]), t)
         n = num(t.get('lanes')); f, b = num(t.get('lanes:forward')), num(t.get('lanes:backward'))
         if one: F, B = min(n or ONE[k], 6), 0
         elif f and b: F, B = min(f, 5), min(b, 5)
@@ -68,11 +68,15 @@ if __name__ == '__main__':
         for a, e in zip(cut, cut[1:]):
             if e - a < .3: continue
             m = (a + e) / 2 / L; fl = {v for b, f in flags if b[0] <= m <= b[1] for v in f}; lv = next((q['value'] for q in r['level_rules'] or [] if (q['between'] or [0, 1])[0] <= m <= (q['between'] or [0, 1])[1]), 0)
-            if 'is_tunnel' in fl or 'is_covered' in fl and lv < 0 or lv < -1: continue
+            deep = 'is_tunnel' in fl or 'is_covered' in fl and lv < 0 or lv < -1
+            if deep and not under: continue
             i = (s > a + .05) & (s < e - .05); q = np.vstack([[np.interp(a, s, p[:, 0]), np.interp(a, s, p[:, 1])], p[i], [np.interp(e, s, p[:, 0]), np.interp(e, s, p[:, 1])]])
             if 'forward' in dirs and 'backward' not in dirs: q = q[::-1]
-            pieces.append([q, (k, F, B, int(v), ni, 1 if 'is_bridge' in fl else 0)])
-    log('pieces', len(pieces), 'names', len(names))
+            pieces.append([q, (k, F, B, int(v), ni, 2 if deep else 1 if 'is_bridge' in fl else 0) + ((int(rb),) if under else ())])
+    return pieces, names
+
+if __name__ == '__main__':
+    pieces, names = segments(); log('pieces', len(pieces), 'names', len(names))
 
     # --- only what lies outside the old map; what is cut at its edge starts where the old road ends
     rim = json.load(open(os.path.dirname(os.path.abspath(__file__)) + '/sydney_rim.json')); core = shapely.box(*CORE); area = shapely.box(*AREA); out = []; rimxy = np.array([[r['x'], r['z']] for r in rim]); used = set()

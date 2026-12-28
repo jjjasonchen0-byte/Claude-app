@@ -32,18 +32,28 @@ def overture(theme, typ, *cols):
     with cf.ThreadPoolExecutor(6) as ex: T = pa.concat_tables(list(ex.map(lambda j: again(read, j), jobs)), promote_options='default')
     pq.write_table(T, to); print(typ, T.num_rows, flush=True)
 
+HOSTS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']
 def lanes():
-    hosts = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']; k = 0
+    k = 0
     for a in range(3):
         for b in range(3):
             to = f'{OUT}/osm/l{a}{b}.json'; x, y = W + (E - W) * a / 3, S + (N - S) * b / 3
             while not os.path.exists(to) and k < 90:
-                q = f'[out:json][timeout:60][bbox:{y:.4f},{x:.4f},{y + (N - S) / 3:.4f},{x + (E - W) / 3:.4f}];way[highway][lanes];out tags qt;'; h = hosts[k % 3]; k += 1
+                q = f'[out:json][timeout:60][bbox:{y:.4f},{x:.4f},{y + (N - S) / 3:.4f},{x + (E - W) / 3:.4f}];way[highway][lanes];out tags qt;'; h = HOSTS[k % 3]; k += 1
                 try:
                     r = urllib.request.urlopen(urllib.request.Request(h, data=urllib.parse.urlencode({'data': q}).encode(), headers={'User-Agent': 'drive-map-builder/1.0'}), timeout=90).read()
                     if json.loads(r).get('elements'): open(to, 'wb').write(r)
                 except Exception as e: print(h, repr(e)[:80], flush=True)
                 time.sleep(12)
+
+def roundabouts():
+    to = f'{OUT}/osm/round.json'
+    if os.path.exists(to): return
+    q = f'[out:json][timeout:60][bbox:{S},{W},{N},{E}];way[highway][junction~"roundabout|circular"];out ids qt;'
+    for h in HOSTS * 3:
+        try: r = urllib.request.urlopen(urllib.request.Request(h, data=urllib.parse.urlencode({'data': q}).encode(), headers={'User-Agent': 'drive-map-builder/1.0'}), timeout=60).read(); break
+        except OSError as e: print(h, repr(e)[:80], flush=True); time.sleep(6)
+    json.dump([e['id'] for e in json.loads(r)['elements']], open(to, 'w'))
 
 def terrain():
     # one zipped GeoTIFF of the whole zone: its tile table is at the front, and the tiles wanted are cut out as the stream goes by
@@ -91,4 +101,6 @@ if __name__ == '__main__':
     overture('transportation', 'segment', 'id', *G, 'subclass', 'connectors', 'road_flags', 'level_rules', 'speed_limits', 'access_restrictions', 'width_rules', 'routes', 'sources', 'rail_flags', 'road_surface')
     overture('buildings', 'building', 'id', *G, 'height', 'num_floors', 'level', 'is_underground', 'has_parts', 'roof_shape')
     for t in ('land_use', 'water', 'land'): overture('base', t, *G)
-    overture('base', 'infrastructure', *G, 'source_tags'); overture('places', 'place', 'names.primary', 'basic_category', 'confidence', 'geometry', 'brand.names.primary'); lanes(); terrain(); photos()
+    overture('base', 'infrastructure', *G, 'source_tags'); overture('places', 'place', 'names.primary', 'basic_category', 'confidence', 'geometry', 'brand.names.primary')
+    for t in ('division', 'division_area'): overture('divisions', t, *G)
+    lanes(); roundabouts(); terrain(); photos()
