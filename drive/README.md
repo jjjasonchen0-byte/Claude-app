@@ -62,6 +62,8 @@ Keys: W A S D or arrows, Space handbrake, C camera, H horn, L headlights, R back
 
 **Crashes** – `crash.js`. A car that is hit leaves its lane and becomes a loose body with its own weight: it is pushed, spins, slides on its tyres and can hit the next car, a wall or a parked car. After a light blow the driver waits with the hazard lights on and drives back into the lane; after a hard one the car stays, steaming, and traffic goes round it. Dents are a few numbers per car that the vertex shader folds the metal with, so they cost nothing to draw; paint tears, glass clouds and a broken headlight stops shining. "Wash and repair" in the menu, or R, mends your car. `tests/crash.test.mjs` checks momentum, spin, chains, and a minute of ramming cars downtown.
 
+**Driving** – `player.js`. The body stands on four springs that can push but never pull: over a crest at speed, off a kerb or a ledge, the car leaves the ground, turns in the air as it left, and lands on its bump stops. Each axle grips as much as it carries, so the car is light on a crest. Road grip is about 1.2 g; the hand brake still lets the tail out. A car that stands in your way after a crash rolls aside when you lean on it.
+
 **Headlights** – `fleet.js` measures every lamp when the models load and puts a reflector and a bulb behind clear glass, drawn in the shader.
 
 **Grass** – `grass.js`, after the grass reel: dark roots and light tips, no two blades the same green, dried blades and flowers between them, and gusts that travel over the lawn. Tyres press it flat. Only 4 m squares that hold grass and are in view are drawn; further out the painted ground takes over in the same colour. Low has none.

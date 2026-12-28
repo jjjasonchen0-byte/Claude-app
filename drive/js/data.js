@@ -41,7 +41,7 @@ const DECODE = {
 // What a wheel meets: grip, how much of it rain takes, drag in newtons, bumps in metres, how it sounds (Hz against the road, loudness). In the order of the map's layers, and bare earth
 const PAVING = { name: 'Footpath', mu: 1.04, wet: .3, drag: 230, bump: .003, hiss: [70, 1.15] };
 export const GROUND = [
-  { name: 'Road', mu: 1.12, wet: .28, drag: 190, bump: 0, hiss: [0, 1] }, PAVING,
+  { name: 'Road', mu: 1.22, wet: .28, drag: 190, bump: 0, hiss: [0, 1] }, PAVING,
   { name: 'Brick paving', mu: 1, wet: .34, drag: 270, bump: .006, hiss: [160, 1.4] },
   { name: 'Grass', mu: .62, wet: .4, drag: 900, bump: 0, hiss: [300, 1], soft: true },
   { name: 'Path', mu: .92, wet: .3, drag: 330, bump: .004, hiss: [240, 1.2] }, PAVING,

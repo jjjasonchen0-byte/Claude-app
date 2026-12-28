@@ -38,7 +38,7 @@ export async function loadCar(bytes, k) {
     thin(on) { if (on !== all.on) { all.on = on; for (const m of all) m.userData.thin(on); } },
     pose(p, lights) {
       car.position.set(p.x, p.y, p.z); car.quaternion.setFromEuler(E.set(p.py, p.yaw, p.ry)); body.rotation.set(p.pitch, 0, p.roll); body.position.y = p.heave;
-      wheels.forEach((w, i) => { const front = i < 2; if (front) w.rotation.y = p.steer; w.children[w.children.length - 1].rotation.x = (front ? p.spin : p.spinR) % 6.2832; w.position.y = w.userData.y + p.dent[i]; });
+      wheels.forEach((w, i) => { const front = i < 2; if (front) w.rotation.y = p.steer; w.children[w.children.length - 1].rotation.x = (front ? p.spin : p.spinR) % 6.2832; w.position.y = w.userData.y + p.dent[i] + p.drop[i]; });
       if (rim) { rim.quaternion.copy(tilt); k.id === 'concept' ? rim.rotateY(p.steer * 5 - .262) : rim.rotateZ(-p.steer * 5); }     // the concept's column points at the driver, and its file has the wheel 15° off centre
       if (M.Headlight) M.Headlight.emissiveIntensity = lights ? 14 : 0; if (M.Brakelight) M.Brakelight.emissiveIntensity = p.brake > .05 && !p.rev ? 9 : lights ? 1.6 : 0;
     } };
