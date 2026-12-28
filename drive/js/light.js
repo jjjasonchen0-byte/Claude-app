@@ -116,19 +116,11 @@ THREE.Material.prototype.onBeforeCompile = function (s) { if (this.isMeshStandar
 
 const half = THREE.DataUtils.toHalfFloat;
 export class CityLight {
-  constructor(renderer, city) {
-    this.r = renderer; const [w, h, cell] = city.map, [X0, Z0, NX, NZ] = city.play, A = city.A, n = w * h;
-    CITY.cRect.value.set(X0, Z0, 1 / NX, 1 / NZ); CITY.cSize.value.set(w, h);
-    const m = new Uint8Array(n * 4); for (let i = 0; i < n; i++) { m[i * 4 + 2] = A.green[i]; m[i * 4 + 3] = A.roadDist[i]; }
-    const tex = (d, f, t) => { const x = new THREE.DataTexture(d, w, h, f, t); x.minFilter = x.magFilter = THREE.LinearFilter; x.needsUpdate = true; x.onUpdate = () => { x.image = { data: null, width: w, height: h }; }; return x; };
-    const flat = tex(m, THREE.RGBAFormat, THREE.UnsignedByteType);
-    const g = new Uint16Array(n * 2); let i = 0;
-    for (let z = 0; z < h; z++) for (let x = 0; x < w; x++, i++) { g[i * 2] = half(A.top[i] / 10); g[i * 2 + 1] = half(city.ground(X0 + (x + .5) * cell, Z0 + (z + .5) * cell)); }
-    this.src = tex(g, THREE.RGFormat, THREE.HalfFloatType);
-    const o = { type: THREE.HalfFloatType, format: THREE.RedFormat, minFilter: THREE.LinearFilter };
-    this.a = target(w, h, o); this.b = target(w, h, o);
-    this.lo = [0, 1].map(() => target(w >> 2, h >> 2, o)); this.field = target(w, h);
-    CITY.cField.value = this.field.texture;
+  // city: its maps are drawn here. win { map, play }: a window that travels (region.js); it fills src and flat itself, then runs bake(). mate: another window whose scratch pictures it may use
+  constructor(renderer, city, win, mate) {
+    this.r = renderer; const { map: [w, h, cell], play: [X0, Z0, NX, NZ] } = win || city, n = w * h; Object.assign(this, { w, h, cell, rect: new THREE.Vector4(X0, Z0, 1 / NX, 1 / NZ) });
+    const o = { type: THREE.HalfFloatType, format: THREE.RedFormat, minFilter: THREE.LinearFilter }; this.field = target(w, h);
+    if (mate) Object.assign(this, { a: mate.a, b: mate.b, lo: mate.lo, sum: mate.sum, flat: mate.flat }); else { this.a = target(w, h, o); this.b = target(w, h, o); this.lo = [0, 1].map(() => target(w >> 2, h >> 2, o)); }
     const hp = 'precision highp float; uniform highp sampler2D s, t; uniform vec2 d; uniform float k, w;\n';
     const u = () => ({ s: V(null), t: V(null), d: V(new THREE.Vector2()), k: V(0), w: V(1) });
     this.first = pass(hp + 'void main(){ gl_FragColor = vec4(max(texture2D(s, vUv + d).r, texture2D(s, vUv + d*1.6).r - k*.6) - k); }', u());
@@ -136,17 +128,25 @@ export class CityLight {
     this.lit = pass(hp + 'void main(){ float H = texture2D(s, vUv).r; vec2 g = texture2D(t, vUv).rg; gl_FragColor = vec4(g.r > g.g + 2. ? .5*w*step(H, g.g + 14.) : w*smoothstep(1.5, -.5, H - g.g)); }', u());
     this.blur = pass(hp + 'void main(){ float a = 0., n = 0.; for(int i=-6;i<=6;i++){ float g = exp(-float(i*i)/14.); a += g*texture2D(s, vUv + d*float(i)).r; n += g; } gl_FragColor = vec4(a/n); }', u());
     this.join = pass(hp + 'uniform highp sampler2D l; void main(){ vec2 g = texture2D(t, vUv).rg; gl_FragColor = vec4(texture2D(s, vUv).r, texture2D(l, vUv).r, g.g, g.r); }', { ...u(), l: V(null) });
-    this.cell = cell; this.w = w; this.h = h; this.bakeSky(flat);
+    if (win) { this.full = target(w, h, { format: THREE.RGFormat, minFilter: THREE.LinearFilter }); this.src = this.full.texture; this.flat ||= target(w, h, { type: THREE.UnsignedByteType }); return; }
+    const A = city.A, m = new Uint8Array(n * 4); for (let i = 0; i < n; i++) { m[i * 4 + 2] = A.green[i]; m[i * 4 + 3] = A.roadDist[i]; }
+    const tex = (d, f, t) => { const x = new THREE.DataTexture(d, w, h, f, t); x.minFilter = x.magFilter = THREE.LinearFilter; x.needsUpdate = true; x.onUpdate = () => { x.image = { data: null, width: w, height: h }; }; return x; };
+    const flat = tex(m, THREE.RGBAFormat, THREE.UnsignedByteType);
+    const g = new Uint16Array(n * 2); let i = 0;
+    for (let z = 0; z < h; z++) for (let x = 0; x < w; x++, i++) { g[i * 2] = half(A.top[i] / 10); g[i * 2 + 1] = half(city.ground(X0 + (x + .5) * cell, Z0 + (z + .5) * cell)); }
+    this.src = tex(g, THREE.RGFormat, THREE.HalfFloatType); for (const _ of this.bake(flat, 4)); flat.dispose(); this.use();
   }
-  // light baking: how much sky each cell sees (16 directions, 11 steps), and the local mean roof height
-  bakeSky(flat) {
-    const { w, h, r } = this, sum = target(w, h), old = r.getRenderTarget(), sky = pass(`precision highp float; uniform highp sampler2D t; uniform float k; const vec2 px = vec2(${2 / (w * 2)}, ${2 / (h * 2)});
-      void main(){ float s = 0., e = texture2D(t, vUv).g + .5; for(int j=0;j<4;j++){ float a = (k + float(j)*4.)*.3926991, b = 0., d = 1.6; vec2 o = vec2(cos(a), sin(a)); for(int i=0;i<11;i++){ b = max(b, (texture2D(t, vUv + o*d*px).r - e)/(d*2.)); d *= 1.52; } s += 1. - b/sqrt(1. + b*b); } gl_FragColor = vec4(s/16., 0., 0., 1.); }`, { t: V(this.src), k: V(0) }, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor });
-    r.setRenderTarget(sum); r.clear(); r.setRenderTarget(old); const auto = r.autoClear; r.autoClear = false; for (let i = 0; i < 4; i++) { sky.uniforms.k.value = i; blit(r, sky, sum); } r.autoClear = auto;
+  // everything that is lit reads these from now on
+  use() { CITY.cRect.value.copy(this.rect); CITY.cSize.value.set(this.w, this.h); CITY.cMap.value = this.map?.texture; CITY.cField.value = this.field.texture; CITY.cLamp.value = this.pools?.texture || null; }
+  // light baking: how much sky each cell sees (16 directions, 11 steps), and the local mean roof height. at: how many directions at a time; a pause after each lot
+  *bake(flat, at) {
+    const { w, h, r } = this, keep = !!this.full, sum = this.sum || target(w, h), old = r.getRenderTarget(), sky = pass(`precision highp float; uniform highp sampler2D t; uniform float k; const vec2 px = vec2(${2 / (w * 2)}, ${2 / (h * 2)});
+      void main(){ float s = 0., e = texture2D(t, vUv).g + .5; for(int j=0;j<${at};j++){ float a = (k + float(j)*${(16 / at).toFixed(1)})*.3926991, b = 0., d = 1.6; vec2 o = vec2(cos(a), sin(a)); for(int i=0;i<11;i++){ b = max(b, (texture2D(t, vUv + o*d*px).r - e)/(d*2.)); d *= 1.52; } s += 1. - b/sqrt(1. + b*b); } gl_FragColor = vec4(s/16., 0., 0., 1.); }`, { t: V(this.src), k: V(0) }, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor });
+    r.setRenderTarget(sum); r.clear(); r.setRenderTarget(old); for (let i = 0; i < 16 / at; i++) { const auto = r.autoClear; r.autoClear = false; sky.uniforms.k.value = i; blit(r, sky, sum); r.autoClear = auto; yield; }
     const lo = [0, 1].map(() => target(w >> 3, h >> 3)), roofs = pass('precision highp float; uniform highp sampler2D t; void main(){ vec2 g = texture2D(t, vUv).rg; float b = step(3., g.r - g.g); gl_FragColor = vec4((g.r - g.g)*b, b, 0., 1.); }', { t: V(this.src) }), blur = pass('precision highp float; uniform highp sampler2D s; uniform vec2 d; void main(){ vec4 a = vec4(0.); float n = 0.; for(int i=-5;i<=5;i++){ float g = exp(-float(i*i)/8.); a += g*texture2D(s, vUv + d*float(i)); n += g; } gl_FragColor = a/n; }', { s: V(null), d: V(new THREE.Vector2()) });
     blit(r, roofs, lo[0]); for (const [a, b, x, y] of [[0, 1, 8 / w, 0], [1, 0, 0, 8 / h]]) { blur.uniforms.s.value = lo[a].texture; blur.uniforms.d.value.set(x, y); blit(r, blur, lo[b]); }
-    const map = target(w, h, { type: THREE.UnsignedByteType }), join = pass('precision highp float; uniform highp sampler2D a, b; uniform sampler2D c; void main(){ vec4 g = texture2D(b, vUv), m = texture2D(c, vUv); gl_FragColor = vec4(texture2D(a, vUv).r, g.r/max(g.g, .12)/255., m.b, m.a); }', { a: V(sum.texture), b: V(lo[0].texture), c: V(flat) });
-    blit(r, join, map); CITY.cMap.value = map.texture; for (const x of [sum, ...lo, sky, roofs, blur, join, flat]) x.dispose();
+    this.map ||= target(w, h, { type: THREE.UnsignedByteType }); const join = pass('precision highp float; uniform highp sampler2D a, b; uniform sampler2D c; void main(){ vec4 g = texture2D(b, vUv), m = texture2D(c, vUv); gl_FragColor = vec4(texture2D(a, vUv).r, g.r/max(g.g, .12)/255., m.b, m.a); }', { a: V(sum.texture), b: V(lo[0].texture), c: V(flat) });
+    blit(r, join, this.map); if (keep) this.sum = sum; for (const x of [...keep ? [] : [sum], ...lo, sky, roofs, blur, join]) x.dispose();
   }
   // dir points to the sun
   setSun(dir) {
@@ -164,9 +164,9 @@ export class CityLight {
     const [w, h] = [this.w, this.h], rt = target(w, h, { type: THREE.UnsignedByteType }), g = new THREE.InstancedBufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     g.setAttribute('a', new THREE.InstancedBufferAttribute(new Float32Array(rows.flatMap((r) => r.slice(0, 3))), 3)); g.setAttribute('c', new THREE.InstancedBufferAttribute(new Float32Array(rows.flatMap((r) => r.slice(3))), 3));
-    const m = new THREE.ShaderMaterial({ uniforms: { cRect: CITY.cRect }, vertexShader: 'attribute vec3 a, c; uniform vec4 cRect; varying vec2 p; varying vec3 v; void main(){ p = position.xy; v = c; gl_Position = vec4(((a.xy + p*a.z - cRect.xy)*cRect.zw)*2. - 1., 0., 1.); }',
+    const m = new THREE.ShaderMaterial({ uniforms: { cRect: V(this.rect) }, vertexShader: 'attribute vec3 a, c; uniform vec4 cRect; varying vec2 p; varying vec3 v; void main(){ p = position.xy; v = c; gl_Position = vec4(((a.xy + p*a.z - cRect.xy)*cRect.zw)*2. - 1., 0., 1.); }',
       fragmentShader: 'varying vec2 p; varying vec3 v; void main(){ float d = dot(p, p); if(d > 1.) discard; float f = (1. - d); gl_FragColor = vec4(v*f*f/(1. + d*5.), 1.); }', blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
     const q = new THREE.Mesh(g, m); q.frustumCulled = false; const s = new THREE.Scene(); s.add(q); const old = this.r.getRenderTarget();
-    this.r.setRenderTarget(rt); this.r.clear(); this.r.render(s, new THREE.Camera()); this.r.setRenderTarget(old); m.dispose(); g.dispose(); this.pools?.dispose(); this.pools = rt; CITY.cLamp.value = rt.texture;
+    this.r.setRenderTarget(rt); this.r.clear(); this.r.render(s, new THREE.Camera()); this.r.setRenderTarget(old); m.dispose(); g.dispose(); const shown = CITY.cLamp.value === (this.pools?.texture || null); this.pools?.dispose(); this.pools = rt; if (shown) CITY.cLamp.value = rt.texture;
   }
 }

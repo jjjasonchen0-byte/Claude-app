@@ -5,7 +5,7 @@ export class Water {
   constructor(C, tex, q) {
     this.C = C; this.q = q; this.on = false; const V = (value) => ({ value }), u = this.u = { tWave: V(tex.water), tMirror: V(null), mMat: V(new THREE.Matrix4()), mirror: V(0), wakes: V(Array.from({ length: 6 }, () => new THREE.Vector4(1e6, 0, 0, 1))) };
     const g = new THREE.PlaneGeometry(26000, 26000, 40, 40).rotateX(-Math.PI / 2).translate(80, 0, -440);
-    this.mesh = new THREE.Mesh(g, material('water', { roughness: .06, color: 0xffffff }, { uniforms: u, vpars: 'varying vec3 vW; varying vec4 vM; uniform mat4 mMat;', vertex: { project_vertex: 'vW = transformed; vM = mMat*vec4(transformed, 1.);' },
+    this.mesh = new THREE.Mesh(g, material('water', { roughness: .06, color: 0xffffff }, { uniforms: u, vpars: 'varying vec3 vW; varying vec4 vM; uniform mat4 mMat;', vertex: { project_vertex: 'vW = (modelMatrix*vec4(transformed, 1.)).xyz; vM = mMat*vec4(vW, 1.);' },
       fragment: { clipping_planes_pars_fragment: `varying vec3 vW; varying vec4 vM; uniform sampler2D tWave, tMirror; uniform float mirror; uniform vec4 wakes[6]; vec3 body; float foam, wF;
         vec2 wn(vec2 p){ return texture2D(tWave, p).rg - .5; }
         float caus(vec2 p){ vec2 a = p/5.3 + cTime*vec2(.021,.013), b = p.yx/4.1 - cTime*vec2(.017,.019); a += wn(p/9.)*.25; float k = texture2D(cNoise, a).g + texture2D(cNoise, b).g; return pow(clamp(1. - k*1.05, 0., 1.), 5.)*7.; }`,
@@ -25,6 +25,8 @@ export class Water {
       lights_fragment_maps: `if(mirror > .5){ vec2 mu = vM.xy/vM.w + n*vec2(.10,.16); vec4 m = texture2D(tMirror, clamp(mu, .002, .998)); radiance = mix(radiance, m.rgb, mirror*m.a); }` } }));
     this.mesh.frustumCulled = false; this.mesh.receiveShadow = true; this.cam = new THREE.PerspectiveCamera(); this.plane = new THREE.Vector4();
   }
+  // a bigger map has more sea than the plane is wide: it goes along with the car, in steps
+  follow(x, z) { this.mesh.position.set(Math.round(x / 2048) * 2048, 0, Math.round(z / 2048) * 2048); }
   // distance to the nearest water around the eye, on a coarse ring search
   near(x, z) { for (let r = 0; r <= 260; r += 26) for (let a = 0; a < 12; a++) if (!this.C.cover8(x + Math.cos(a * .5236) * r, z + Math.sin(a * .5236) * r)) return r; return 1e9; }
   mirror(renderer, scene, camera, w, h, hide) {

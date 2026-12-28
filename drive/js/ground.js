@@ -6,7 +6,8 @@ import { RELIEF } from './relief.js';
 import { TRACK } from './tracks.js';
 import { AIR, airDefines } from './aerial.js';
 // Roads, footpaths, plazas, parks, kerbs, quay walls, elevated roads, painted lines and the land beyond the map.
-// Layers 0-7 come from the data; the extra ones are: 8 kerb face, 9 quay wall, 10 elevated road, 11 its concrete, 12 elevated track
+// Layers 0-7 come from the data; the extra ones are: 8 kerb face, 9 quay wall, 10 elevated road, 11 its concrete, 12 elevated track,
+// 13 the ground beside a suburban street (region.js), which is worked out per pixel from how far the kerb is: kerb, verge, footpath, garden
 const KERB = .15;
 
 const PAVE = /* glsl */`
@@ -16,7 +17,20 @@ float joint(vec2 e, float w, float px){ float d = min(e.x, e.y); return (1. - sm
 `;
 const FRAG = /* glsl */`
   vec3 W = vW, gn = normalize(vN); vec2 P = W.xz; int L = int(vL + .5); float px = max(length(dFdx(W)), length(dFdy(W)));
-  vec2 cu = cityUV(P); vec4 M = texture2D(cMap, cu); float rd = M.a*15.9375 - 8.; if(L >= 10) rd = 5.;
+  vec2 cu = cityUV(P); vec4 M = texture2D(cMap, cu); float rd = M.a*15.9375 - 8.; if(L >= 10 && L < 13) rd = 5.;
+  #ifdef YARD
+  float bare = 0., soil = 0., dry = 0., sand = 0.; bool lot = false;
+  if(L == 13){
+    vec2 q = (texture2D(cNoise, P/5.3).rg - .5)*.22 + (texture2D(cNoise, P/41.).gr - .5)*.3; vec4 y = vY; float inner = -3.25, big = step(.8, vC), way = step(.2, vC); // big: a main road, way: anything but a motorway
+    if(rd > .02) L = 0; else if(rd > -.16) L = 5;
+    else if(way > .5 && rd > inner && rd < (big > .5 ? -1.55 : -1.9)) L = y.x + q.x > .8 && big > .5 ? 1 : 4;
+    else if(rd > inner && y.x + q.x*.5 > .66 && big > .5) L = 1;
+    else {
+      float shy = rd > inner ? .45 : 1.;     // the verge is grass even where the lot behind it is not
+      if(y.y*shy + q.y*.4 > .5){ L = 0; lot = true; rd = 5.; } else if(y.x*shy + q.y*.4 > .6) L = 4; else { L = 3; sand = smoothstep(.45, .6, y.w + q.x); dry = smoothstep(.1, 1., y.z + q.x*1.2); bare = smoothstep(.6, 1.5, y.z + q.y*1.6); }
+    }
+  }
+  #endif
   #ifdef AERIAL
   vec4 air = aerial(P); float bare = 0., soil = 0.; { float ragged = (texture2D(cNoise, P/3.1).r - .5)*.3; if(L == 3){ if(air.a > .82) L = 4; else bare = smoothstep(.29, .21, air.a + ragged); } else if((L == 1 || L == 2 || L == 4) && air.a + ragged*.4 > .82) L = 3; }
   #endif
@@ -62,7 +76,11 @@ const FRAG = /* glsl */`
     alb = vec3(.092,.090,.088)*(.45 + 1.35*v)*(.72 + .55*big); alb = mix(alb, vec3(.036,.036,.038)*(.6 + 1.*v), patchy*.55);
     float edge = patchy*(1. - smoothstep(0., .05, min(.42 - pf.x, .1)*3.4)); alb *= 1. - .45*edge;
     // two worn tracks to a lane
-    float rut = (.5 + .5*cos((rd - .95)*3.808))*smoothstep(.2, .7, rd)*smoothstep(7.4, 6., rd)*smoothstep(.25, .7, n1.g + n2.b*.3); if(L == 10) rut = 0.; alb *= 1. - .2*rut;
+    float rut = (.5 + .5*cos((rd - .95)*3.808))*smoothstep(.2, .7, rd)*smoothstep(7.4, 6., rd)*smoothstep(.25, .7, n1.g + n2.b*.3); if(L == 10) rut = 0.;
+    #ifdef YARD
+    if(lot){ rut = 0.; vec2 b = abs(fract(Q/vec2(2.6, 11.)) - .5)*vec2(2.6, 11.); alb = mix(alb, vec3(.42), step(1.25, b.x)*step(1.4, b.y)*detail*.55*step(.35, n1.r)); }      // a car park has bays
+    #endif
+    alb *= 1. - .2*rut;
     vec2 cw = P/3.1 + (texture2D(cNoise, P/7.).rg - .5)*1.1; vec4 vc = crack(cw); float cr = smoothstep(.022, .0, vc.y - vc.x)*smoothstep(.52, .7, n1.g + n2.g*.35)*detail; alb *= 1. - .75*cr;
     float oil = smoothstep(.72, .95, n2.r*.7 + n1.b*.45); alb *= 1. - .3*oil;
     // edge wear and grit where the road meets the kerb
@@ -114,9 +132,15 @@ const FRAG = /* glsl */`
     #ifdef AERIAL
     dirt = max(dirt, bare); soil = dirt;
     #endif
+    #ifdef YARD
+    dirt = max(dirt*.75, max(bare, sand));
+    #endif
     vec3 g = mix(vec3(.045,.082,.016), vec3(.115,.145,.034), n1.r*.7 + n2.b*.35)*(.45 + 1.15*mix(a.b, b.b, .4)); vec3 d = vec3(.19,.135,.082)*(.5 + texture2D(cStone, P/.9).b);
     #ifdef PHOTO
     if(dirt > .01){ vec3 t = gTint; photo(10., P/2.35); d = vec3(.13,.095,.06)*gTint; g *= t; gTint = vec3(1.); } else { g *= gTint; gTint = vec3(1.); }
+    #endif
+    #ifdef YARD
+    g = mix(g*vec3(.95,.86,1.25), vec3(dot(g, vec3(.5)))*vec3(1.75,1.32,.62), dry*.8 + .3*smoothstep(.45, .7, n1.g)); d = mix(d, vec3(.46,.37,.235)*(.75 + .5*n2.r), sand);      // summer-dry lawns; sand at the beaches
     #endif
     alb = mix(g, d, dirt); bump = (a.rg - .5)*1.3*detail + (b.rg - .5)*.5; ao = mix(.6 + .5*h, 1., dirt)*(1. - .4*press); alb = mix(alb, mix(vec3(.030,.021,.013), vec3(.115,.080,.050), smoothstep(-.95, -.3, tr.r))*(.7 + .6*n2.r), press*.85); rough = .95 - .25*press; bump *= 1. - .8*press;
     // between standing blades (grass.js) it is dark; where they end, the painted grass takes over
@@ -125,7 +149,11 @@ const FRAG = /* glsl */`
   } else if(L == 5 || L == 8){
     // kerbstones: sawn joints, chipped and polished arrises (edge wear), tyre scuffs on the face
     vec4 s = GRAIN(1., P/2. + W.y*.5, P/.7 + W.y); float q = Q.x + Q.y, f = fract(q/1.3); float j = (1. - smoothstep(.0, max(.012, px), min(f, 1.-f)*1.3))*clamp(.02/px, 0., 1.);
-    alb = mix(vec3(.245,.235,.215), vec3(.30,.235,.15), step(.55, h21(floor(P/90.))))*(.55 + .85*s.b)*(.8 + .3*h11(floor(q/1.3)))*(1. - .6*j); rough = .8; bump = (s.rg - .5)*.5*detail;
+    alb = mix(vec3(.245,.235,.215), vec3(.30,.235,.15), 
+    #ifdef YARD
+    .12*
+    #endif
+    step(.55, h21(floor(P/90.))))*(.55 + .85*s.b)*(.8 + .3*h11(floor(q/1.3)))*(1. - .6*j); rough = .8; bump = (s.rg - .5)*.5*detail;
     float wear = L == 8 ? smoothstep(.55, 1., vK)*s.b : smoothstep(-.12, .02, rd)*s.b; alb = mix(alb, alb*1.7 + .03, wear*.55); if(L == 8){ alb *= mix(.45, 1., vK)*(1. - .5*smoothstep(.55,.8,n2.g*1.3)); ao = mix(.6, 1., vK); }
   } else if(L == 6 || L == 12){ vec4 s = crack(P*9.); alb = vec3(.17,.155,.14)*(.35 + s.z)*smoothstep(0., .25, s.y - s.x + .08); rough = .95; bump = (s.zw - .5)*.7*detail; ao = .8;
   } else if(L == 7){ float b = Q.x/.14; float f = fract(b), r = h11(floor(b)); vec4 s = texture2D(cStone, vec2(floor(b)*.37 + f*.05, Q.y*.25)); alb = mix(vec3(.17,.125,.085), vec3(.22,.205,.18), n2.r)*(.6 + .5*r)*(.6 + .8*s.b)*(1. - .8*smoothstep(.08, .0, min(f, 1.-f))*clamp(.05/px, 0., 1.)); rough = .85;
@@ -150,10 +178,17 @@ const FRAG = /* glsl */`
   // rain: darker, glossy, puddles in the low spots, pressed off the road for a moment by every tyre
   if(cWet > 0. && gn.y > .5){ float pool = max(smoothstep(.014, .024, -hole.x), L == 3 ? .8*smoothstep(.4, .8, -tr.r) : 0.), pud = max(smoothstep(.6, .72, n2.r*.5 + n1.r*.3 + (1. - low)*.3 + (L == 0 ? smoothstep(1.4, .2, rd)*.18 : 0.))*(L == 3 ? .2 : 1.), pool); alb = mix(alb, vec3(.06,.052,.04), pool*cWet*.9); ao = mix(ao, 1., pool*cWet); slope *= 1. - pud*cWet; pud *= 1. - .7*tr.b; float w = cWet*(L == 3 ? .5 : 1. - .75*tr.b); alb *= mix(1., .55, w); rough = mix(rough, mix(.34, .045, pud), w); bump *= mix(1., mix(.35, .02, pud), w); }
   if(gn.y > .5 && L < 3) alb *= 1. - .2*smoothstep(.5, .15, low);     // dirt settles in the dips
-  bump += slope; diffuseColor.rgb = alb;
+  bump += slope;
+  #ifdef YARD
+  { float pond = smoothstep(.4, .6, min(vY.z, vY.w)); if(pond > 0.){ alb = mix(alb, vec3(.018,.036,.03), pond); rough = mix(rough, .05, pond); ao = mix(ao, 1., pond); bump = mix(bump, (texture2D(cNoise, P/9. + cTime*.013).rg + texture2D(cNoise, P.yx/3.7 - cTime*.02).rg - 1.)*.10, pond); } }      // lakes and ponds above the sea
+  #endif
+  diffuseColor.rgb = alb;
 `;
 const FPARS = /* glsl */`
 uniform sampler2D tAsphalt, tGrass; uniform float cLawn; varying vec3 vW, vN; varying float vK; flat varying float vL;
+#ifdef YARD
+varying vec4 vY; varying float vC;
+#endif
 
 #ifdef PHOTO
 vec4 grain(float k, vec2 p){ vec4 s = photo(k, p); s.rg = 1. - s.rg; return s; }
@@ -164,14 +199,14 @@ vec4 grain(float k, vec2 p){ vec4 s = photo(k, p); s.rg = 1. - s.rg; return s; }
 vec4 crack(vec2 p){ vec2 i = floor(p), f = fract(p); vec4 r = vec4(9.,9.,0.,0.); for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g = vec2(x,y); vec2 o = fract(sin(vec2(dot(i+g,vec2(127.1,311.7)),dot(i+g,vec2(269.5,183.3))))*43758.5453); float d = length(g+o-f); if(d<r.x){ r.y=r.x; r.x=d; r.zw=o; } else if(d<r.y) r.y=d; } return r; }
 ` + PAVE + RELIEF + TRACK + AIR;
 
-export function groundMaterial(tex, deep) {
-  return material('ground', { roughness: 1 }, {
+export function groundMaterial(tex, deep, yard) {
+  return material(yard ? 'yard' : 'ground', { roughness: 1 }, {
     uniforms: { tAsphalt: { value: tex.asphalt }, tGrass: { value: tex.grass } },
-    vpars: 'attribute vec4 aux; varying vec3 vW, vN; varying float vK; flat varying float vL;',
-    vertex: { '!beginnormal_vertex': 'vec3 objectNormal = normalize(aux.xyz); vN = objectNormal; vL = aux.w;', project_vertex: 'vW = (modelMatrix*vec4(transformed, 1.)).xyz; vK = uv.x;' },
+    vpars: 'attribute vec4 aux; varying vec3 vW, vN; varying float vK; flat varying float vL;' + (yard ? ' attribute vec4 yard; varying vec4 vY; varying float vC;' : ''),
+    vertex: { '!beginnormal_vertex': 'vec3 objectNormal = normalize(aux.xyz); vN = objectNormal; vL = aux.w;', project_vertex: 'vW = (modelMatrix*vec4(transformed, 1.)).xyz; vK = uv.x;' + (yard ? ' vY = yard; vC = uv.y;' : '') },
     fpars: '', fragment: { clipping_planes_pars_fragment: FPARS, map_fragment: FRAG, roughnessmap_fragment: 'roughnessFactor = rough;',
       normal_fragment_maps: 'if(abs(gn.y) > .5) normal = normalize(normal - (viewMatrix*vec4(bump.x, 0., bump.y, 0.)).xyz); else normal = normalize(normal + (viewMatrix*vec4(0., bump.y, 0., 0.)).xyz); gAO = ao;' },
-    defines: { USE_UV: '', ...airDefines(), ...deep && { DEEP: '' } },
+    defines: { USE_UV: '', ...yard ? { YARD: '' } : airDefines(), ...deep && { DEEP: '' } },
   });
 }
 
@@ -212,14 +247,14 @@ export function buildGround(C, tex, deep) {
     const h = new THREE.BufferGeometry(); for (const n in g.attributes) h.setAttribute(n, g.attributes[n]); h.setIndex(new THREE.BufferAttribute(fdx, 1)); h.boundingSphere = g.boundingSphere;
     const m = new THREE.Mesh(g, mat); m.userData.lod = [g, h, 420]; m.scale.setScalar(1 / 200); m.position.set(ox, -20, oz); m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix(); group.add(m);
   }
-  const lines = paint(C); for (const m of lines.children || []) m.userData.max = 600; group.add(decks(C, mat)); group.add(lines); group.add(farLand(C));
+  const lines = paint(C); for (const m of lines.children || []) m.userData.max = 600; group.add(decks(C.decks, mat)); group.add(lines); group.paint = lines.children[0].material; if (!C.region) group.add(farLand(C));
   return group;
 }
 
 // --- elevated roads, railways and footbridges: slab and parapets
-function decks(C, mat) {
+export function decks(list, mat) {
   const parts = new Map(), at = (x, z) => { const k = (x / 512 | 0) + ',' + (z / 512 | 0); return parts.get(k) || parts.set(k, new Buf()).get(k); };
-  for (const d of C.decks) {
+  for (const d of list) {
     const P = new Path(d.p), [wl, wr] = d.w, n = P.n, foot = d.k > 2, top = d.k === 0 ? 10 : foot ? 11 : 12, B = at(d.p[0], d.p[1]); let prev = null;
     for (let i = 0; i < n; i++) {
       const L = P.at(P.c[i], -wl), R = P.at(P.c[i], wr), y = L.y, nx = -L.dz, nz = L.dx, h = .95, T = foot ? .5 : 1.15, row = [];

@@ -33,9 +33,9 @@ export class Sky {
       float up(vec3 d, float h){ float b = RE*d.y; return -b + sqrt(b*b + 2.*RE*h + h*h); }
       vec4 tx(vec2 p){ return textureLod(noise, p, 0.); }   // no mip guessing inside a march
       float body(vec2 q){ vec2 p = q/8600. + vec2(.37,.11); float c = tx(p).r*.55 + tx(p*2.13 + .3).g*.30 + tx(p*4.7 + .7).r*.15 + .5*(tx(q/52000. + .1).r - .5); return smoothstep(.98 - cover, 1.2 - cover, c); }
-      float puff(vec3 p, float s, float dz){ float z = p.y/dz, i = floor(z), f = z - i; f = f*f*(3. - 2.*f); vec2 u = p.xz/s; return mix(tx(u + i*vec2(.371,.713)).g, tx(u + (i + 1.)*vec2(.371,.713)).g, f); }   // 2D noise stacked into 3D
-      float cloud(vec3 p, bool fine){ float h = (p.y - 1100.)/1800.; if(h < 0. || h > 1.) return 0.; float b = body(p.xz); if(b < .01) return 0.;
-        float c = b*smoothstep(0., .07, h)*smoothstep(.25 + .75*b, .1 + .3*b, h); float e = puff(p, 4300., 420.)*.6 + (fine ? puff(p, 1500., 150.)*.4 : .2); return clamp((c - (e - .12)*.75)*2.6, 0., 1.); }
+      float puff(vec3 p, float s){ vec3 q = p/s; float n = tx(q.xz + .71).g + tx(q.xy + .13).g + tx(q.zy*vec2(1., 1.13) + .37).g; return clamp((n/3. - .5)*1.6 + .5, 0., 1.); }   // seen along all three axes, so billows are as round upright as they are across
+      float cloud(vec3 p, bool fine){ float h = (p.y - 1100.)/1800.; if(h < 0. || h > 1.) return 0.; float b = body(p.xz + (tx(p.xz/3700. + p.y/2900.).rg - .5)*700.*h); if(b < .01) return 0.;
+        float c = b*smoothstep(0., .07, h)*smoothstep(.25 + .75*b, .1 + .3*b, h); float e = puff(p, 4300.)*.6 + (fine ? puff(p, 1500.)*.4 : .2); return clamp((c - (e - .12)*.75)*2.6, 0., 1.); }
       void main(){
         float az = (vUv.x - .5)*6.2831853, v = vUv.y*2. - 1., e = sign(v)*v*v*1.5707963;
         vec3 d = vec3(sin(az)*cos(e), sin(e), -cos(az)*cos(e)); bool below = d.y < 0.; vec3 dd = d; if(below) dd = normalize(vec3(d.x, .004, d.z));

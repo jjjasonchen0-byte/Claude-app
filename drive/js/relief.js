@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CITY } from './gpu.js';
-import { rng } from './data.js';
+import { rng, turf } from './data.js';
 // Dents and bumps in the ground, in one height map that the picture (ground.js) and the car's wheels (player.js) both read, so what you see is what you feel.
 //   r: things in the road, metres: 16 squares of 8 m (potholes, sunk repairs, service covers, dips), flat at their edges so they can be dealt out in any order
 //   g: what they are made of: .5 fresh bitumen, 1 iron   b: long swells, 0…1, tiles   a: lumps, 0…1, tiles
@@ -44,7 +44,7 @@ export function addRelief(C) {
   C.relief = (x, z) => {
     const rd = C.roadDist(x, z), px = COS * x - SIN * z, pz = SIN * x + COS * z, swell = tex(px / SWELL, pz / SWELL, 2) - 1, lump = tex(px / LUMP, pz / LUMP, 3) - 1;
     if (rd > 0) return sm(.1, .8, rd) * (swell * .022 + lump * .004 + thing(px, pz));
-    const i = Math.floor((z - C.play[1]) / 2) * C.map[0] + Math.floor((x - C.play[0]) / 2); return sm(.1, .9, -rd) * (C.A.green[i] > 0 || C.bare?.[i] === 2 ? swell * .03 + lump * .055 : swell * .014);
+    return sm(.1, .9, -rd) * (turf(C, x, z) ? swell * .03 + lump * .055 : swell * .014);
   };
   const t = new THREE.DataTexture(D, N, N, THREE.RGBAFormat, THREE.HalfFloatType); Object.assign(t, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, needsUpdate: true }); CITY.cRelief = { value: t };
 }

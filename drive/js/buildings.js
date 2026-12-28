@@ -5,6 +5,7 @@ import { GF, eaveOf, pitched as isPitched } from './frontage.js';
 // Real footprints and heights; the façade is worked out per pixel: bays, floors, recessed windows (displacement by
 // tracing the recess), rooms behind the glass, and reflections of the skyline. Street fronts are in fronts.js.
 // Styles: 0 curtain wall 1 concrete tower 2 sandstone 3 brick 4 rendered 5 apartments 6 terrace 9 canopy; +16 = roof
+// In the suburbs (tile.js) also: 7 shed 8 house 11 flats 12 shops 13 garage door 14 front door 15 fence
 const PAL = [
   [0x8fa3ab, 0x7f9aa6, 0x9aa7a4, 0x6f8894, 0xa9b0ae, 0x8b8f92], [0xb8aea0, 0xa59c90, 0xc6bfb2, 0x8f8a84, 0xb3a28c, 0x9c9a97, 0x857a6e], [0xc9a877, 0xbd9a68, 0xd2b588, 0xb8956a], [0x8a4b35, 0x7a3f2e, 0x9c5f42, 0x6e4434, 0xa77a5a],
   [0xd6cfc0, 0xc4b79f, 0xb9b4ab, 0xd9d2c8, 0xa99d8b, 0xcbb9a3], [0xc9c4ba, 0xb4aca0, 0xd5d0c6, 0x9d958b, 0xa8866c], [0xcfc3ae, 0xb58f73, 0xd8d2c4, 0x94705a, 0xbcc0bd, 0xc7a98f], [0x9a9a98], [0x9a9a98], [0x8d9294, 0xb7b7b2],
@@ -61,6 +62,9 @@ const MAP = /* glsl */`
       float along = dot(vW, normalize(vec3(-N0.z, 0., N0.x) + 1e-4)), c = vW.y*1.9; vec3 k = s2 < .55 ? vec3(.33,.12,.06) : s2 < .8 ? vec3(.085,.09,.10) : vec3(.36,.38,.38); if(vC.a > .5) k = base;
       float w = s2 < .8 ? .24 : .11, f = fract(along/w), lod = clamp(1.6 - pxm/w*2., 0., 1.); tilt.x = cos(f*6.283)*.35*lod; alb = k*(.65 + .5*s.b)*(.8 + .4*n.r)*(1. - (s2 < .8 ? .35*smoothstep(.12, 0., fract(c/.34))*clamp(1.5 - pxm*5., 0., 1.) : 0.)); rough = s2 < .55 ? .85 : .5; }
     else { alb = mix(vec3(.21,.205,.195), vec3(.34,.33,.31), s3)*(.6 + .6*n.r)*(.7 + .6*s.b); vec2 g = abs(fract(vW.xz/3.) - .5); alb *= 1. - .25*smoothstep(.47, .5, max(g.x, g.y))*near; }
+    #ifdef SUBURB
+    if(vF.z < .5 && st != 9){ alb = base*(.72 + .3*n.r)*(.75 + .5*s.b); if(st == 7){ float f = fract(dot(vW.xz, normalize(vec2(.96 + s2*.2, s3 - .5)))/.7); tilt.x = (smoothstep(0., .1, f) - smoothstep(.1, .2, f))*.8*clamp(1.5 - pxm*7., 0., 1.); alb *= 1. - .12*step(.93, h11(floor(vW.x/9.) + floor(vW.z/7.)*3.)); rough = .55; } }
+    #endif
     #ifdef ROOFS
     if(st != 9){ vec3 a = pow(texture2D(cRoof, (vW.xz - cPlay.xy)/cPlay.zw).rgb, vec3(2.2)); alb = a*(.62 + .5*s.b)*(st == 6 || vF.z > .5 ? 1. : .85 + .3*n.r); tilt += (s.rg - .5)*.3*near; }      // the real roof, with grit up close that the photo is too coarse for
     #endif
@@ -75,8 +79,21 @@ const MAP = /* glsl */`
     #endif
     if(vF.z >= 0. && vF.w <= 1.) carve(vF.z, vF.x, vF.w, near, alb, tilt, ao);
     alb *= 1. - .45*smoothstep(.45, .8, texture2D(cNoise, vec2(vF.x/2.3 + sd*9., vF.y/9.)).r)*step(abs(N0.y), .5); }
+  #ifdef SUBURB
+  else if(st == 13){ // a panel-lift door
+    vec2 q = vF.xy; float g = abs(fract(q.y/.54 + .5) - .5)*.54, m = 1. - smoothstep(.006, .012 + fw.y, g), v = 1. - smoothstep(.004, .01 + fw.x, abs(fract(q.x/.62) - .5)*.62); float in1 = min(min(q.x, vF.z - q.x), vF.w - q.y); alb = base*(.86 + .2*texture2D(cStone, q/1.3).b)*(1. - .55*m*clamp(.05/pxm, 0., 1.))*(1. - .12*v); alb *= .55 + .45*smoothstep(.0, .06, in1); tilt.y = (fract(q.y/.54) - .5)*.12*near; rough = .5; ao = smoothstep(-.4, .5, q.y); }
+  else if(st == 14){ vec2 q = vF.xy; float e = min(min(q.x, vF.z - q.x), vF.w - q.y); vec2 c = vec2(q.x/vF.z, q.y/vF.w); float pane = px1(.3, .7, c.x, fw.x)*px1(.45, .9, c.y, fw.y), panel = px1(.2, .8, c.x, fw.x)*(1. - px1(.23, .77, c.x, fw.x)*px1(.1, .36, c.y, fw.y))*px1(.08, .38, c.y, fw.y); alb = e < .07 ? vec3(.62,.6,.56) : base*(.7 + .5*texture2D(cStone, q/.9).b)*(1. - .4*panel); if(s3 > .4 && e > .07){ gG = pane; gGlass = mix(vec3(.02), vec3(.34,.25,.14), cNight*step(.5, s4)); alb = mix(alb, vec3(.03), pane); } rough = mix(.55, .06, gG); }
+  else if(st == 15){ // palings, steel sheet, or a railing one can see through
+    float kind = floor(sd*255. + .5), u = vF.x, v = vF.y; vec4 n = texture2D(cNoise, vec2(u, v)/3.7 + vW.zx/31.), t = texture2D(cStone, vec2(u, v)/1.7);
+    if(kind < 1.5){ float b = u/.105, f = fract(b), id = h11(floor(b) + floor(vW.x*.1)); alb = mix(base, vec3(dot(base, vec3(.4))), .55)*(.55 + .7*id)*(.55 + .75*texture2D(cStone, vec2(u*1.9, v*.16)).b)*mix(.8, 1., smoothstep(0., .5, v)); alb *= 1. - .75*smoothstep(.07, .0, min(f, 1. - f))*clamp(.05/pxm, 0., 1.); rough = .92; }
+    else if(kind < 2.5){ float f = fract(u/.2), post = step(abs(fract(u/2.4 + .5) - .5)*2.4, .035); alb = base*(.85 + .2*n.r)*mix(.72, 1., smoothstep(0., .35, v)); tilt.x = (smoothstep(.1, .25, f) - smoothstep(.6, .75, f) - .5)*.55*clamp(.05/pxm, 0., 1.)*(1. - post); alb *= 1. - .2*post; rough = .5; }
+    else { float f = abs(fract(u/.12) - .5)*.12, rail = max(step(abs(v - .12), .025), step(abs(v - .88), .03)), bar = 1. - smoothstep(.012, .014 + fw.x, f), a = max(mix(bar, .3, smoothstep(.02, .08, pxm)), max(rail, step(abs(fract(u/2.4 + .5) - .5)*2.4, .03))); if(a < h21(gl_FragCoord.xy)) discard; alb = base; rough = .5; } }
+  #endif
   else {
     float u = vF.x, v = vF.y, Ln = vF.z, H = vF.w;
+    #ifdef SUBURB
+    if(Ln < .2) u = dot(vW, T); bool home = st == 8 || st == 11; vec2 bay = vec2(0.);      // the triangle under a gable has no length of its own
+    #endif
     // proportions per style: bay, floor, ground floor, window margins (side, sill, head), recess, mullion
     float w0 = 3.1, fh = 3.6, gf = 4.4, dep = .28, mul = .05; vec3 mg = vec3(.55, .95, .45); float glassy = 0., arch = 0., bars = 1.; vec3 frame = vec3(.05), tint = vec3(.02,.028,.032);
     if(st == 0){ w0 = 1.45 + .35*s2; fh = 3.9; gf = 5.2; dep = .05 + .12*step(.6, s3); mg = vec3(.035, s4 < .45 ? .85 : .12, .06); glassy = 1.; frame = mix(vec3(.10), vec3(.42), step(.5, s2)); tint = base*vec3(.12,.15,.17); }
@@ -86,19 +103,45 @@ const MAP = /* glsl */`
     else if(st == 4){ w0 = 2.5 + 1.3*s2; fh = 3.6; dep = .22; mg = vec3(.42 + .2*s3, .9, .5); frame = vec3(.07); }
     else if(st == 5){ w0 = 3.6 + 1.2*s2; fh = 3.05; gf = 4.3; dep = 1.35; mg = vec3(.12, .06, .22); glassy = .35; frame = vec3(.13); mul = .06; }
     else if(st == 6){ w0 = 2.4 + .5*s2; fh = 3.3; gf = 3.4; dep = .14; mg = vec3(.7, .85, .55); frame = vec3(.55,.53,.5); }
+    #ifdef SUBURB
+    else if(st == 7){ w0 = 6. + 2.*s2; fh = 4.; gf = 4.4; dep = .1; mg = vec3(.7, 1.1, 1.4); frame = vec3(.2); }
+    else if(st == 8){ w0 = 3.1 + .9*s2; fh = 2.75; gf = 2.75; dep = .1; mg = vec3(.75, .85, .5); frame = s3 < .55 ? vec3(.62,.61,.57) : vec3(.045); mul = .05; }
+    else if(st == 11){ w0 = 3.3 + .7*s2; fh = 2.9; gf = 2.9; dep = .16; mg = vec3(.6, .85, .5); frame = s3 < .6 ? vec3(.62,.61,.58) : vec3(.05); }
+    else if(st == 12){ w0 = 2.3 + 1.2*s2; fh = 3.4; gf = 4.; dep = .2; mg = vec3(.62, .9, .6); frame = s3 < .5 ? vec3(.5,.48,.44) : vec3(.05); }
+    if(home) gf = min(gf, max(H, 1.)); else
+    #endif
     if(H < gf + 2.4) gf = max(H, 1.);
     float nf = max(1., floor((H - gf)/fh + .5)); if(H > gf + 1.) fh = (H - gf)/nf;
-    bool low = v < gf && st != 6; if(low && st > 0) w0 = 4.6;      // ground floor away from the streets: fronts.js draws the rest
+    bool low = v < gf && st != 6;
+    #ifdef SUBURB
+    if(home) low = false;
+    #endif
+    if(low && st > 0) w0 = 4.6;      // ground floor away from the streets: fronts.js draws the rest
     float n = max(1., floor(Ln/w0 + .5)), w = Ln/n, lv = low ? -1. : floor((v - gf)/fh); if(st == 6 && v < gf) lv = -1.;
+    #ifdef SUBURB
+    if(v < gf) lv = -1.;
+    #endif
+   
     float ch = v < gf ? gf : fh, y = v < gf ? v : v - gf - lv*fh, ix = floor(clamp(u/w, 0., n - .001)); vec2 c = vec2(u - ix*w, y);
     if(low){ mg = st == 0 ? vec3(.05, .12, .6) : vec3((w - 1.1)*.5, 1.35, max(gf - 2.75, .4)); dep = min(dep, .3); arch = 0.; }
     bool blank = Ln < 1.6 || (v > H - .9 && st != 0) || (st > 1 && Ln < 2.2) || (low && st > 0 && h21(vec2(ix, sd*91.)) > .35); bool party = st == 6 && fract(ix*.5) > .3 && Ln > 14.;
+    #ifdef SUBURB
+    { bay = h22(vec2(ix + 3., (st == 11 ? 0. : lv) + 5.) + sd*83.); bool wide = Ln > 2.4;
+      if(home){ blank = Ln < 2. || v < 0. || v > H - .12 || bay.x > (st == 8 ? .8 : .93); mg.x *= .35 + 1.1*bay.y; if(st == 8 && bay.y > .82){ mg = vec3(w*.36, 1.35, .5); } if(st == 8 && bay.x < .16){ mg.y = .08; mg.x = min(mg.x, .6); }
+        if(st == 11 && fract(ix*.5 + s4*3.) < .3 && w > 2.9){ mg = vec3(.12, .06, .3); dep = 1.25; } }      // now and then a small bathroom window, or doors to the garden; flats have balconies
+      else if(st == 7){ blank = !(Ln > 7. && (low ? bay.x < .42 : bay.x < .5*step(.45, s4))) || v > H - 1.; if(low){ dep = .12; mg = bay.y < .6 ? vec3((w - 3.6)*.5, .02, max(gf - 3.9, .3)) : vec3((w - 3.)*.5, 1., gf - 2.4); } }
+      else if(st == 12){ if(low){ mg = vec3(.16, .42, max(gf - 2.75, .5)); dep = .35; blank = Ln < 2. || v > H - .4; } } }
+    #endif
     vec2 lo = vec2(mg.x, mg.y), hi = vec2(w - mg.x, ch - mg.z); if(hi.x - lo.x < .5) blank = true;
     // --- wall
     vec2 wu = vec2(u, vW.y);
     #ifdef PHOTO
     // 3 rough and 4 smooth sandstone, 5 brick, 6 render, 11 cast concrete, each at its real size
-    bool red = st == 3 || (st == 6 && s4 > .55 && base.r > base.b*1.6), ash = st == 2 || (st == 1 && s4 > .8); vec2 kd = ash ? (low ? vec2(3., 3.) : vec2(4., 1.6)) : red ? vec2(5., 1.15) : st == 1 || st == 0 ? vec2(11., 1.8) : vec2(6., 2.);
+    bool red = st == 3 || (st == 6 && s4 > .55 && base.r > base.b*1.6);
+    #ifdef SUBURB
+    red = st == 3 || ((st == 6 || home || st == 12) && s4 < .5 && base.r > base.b*1.25);
+    #endif
+    bool ash = st == 2 || (st == 1 && s4 > .8); vec2 kd = ash ? (low ? vec2(3., 3.) : vec2(4., 1.6)) : red ? vec2(5., 1.15) : st == 1 || st == 0 ? vec2(11., 1.8) : vec2(6., 2.);
     vec4 sn = photo(kd.x, vec2(u + sd*37., -vW.y)/kd.y); sn.g = 1. - sn.g;
     #else
     vec4 sn = texture2D(cStone, wu/1.9);
@@ -124,6 +167,12 @@ const MAP = /* glsl */`
      alb *= mix(.72, 1., smoothstep(0., 2.4, v + big.g*1.5)); alb *= mix(.8, 1., smoothstep(H, H - 1.6, v));
     // mouldings: string course above the shops, cornice at the top, sills
     float mould = 0., my = 0.; if(st == 2 || st == 3 || st == 4){ float a = abs(v - gf - .1), b = H - 1.05 - v; if(a < .24){ mould = 1.; my = (v - gf - .1)/.24; } if(b < .5 && b > -.15){ mould = 1.; my = 1. - (b + .15)/.65*2.; } if(mould > 0.){ alb = base*(.95 + .3*sn.b); tilt = vec2(0.); carve(st == 3 ? 3. : st == 4 ? (s4 < .5 ? 7. : 5.) : s4 < .3 ? 4. : s4 < .55 ? 5. : s4 < .8 ? 6. : 2., u, my*.5 + .5, near, alb, tilt, ao); } }
+    #ifdef SUBURB
+    // sheds: ribbed steel over a concrete or block base, roller doors
+    bool roller = st == 7 && low && !blank && bay.y < .6;
+    if(st == 7){ float up = s3 < .4 ? 0. : min(3., H*.4), f = fract(u/.2); if(v > up){ alb = base*(.8 + .25*big.r)*(1. - .25*smoothstep(.45, .8, str.r)); tilt = vec2((smoothstep(.1, .3, f) - smoothstep(.55, .75, f) - .5)*.6*clamp(.05/pxm, 0., 1.), 0.); rough = .5; } else alb = mix(alb, vec3(.33,.32,.30)*(.7 + .5*sn.b), .7); if(H < 3.2) alb = base*(.8 + .3*big.r); }
+    if(st == 12 && low && v > gf - .8) alb = base*(.7 + .3*sn.b);
+    #endif
     // --- window: trace the view ray into the recess
     float lod = smoothstep(.32, 1.1, max(fw.x/w, fw.y/ch)); float area = clamp((hi.x - lo.x)*(hi.y - lo.y)/(w*ch), 0., 1.);
     #ifdef PHOTO
@@ -170,6 +219,9 @@ const MAP = /* glsl */`
         vec2 pid = vec2(ix + floor((p.x - lo.x)/(hi.x - lo.x)*cols)*.31, lv); vec2 wob = (h22(pid + sd*41.) - .5)*(st == 0 ? .011 : .022) + (texture2D(cNoise, wu/19.).rg - .5)*(st < 2 ? .006 : .014); tilt = mix(tilt, wob, gG);
         if(bal > 0.){ float rail = px1(.98, 1.05, c.y, fw.y); gGlass = mix(gGlass, gGlass*.7 + cSkyCol*.05, bal); alb = mix(alb, vec3(.4), rail*a); gG *= 1. - rail*a; tilt *= 1. - bal; }
       }
+      #ifdef SUBURB
+      if(roller){ float in1 = APER(p); gG = 0.; vec3 c = pal(h21(vec2(ix, sd*17.)))*.35 + .22; alb = mix(alb, c*(.8 + .3*big.r)*(.72 + .28*smoothstep(-.6, .6, cos(p.y*52.))*clamp(.05/pxm, 0., 1.) + .14*(1. - clamp(.05/pxm, 0., 1.))), a*in1); rough = .55; }
+      #endif
       // slab between glass floors
       if(st == 0 && !low && mg.y > .5 && y < mg.y){ alb = tint*2.4 + .02; rough = .09; gCoat = .16; gG = (1. - lod)*.0; metal = .0; }
     }
@@ -179,8 +231,8 @@ const MAP = /* glsl */`
 `;
 export const SEEN = /* glsl */`float gCoat = .04; float gVisF(vec3 p){ vec2 u = cityUV(p.xz + vNw.xz*2.); if(!cityIn(u)) return 1.; vec4 M = texture2D(cMap, u); float g = texture2D(cField, u).b; return mix(M.r, 1., smoothstep(0., 1., (p.y - g)/max(M.g*320., 9.))); }`;
 
-export function buildingMaterial() {
-  return material('building', { roughness: 1, side: THREE.DoubleSide }, { defines: CITY.cRoof && { ROOFS: '' },
+export function buildingMaterial(suburb) {
+  return material(suburb ? 'suburb' : 'building', { roughness: 1, side: THREE.DoubleSide }, { defines: suburb ? { SUBURB: '' } : CITY.cRoof && { ROOFS: '' },
     vpars: 'attribute vec4 fac, col; attribute vec4 nst; varying vec3 vW; varying vec4 vF; flat varying vec4 vC; flat varying vec3 vNw; flat varying vec2 vS;',
     vertex: { '!beginnormal_vertex': 'vec3 objectNormal = normalize(nst.xyz); vNw = objectNormal; vS = vec2(nst.w, col.a);', project_vertex: 'vW = (modelMatrix*vec4(transformed, 1.)).xyz; vF = fac/64.; vC = vec4(col.rgb, step(.001, col.r));' },
     fragment: { clipping_planes_pars_fragment: FPARS + SEEN, map_fragment: MAP, roughnessmap_fragment: 'roughnessFactor = rough;', metalnessmap_fragment: 'metalnessFactor = metal;',
@@ -236,17 +288,19 @@ export function buildBuildings(C) {
     at('position', P, 4); at('fac', Int16Array.from(B.f, (v) => v * 64), 4); at('nst', new Int8Array(B.n), 4); at('col', new Uint8Array(B.c), 4, true); g.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), 1)); g.computeBoundingSphere();
     const m = new THREE.Mesh(g, mat); m.userData.main = B.i.length; m.scale.setScalar(.01); m.position.set(B.x, 0, B.z); m.updateMatrix(); m.receiveShadow = true; m.matrixAutoUpdate = false; group.add(m);
   }
-  group.add(skyline(C)); return group;
+  if (!C.region) group.add(tower(farRows(C))); return group;
 }
 export function inside(q, x, z) { let c = false; for (let i = 0, j = q.length - 1; i < q.length; j = i++) { const [xi, zi] = q[i], [xj, zj] = q[j]; if (zi > z !== zj > z && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; }
 
 // the suburbs around the CBD: one instanced box per building
-function skyline(C) {
-  const f = C.A.far, n = f.length / 7, [WX, WZ] = C.wide, g = new THREE.BoxGeometry(1, 1, 1).translate(0, .5, 0), R = rng(3); g.setIndex([...g.index.array].filter((_, i) => (i / 6 | 0) !== 3));
-  const m = new THREE.InstancedMesh(g, material('skyline', { roughness: .85 }, { vpars: 'varying vec3 vP; flat varying float vId; varying vec3 vNo;', vertex: { project_vertex: 'vec4 wp = instanceMatrix*vec4(transformed, 1.); vP = wp.xyz; vId = fract(float(gl_InstanceID)*.6180339); vNo = normal;' },
+export const farRows = (C) => { const f = C.A.far, [WX, WZ] = C.wide; return Array.from({ length: f.length / 7 }, (_, i) => { const o = i * 7; return [f[o] / 5 + WX, f[o + 1] / 5 + WZ, f[o + 2] / 10, f[o + 3] / 10, f[o + 4] / 1000, f[o + 5] / 10, f[o + 6] / 10]; }); };
+// rows of [x, z, width, depth, turn, height, ground]. hide: a map of the places where the real thing stands (region.js)
+export function tower(rows, hide) {
+  const n = rows.length, g = new THREE.BoxGeometry(1, 1, 1).translate(0, .5, 0), R = rng(3); g.setIndex([...g.index.array].filter((_, i) => (i / 6 | 0) !== 3));
+  const m = new THREE.InstancedMesh(g, material(hide ? 'towers' : 'skyline', { roughness: .85 }, { uniforms: hide, vpars: (hide ? 'uniform sampler2D tMask; uniform vec4 wr; ' : '') + 'varying vec3 vP; flat varying float vId; varying vec3 vNo;', vertex: { project_vertex: 'vec4 wp = instanceMatrix*vec4(transformed, 1.); vP = wp.xyz; vId = fract(float(gl_InstanceID)*.6180339); vNo = normal;' + (hide ? ' if(texture2D(tMask, (instanceMatrix[3].xz - wr.xy)*wr.zw).r > .5) gl_Position = vec4(0., 0., 2., 1.);' : '') },
     fragment: { clipping_planes_pars_fragment: 'varying vec3 vP; flat varying float vId; varying vec3 vNo;', map_fragment: `
       vec3 k = vColor.rgb; float px = length(fwidth(vP)); float hz = dot(vP.xz, vec2(.7,.71)); vec2 q = vec2(hz/2.9, vP.y/3.2), f = abs(fract(q) - .5); float win = step(f.x, .3)*step(f.y, .27)*step(abs(vNo.y), .5), lod = smoothstep(.5, 1.6, px); win = mix(win, .3*step(abs(vNo.y), .5), lod);
       vec4 n = texture2D(cNoise, vP.xz/60.); if(vNo.y > .5) k = mix(vec3(.23,.22,.21), vec3(.30,.13,.08), step(.45, vId)*step(vP.y, 1e4))*(.7 + .5*n.r); diffuseColor.rgb = mix(k, vec3(.03,.035,.04), win*.85); float on = win*cNight*step(.55, h21(floor(q) + vId*50.)); totalEmissiveRadiance += on*vec3(1.,.72,.42)*.4;`, roughnessmap_fragment: 'roughnessFactor = mix(.85, .2, win*(1.-lod));', color_fragment: 'diffuseColor.rgb = diffuseColor.rgb;' } }), n), M = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), c = new THREE.Color(), pal = [0xc9bba4, 0xb8a68c, 0x9c6b52, 0xd6cdbd, 0xa89f94, 0x8a5a44, 0xbfc0bc];
-  for (let i = 0; i < n; i++) { const o = i * 7, h = f[o + 5] / 10; M.compose(new THREE.Vector3(f[o] / 5 + WX, f[o + 6] / 10 - 2, f[o + 1] / 5 + WZ), q.setFromAxisAngle(Y, f[o + 4] / 1000), new THREE.Vector3(f[o + 2] / 10, h + 2, f[o + 3] / 10)); m.setMatrixAt(i, M); m.setColorAt(i, c.setHex(pal[R() * 7 | 0])); }
+  for (let i = 0; i < n; i++) { const [x, z, w, d, a, h, y] = rows[i]; M.compose(new THREE.Vector3(x, y - 2, z), q.setFromAxisAngle(Y, a), new THREE.Vector3(w, h + 2, d)); m.setMatrixAt(i, M); m.setColorAt(i, c.setHex(pal[R() * 7 | 0])); }
   m.frustumCulled = false; return m;
 }

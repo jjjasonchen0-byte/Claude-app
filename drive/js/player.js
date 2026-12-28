@@ -9,11 +9,20 @@ const near = (x, z, ax, az, bx, bz) => { const ex = bx - ax, ez = bz - az, t = c
 
 export class World {                                    // what the wheels stand on and what the body hits
   constructor(C) {
-    this.C = C; const W = this.walls = new Map(), D = this.decks = new Map(), P = this.posts = new Map(), Q = this.shore = new Map(), add = (m, x0, z0, x1, z1, s, v) => { for (let i = Math.floor(Math.min(x0, x1) / s), ie = Math.floor(Math.max(x0, x1) / s); i <= ie; i++) for (let j = Math.floor(Math.min(z0, z1) / s), je = Math.floor(Math.max(z0, z1) / s); j <= je; j++) { const k = i * 8192 + j, c = m.get(k); if (c) c.push(v); else m.set(k, [v]); } };
+    this.C = C; const W = this.walls = new Map(), D = this.decks = new Map(), P = this.posts = new Map(), Q = this.shore = new Map(), add = (...a) => this.lay(...a); this.more = new Map();
     for (const w of C.walls) add(W, w[0], w[1], w[2], w[3], 16, w); this.line = shoreline(C); for (const s of this.line) add(Q, s[0], s[1], s[2], s[3], 16, s); for (const p of [...C.posts, ...C.trunks]) add(P, p[0], p[1], p[0], p[1], 16, p);
     for (const d of C.decks) { if (d.k === 1) continue; const p = d.p; for (let i = 0; i + 5 < p.length; i += 3) { const w = Math.max(...d.w) + 1; add(D, Math.min(p[i], p[i + 3]) - w, Math.min(p[i + 1], p[i + 4]) - w, Math.max(p[i], p[i + 3]) + w, Math.max(p[i + 1], p[i + 4]) + w, 32, [p[i], p[i + 1], p[i + 2], p[i + 3], p[i + 4], p[i + 5], d.w[0], d.w[1], d.l[i / 3] === '1', d.r[i / 3] === '1']); } }
     this.hit = { deck: null, lat: 0 };
   }
+  // v goes into every cell of s metres that the box round its two corners touches; log remembers which, to take it out again
+  lay(m, x0, z0, x1, z1, s, v, log) { for (let i = Math.floor(Math.min(x0, x1) / s), ie = Math.floor(Math.max(x0, x1) / s); i <= ie; i++) for (let j = Math.floor(Math.min(z0, z1) / s), je = Math.floor(Math.max(z0, z1) / s); j <= je; j++) { const k = i * 8192 + j, c = m.get(k); if (c) c.push(v); else m.set(k, [v]); log?.push(m, k, v); } }
+  // a suburb's walls (rows of ax, az, bx, bz), shore, bridges and posts, for as long as it is loaded (region.js)
+  *sow(name, { walls = [], shore = [], bridges = [] }, posts) {
+    const decks = bridges.flatMap(({ p, w, l, r }) => Array.from({ length: p.length / 3 - 1 }, (_, i) => Object.assign([...p.slice(i * 3, i * 3 + 6), ...w, l[i] === '1', r[i] === '1'], { reach: Math.max(...w) + 1 })));
+    const log = []; this.more.set(name, log); let n = 0; for (const [l, m] of [[walls, this.walls], [shore, this.shore]]) for (let i = 0; i < l.length; i += 4) { this.lay(m, l[i], l[i + 1], l[i + 2], l[i + 3], 16, [l[i], l[i + 1], l[i + 2], l[i + 3]], log); if (++n % 1500 === 0) yield; }
+    for (const p of posts) this.lay(this.posts, p[0], p[1], p[0], p[1], 16, p, log); for (const d of decks) this.lay(this.decks, Math.min(d[0], d[3]) - d.reach, Math.min(d[1], d[4]) - d.reach, Math.max(d[0], d[3]) + d.reach, Math.max(d[1], d[4]) + d.reach, 32, d, log);
+  }
+  mow(name) { const log = this.more.get(name) || []; this.more.delete(name); for (let i = 0; i < log.length; i += 3) { const c = log[i].get(log[i + 1]), q = c?.indexOf(log[i + 2]) ?? -1; if (q < 0) continue; if (c.length > 1) { c[q] = c[c.length - 1]; c.pop(); } else log[i].delete(log[i + 1]); } }
   floor(x, z, y, o = this.hit) {
     const C = this.C, k = C.roadDist(x, z); let h = C.ground(x, z) + .15 * clamp(.3 - k * 2.5, 0, 1); const p = C.step(x, z); if (p > h && p < y + .6) h = p; o.deck = null; const s = this.decks.get(Math.floor(x / 32) * 8192 + Math.floor(z / 32)); if (s) for (const d of s) { const ex = d[3] - d[0], ez = d[4] - d[1], l = Math.hypot(ex, ez), t = ((x - d[0]) * ex + (z - d[1]) * ez) / (l * l); if (t < -.02 || t > 1.02) continue; const lat = ((x - d[0]) * -ez + (z - d[1]) * ex) / l; if (lat < -d[6] - .2 || lat > d[7] + .2) continue; const q = d[2] + (d[5] - d[2]) * clamp(t, 0, 1); if (q <= y + 1.1 && q > h - .3 && (!o.deck || q > h)) { h = q; o.deck = d; o.lat = lat; } } return h;
   }
@@ -88,8 +97,8 @@ export class Player extends Body {
     const up = (e[0] + e[1] + e[2] + e[3]) / 4, nod = -(e[0] + e[1] - e[2] - e[3]) / 2 / (A + B), lean = (e[0] + e[2] - e[1] - e[3]) / 4 / t, o = was, rate = 1 / Math.max(dt, .008), dU = (up - (o[0] + o[1] + o[2] + o[3]) / 4) * rate, dN = (nod + (o[0] + o[1] - o[2] - o[3]) / 2 / (A + B)) * rate, dL = (lean - (o[0] + o[2] - o[1] - o[3]) / 4 / t) * rate;
     for (let k = 0, h = dt / 3; k < 3; k++) { this.pv += ((nod - this.ax * .0052 - this.pitch) * 95 - (this.pv - dN * .5) * 11) * h; this.pitch += this.pv * h; this.rv += ((lean + this.ay * .0062 - this.roll) * 90 - (this.rv - dL * .5) * 10) * h; this.roll += this.rv * h; this.hv += ((up - this.heave) * 110 - (this.hv - dU) * 7) * h; this.heave += this.hv * h; }
     // harbour
-    const dry = (x, z) => C.land[Math.floor((z - C.play[1]) / 2) * C.map[0] + Math.floor((x - C.play[0]) / 2)], wet = !this.deck && C.inPlay(this.x, this.z, 5) && this.y < 3 && !dry(this.x, this.z) && ![-1.7, 1.7].some((o) => dry(this.x + o, this.z) || dry(this.x, this.z + o));     // the shore map is 2 m coarse
+    const dry = (x, z) => C.region?.out(x, z) ? !C.region.sea(x, z) : C.land[Math.floor((z - C.play[1]) / 2) * C.map[0] + Math.floor((x - C.play[0]) / 2)], wet = !this.deck && C.inPlay(this.x, this.z, 5) && this.y < Math.max(3, C.ground(this.x, this.z) + 1) && !dry(this.x, this.z) && ![-1.7, 1.7].some((o) => dry(this.x + o, this.z) || dry(this.x, this.z + o));     // the shore map is 2 m coarse
     if (wet || this.sink) { this.sink += dt; this.y -= dt * 1.3; this.pitch = this.sink * .16; }
-    for (const [k, lo, hi] of [['x', C.play[0] + 14, C.play[0] + C.play[2] - 14], ['z', C.play[1] + 14, C.play[1] + C.play[3] - 14]]) if (this[k] < lo || this[k] > hi) { this[k] = clamp(this[k], lo, hi); this['v' + k] *= -.2; }
+    const L = C.limits || [C.play[0] + 14, C.play[1] + 14, C.play[0] + C.play[2] - 14, C.play[1] + C.play[3] - 14]; for (const [k, lo, hi] of [['x', L[0], L[2]], ['z', L[1], L[3]]]) if (this[k] < lo || this[k] > hi) { this[k] = clamp(this[k], lo, hi); this['v' + k] *= -.2; }
   }
 }

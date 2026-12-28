@@ -1,15 +1,21 @@
 # Sydney Drive
 
-A driving game set in the real Sydney CBD: three.js and WebGL2, no build step, and a Windows/Linux desktop version for Steam.
+A driving game set in the real Sydney, from the CBD out to Chatswood, Blacktown, Liverpool, Cronulla and Bondi: three.js and WebGL2, no build step, and a Windows/Linux desktop version for Steam.
 
 **Streets, buildings and land are real data.** Building outlines, roads, light rail, parks and trees come from OpenStreetMap, the shops at street level from OpenStreetMap and Overture Maps; the ground is Geoscience Australia's 5 m lidar terrain. Where OpenStreetMap has no height for a building, the height is estimated. Façades are generated; about 80 known buildings (QVB, Town Hall, Gateway, Salesforce Tower…) have their own colours and window style.
+
+**All of Sydney is one rule, not one model.** Outside the CBD, 43 x 37 km are cut into squares of 512 m. A square is a few kilobytes: street lines, building outlines, heights, what covers the ground, and where trees and shops are, 33 MB in all. `js/worker.js` grows it into streets with kerbs, houses, fences, driveways, shops, power poles and bridges about 1.5 km ahead of the car (`tile.js`), and lets it go again behind (`region.js`). `suburbs.js` joins its streets to the lanes that traffic, signals and people use, and to the CBD's own streets at the edge. The CBD keeps its own, finer map.
+
+- Real: every street, building outline, park, river, tree position, roof colour and shop name. Estimated: heights of most buildings, house shapes under the roof, fences, gardens, number of lanes where nobody has counted them.
+- Simplified: motorway tunnels are closed at their portals, and trains do not run.
+- The web page has the CBD only; without `assets/sydney/` the game is the CBD alone.
 
 ## Run
 
 - Web: serve this folder with any static server and open `index.html`.
 - Desktop: `cd desktop && npm install && npm start` (`-- --windowed` for a window; F11 or Alt+Enter switches full screen).
 - Windows and Linux folders for a Steam depot: `cd desktop && npm run build`, then look in `desktop/dist/`.
-- Test: `node --import ./tests/three.mjs tests/sim.test.mjs` runs traffic, signals, people, the car and the dirt logic without a screen. `tests/ragdoll.test.mjs` throws every person about; `tests/smoke.test.mjs` drives through tyre smoke and checks that it goes round cars and walls, and that all four wheels leave rubber; `tests/loose.test.mjs` knocks over every kind of street thing and compares the grip of every surface; `tests/ui.test.mjs` checks the page's names and that arrow keys reach every button; `tests/fronts.test.mjs` checks that shops fill their walls, meet the footpath and stand on their real street; `tests/stations.test.mjs` checks that posts and piers stand clear of roads and tracks and hold up what they should.
+- Test: `node --import ./tests/three.mjs tests/sim.test.mjs` runs traffic, signals, people, the car and the dirt logic without a screen. `tests/ragdoll.test.mjs` throws every person about; `tests/smoke.test.mjs` drives through tyre smoke and checks that it goes round cars and walls, and that all four wheels leave rubber; `tests/loose.test.mjs` knocks over every kind of street thing and compares the grip of every surface; `tests/ui.test.mjs` checks the page's names and that arrow keys reach every button; `tests/suburbs.test.mjs` grows a real piece of the Inner West, drives and walks in it and checks that nothing stays behind when it goes; `tests/fronts.test.mjs` checks that shops fill their walls, meet the footpath and stand on their real street; `tests/stations.test.mjs` checks that posts and piers stand clear of roads and tracks and hold up what they should.
 
 Cars: BMW i4, Mercedes-AMG EQE 53, Audi Q4 e-tron, Mini Cooper S and a concept car, chosen in the menu. `js/cars.js` holds their weight, power and grip; the test checks each one's 0–100 time and top speed against the maker's figures. The Mercedes model has no cabin, so it has no driver's-seat view.
 
@@ -67,9 +73,11 @@ Measured on the way: the view from the Harbour Bridge went from 859 draw calls a
 
 Road edges are fitted to kerb points and footpaths surveyed for OpenStreetMap. `tools/truth.py` measures how far the game's kerbs are from them; built with `HOLD=5`, on points the fit has not seen. `tools/compare.py` draws the real map beside the game's. With `--photo` it lays the game's kerbs on NSW Government aerial photos. `tools/stations.py` places platforms, canopy posts, bridge piers and rails; mapped supports come first, the rest are worked out from spans and what is below.
 
+Greater Sydney: `tools/sydney_get.py <data>` fetches everything, `tools/sydney_roads.py <data> <work>` makes the street network, `tools/sydney_tiles.py <data> <work> assets/sydney` the squares (8 minutes on three cores), `tools/sydney_map.mjs` and `tools/sydney_map.py` the map picture. NSW Government aerial photos (about 1 m to the pixel) are read for the colour of roofs, what covers the ground and where trees stand; no picture from them is in the files, only those readings. The look of each suburb was checked against the photos and against street photos from [OpenStreetView-5M](https://huggingface.co/datasets/osv5m/osv5m) (Mapillary, CC BY-SA 4.0), which are not in the game either.
+
 ## Credits and licences
 
-- Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. `assets/city.bin` is a derived database under the same licence.
+- Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. `assets/city.bin` and `assets/sydney/` are derived databases under the same licence.
 - Places that fill gaps in the map: [Overture Maps Foundation](https://overturemaps.org), release 2026-12-16.0, [CDLA-Permissive-2.0](https://cdla.dev/permissive-2-0/).
 - Elevation © Commonwealth of Australia (Geoscience Australia), CC BY 4.0.
 - Cars, all [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and modified (cabin moved to right-hand drive, plates replaced, parts split so the wheels steer, meshes and textures compressed). The files came from the public project `amirrezaalasti/dasauto` and still carry their author and licence:

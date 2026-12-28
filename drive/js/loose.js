@@ -16,7 +16,7 @@ export const LOOSE = {
   table: { m: 34, snap: .5, mid: .45, way: 1.5, pitch: 260, pts: [[.37, .75, 0], [-.37, .75, 0], [0, .75, .37], [0, .75, -.37], [.86, 0, .19], [.86, 0, -.19], [-.86, 0, .19], [-.86, 0, -.19]] },
   shade: { m: 30, snap: .8, mid: 1.4, way: 2.6, pitch: 0, pts: [[.26, 0, 0], [-.26, 0, 0], [0, 0, .26], [0, 0, -.26], [1.3, 2.1, 0], [-1.3, 2.1, 0], [0, 2.1, 1.3], [0, 2.1, -1.3], [0, 2.6, 0]] },
   sapling: { m: 140, snap: 5, mid: 2.6, way: 7, pitch: 0, wood: true, pts: [[0, 0, 0], [0, 3, 0], [1.6, 6, 0], [-1.6, 6, 0], [0, 6, 1.6], [0, 6, -1.6], [0, 9, 0]] },
-  tree: { fixed: true, wood: true } };
+  tree: { fixed: true, wood: true }, timber: { fixed: true, wood: true } };
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), a = V(), b = V(), c = V(), M = new THREE.Matrix4(), S = V();
 // What a blow at height y does to a free rod: the speed its centre takes on, and how fast it turns. v: speed of what hits it

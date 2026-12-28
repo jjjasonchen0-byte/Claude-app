@@ -2,9 +2,9 @@ import * as THREE from 'three';
 // Where the car may not go: the water's edge and the rim of the map. Each is a striped barrier that shows from about 55 m and
 // fades as you drive up to it, so it warns from afar and does not fill the windscreen up close.
 const RIM = 14, HIGH = 1.5;                               // the car's middle stops 14 m from the end of the data (js/player.js)
-export const shoreline = (C) => { const out = []; for (const q of C.rings('quay', 100)) for (let i = 0; i + 1 < q.length; i++) { const [ax, az] = q[i], [bx, bz] = q[i + 1]; if (C.inPlay(ax, az, RIM) || C.inPlay(bx, bz, RIM)) out.push([ax, az, bx, bz]); } return out; };
+export const shoreline = (C) => { const [X, Z, W, D] = C.play, inside = (x, z) => x > X + RIM && z > Z + RIM && x < X + W - RIM && z < Z + D - RIM, out = []; for (const q of C.rings('quay', 100)) for (let i = 0; i + 1 < q.length; i++) { const [ax, az] = q[i], [bx, bz] = q[i + 1]; if (inside(ax, az) || inside(bx, bz)) out.push([ax, az, bx, bz]); } return out; };
 export function buildBounds(C, shore) {
-  const [X0, Z0, W, D] = C.play, r = RIM - 2.45, x0 = X0 + r, z0 = Z0 + r, x1 = X0 + W - r, z1 = Z0 + D - r, pos = [], uv = [], idx = []; let run = 0;
+  const [X0, Z0, W, D] = C.play, r = 2.45, [x0, z0, x1, z1] = C.limits ? [C.limits[0] - r, C.limits[1] - r, C.limits[2] + r, C.limits[3] + r] : [X0 + RIM - r, Z0 + RIM - r, X0 + W - RIM + r, Z0 + D - RIM + r], pos = [], uv = [], idx = []; let run = 0;
   const panel = (ax, az, bx, bz, ay, by) => { const l = Math.hypot(bx - ax, bz - az), o = pos.length / 3; if (l < .01) return; pos.push(ax, ay, az, bx, by, bz, bx, by + HIGH, bz, ax, ay + HIGH, az); uv.push(run, 0, run + l, 0, run + l, 1, run, 1); idx.push(o, o + 1, o + 2, o, o + 2, o + 3); run += l; };
   const rim = [[x0, z0, x1, z0], [x1, z0, x1, z1], [x1, z1, x0, z1], [x0, z1, x0, z0]];
   for (const [ax, az, bx, bz] of rim) { const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 4), at = (i) => [ax + (bx - ax) * i / n, az + (bz - az) * i / n]; for (let i = 0; i < n; i++) { const [px, pz] = at(i), [qx, qz] = at(i + 1); panel(px, pz, qx, qz, C.ground(px, pz) + .1, C.ground(qx, qz) + .1); } }

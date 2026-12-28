@@ -2,7 +2,7 @@ import { Path } from './path.js';
 import { clamp, rng } from './data.js';
 import { MODELS, inTraffic } from './models.js';
 // Traffic, traffic lights and people on foot. Pure logic with no three.js, so tests/sim.test.mjs can run it in Node.
-const CELL = 64, key = (x, z) => Math.floor(x / CELL) * 4096 + Math.floor(z / CELL);
+export const key = (x, z) => Math.floor(x / 64) * 4096 + Math.floor(z / 64);
 export const CYCLE = [24, 3.5, 2, 20, 3.5, 2], PERIOD = CYCLE.reduce((a, b) => a + b);
 
 // ---------------------------------------------------------------- lanes, turns and lights
@@ -18,8 +18,7 @@ export class Roads {
       }
     });
     this.sides = sides; this.turns = []; this.byJ = new Map();
-    const join = (a, b, ang) => { const A = this.at(a, a.len), B = this.at(b, 0), d = Math.hypot(B.x - A.x, B.z - A.z), u = Math.abs(ang) > 2.6, h = u ? 7 : d * (.33 + .11 * Math.min(1, Math.abs(ang))), p = [], n = d < 3 && !u ? 3 : 11; for (let i = 0; i < n; i++) { const t = i / (n - 1), q = 1 - t, c0 = q * q * q, c1 = 3 * q * q * t, c2 = 3 * q * t * t, c3 = t * t * t; p.push(c0 * A.x + c1 * (A.x + A.dx * h) + c2 * (B.x - B.dx * h) + c3 * B.x, c0 * A.z + c1 * (A.z + A.dz * h) + c2 * (B.z - B.dz * h) + c3 * B.z, A.y * q + B.y * t); }
-      const P = new Path(p), len = Math.max(P.length, .1), t = { P, len, off: 0, a: 0, dir: 1, up: a.up || b.up, from: a, to: b, ang, j: a.j, v: Math.abs(ang) < .3 ? 60 : clamp(Math.sqrt(2.3 * len / Math.abs(ang)), 2.6, 60), cars: [], held: new Set(), hit: null, cls: a.cls }; a.out.push(t); this.turns.push(t); if (!this.byJ.has(a.j)) this.byJ.set(a.j, []); this.byJ.get(a.j).push(t); };
+    const join = (...a) => this.turns.push(this.join(...a));
     for (const [ei, end, eo, oe, ang] of C.turns) {
       const A = sides.get(ei * 2 + end), B = sides.get(eo * 2 + (oe ? 0 : 1)); if (!A || !B) continue;
       if (ang < -.6) join(A[0], B[0], ang); else if (ang > .6) join(A[A.length - 1], B[B.length - 1], ang); else for (let l = 0; l < A.length; l++) join(A[l], B[Math.min(l, B.length - 1)], ang);
@@ -31,6 +30,13 @@ export class Roads {
     this.shift = new Map(sj.map(([, i]) => [i, (find(i) * 17.3) % PERIOD]));
     this.spots = new Map(); for (const t of this.lanes) for (let s = 6; s < t.len - 4; s += 24) { const q = this.at(t, s), k = key(q.x, q.z); if (!this.spots.has(k)) this.spots.set(k, []); this.spots.get(k).push([t, s, q.x, q.z]); }
   }
+  // the way from the end of lane a to the start of lane b
+  join(a, b, ang) {
+    const A = this.at(a, a.len), B = this.at(b, 0), d = Math.hypot(B.x - A.x, B.z - A.z), u = Math.abs(ang) > 2.6, h = u ? 7 : d * (.33 + .11 * Math.min(1, Math.abs(ang))), p = [], n = d < 3 && !u ? 3 : 11; for (let i = 0; i < n; i++) { const t = i / (n - 1), q = 1 - t, c0 = q * q * q, c1 = 3 * q * q * t, c2 = 3 * q * t * t, c3 = t * t * t; p.push(c0 * A.x + c1 * (A.x + A.dx * h) + c2 * (B.x - B.dx * h) + c3 * B.x, c0 * A.z + c1 * (A.z + A.dz * h) + c2 * (B.z - B.dz * h) + c3 * B.z, A.y * q + B.y * t); }
+      const P = new Path(p), len = Math.max(P.length, .1), t = { P, len, off: 0, a: 0, dir: 1, up: a.up || b.up, from: a, to: b, ang, j: a.j, v: Math.abs(ang) < .3 ? 60 : clamp(Math.sqrt(2.3 * len / Math.abs(ang)), 2.6, 60), cars: [], held: new Set(), hit: null, cls: a.cls }; a.out.push(t); if (!this.byJ.has(a.j)) this.byJ.set(a.j, []); this.byJ.get(a.j).push(t); return t; }
+  part(t) { const l = this.byJ.get(t.j) || [], i = l.indexOf(t); if (i >= 0) l.splice(i, 1); if (!l.length) this.byJ.delete(t.j); }
+  // how many cars the streets round here would have: a suburb's spots say so themselves, the city has more than anyone draws
+  busy(px, pz) { let n = 0; for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) for (const s of this.spots.get(key(px + i * 64, pz + j * 64)) || []) n += s[4] ?? 9; return n * .7; }
   at(t, s, o = {}) {
     const P = t.P; P.at(clamp(t.dir ? t.a + s : P.length - t.a - s, 0, P.length), t.dir ? t.off : -t.off, o); if (!t.dir) { o.dx = -o.dx; o.dz = -o.dz; } if (!t.up) o.y = this.C.ground(o.x, o.z); return o;
   }
@@ -41,7 +47,7 @@ export class Roads {
   // which other turns through this junction cross or join this one
   crossing(t) {
     if (t.hit) return t.hit; const near = (u) => { for (let s = 0; s <= t.len; s += 1.6) { const a = t.P.at(s); for (let r = 0; r <= u.len; r += 1.6) { const b = u.P.at(r); if ((a.x - b.x) ** 2 + (a.z - b.z) ** 2 < 4.4) return true; } } return false; };
-    return t.hit = this.byJ.get(t.j).filter((u) => u.from !== t.from && near(u));
+    return t.hit = (this.byJ.get(t.j) || []).filter((u) => u.from !== t.from && near(u));
   }
 }
 
@@ -80,7 +86,8 @@ export class Traffic {
   }
   step(dt, px, pz) {
     const { roads, cars, obs } = this, out = this.o; this.honk = null;
-    if (this.first) for (let i = 0; i < this.max * 3 && cars.length < this.max; i++) this.spawn(px, pz); else if (cars.length < this.max) this.spawn(px, pz); this.first = false;
+    if (this.first || !((this.k = (this.k || 0) + 1) % 40)) this.room = roads.busy(px, pz); const max = Math.min(this.max, this.room);
+    if (this.first) for (let i = 0; i < max * 3 && cars.length < max; i++) this.spawn(px, pz); else if (cars.length < max) this.spawn(px, pz); this.first = false;
     for (let i = cars.length - 1; i >= 0; i--) {
       const v = cars[i], seg = v.seg, pd = Math.hypot(v.x - px, v.z - pz); if (pd > 330 || !v.next && v.s > seg.len - 2 || v.still > 45 && !this.sees(v.x, v.z) && pd > 60) { this.drop(v); continue; }
       if (v.body || v.wreck) { v.still = v.wreck ? v.still + dt : 0; if (v.body && v.seg.cars.includes(v)) { roads.at(seg, v.s, out); v.s = clamp(v.s + (v.body.vx * out.dx + v.body.vz * out.dz) * dt, 0, seg.len - .05); } continue; }      // crash.js moves it; its place in the lane goes along
@@ -121,11 +128,19 @@ export class Traffic {
 // ---------------------------------------------------------------- people
 export class Walkers {
   constructor(roads, { max = 80, people = 16, seed = 2 } = {}) {
-    this.roads = roads; this.max = max; this.kinds = people; this.R = rng(seed); this.list = []; this.pool = []; this.first = true; this.sees = () => false; this.ticks = [];
+    this.roads = roads; this.max = max; this.kinds = people; this.R = rng(seed); this.list = []; this.pool = []; this.first = true; this.sees = () => false; this.ticks = []; this.gaps = []; this.more = new Map();
     const { n, e } = roads.C.foot, N = this.n = n, adj = this.adj = n.map(() => []); for (const [kind, cx, ...p] of e) for (let i = 0; i + 1 < p.length; i++) { const l = Math.hypot(N[p[i]][0] - N[p[i + 1]][0], N[p[i]][1] - N[p[i + 1]][1]); if (l < .05) continue; adj[p[i]].push({ to: p[i + 1], kind, cx, l }); adj[p[i + 1]].push({ to: p[i], kind, cx, l }); }
     this.spots = new Map(); const shops = new Set(roads.C.signs.map((s) => Math.floor(s[0] / 20) * 8192 + Math.floor(s[1] / 20))); adj.forEach((a, i) => { for (const w of a) if (w.to > i && w.kind !== 1) { const [x, z] = N[i], [u, v] = N[w.to], busy = shops.has(Math.floor((x + u) / 40) * 8192 + Math.floor((z + v) / 40)), c = Math.max(1, Math.round(w.l / 9 * (w.kind === 2 ? 4 : busy ? 3 : 1))); for (let k = 0; k < c; k++) { const t = (k + .5) / c, q = key(x + (u - x) * t, z + (v - z) * t); if (!this.spots.has(q)) this.spots.set(q, []); this.spots.get(q).push([i, w, t]); } } });
     this.on = roads.C.crossings.map(() => 0); this.want = roads.C.crossings.map(() => 0);
   }
+  // the footpaths of a suburb (suburbs.js), for as long as it is loaded: places [x, z] and ways [from, to, kind, crossing, people at a time]
+  sow(name, N, E) {
+    const at = N.map((p) => { const i = this.gaps.pop() ?? this.n.length; this.n[i] = p; this.adj[i] = []; return i; }), keys = [];
+    for (const [a, b, kind, cx, m] of E) { const A = N[a], B = N[b], l = Math.hypot(A[0] - B[0], A[1] - B[1]); if (l < .05) continue; const w = { to: at[b], kind, cx, l }; this.adj[at[a]].push(w); this.adj[at[b]].push({ to: at[a], kind, cx, l }); const c = Math.ceil(m); for (let k = 0; k < c; k++) { const t = (k + .5) / c, q = key(A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t), v = [at[a], w, t, m / c]; if (!this.spots.has(q)) this.spots.set(q, []); this.spots.get(q).push(v); keys.push(q, v); } }
+    this.more.set(name, [at, keys]);
+  }
+  mow(name) { const [at, keys] = this.more.get(name) || [[], []]; this.more.delete(name); for (const i of at) { this.n[i] = this.adj[i] = null; this.gaps.push(i); } for (let i = 0; i < keys.length; i += 2) { const c = this.spots.get(keys[i]); c.splice(c.indexOf(keys[i + 1]), 1); if (!c.length) this.spots.delete(keys[i]); } }
+  busy(px, pz) { let n = 0; for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) for (const s of this.spots.get(key(px + i * 64, pz + j * 64)) || []) n += s[3] ?? 9; return n * .5; }
   spawn(px, pz) {
     const { R, n } = this, far = 125; for (let k = 0; k < 10; k++) { const a = R() * 6.283, d = 6 + Math.sqrt(R()) * (far - 6), c = this.spots.get(key(px + Math.cos(a) * d, pz + Math.sin(a) * d)); if (!c) continue; const [i, w, t] = c[R() * c.length | 0], A = n[i], B = n[w.to], x = A[0] + (B[0] - A[0]) * t, z = A[1] + (B[1] - A[1]) * t, e = Math.hypot(x - px, z - pz); if (e > far || e < 5 || !this.first && e < 75 && this.sees(x, z)) continue;
       const rev = R() < .5, p = this.pool.pop() || {}; Object.assign(p, { x, z, y: 0, from: rev ? w.to : i, w: rev ? this.adj[w.to].find((q) => q.to === i && q.cx === w.cx) || w : w, off: (R() < .75 ? -1 : 1) * (.2 + R() * (w.kind === 2 ? 3 : .75)), v: 0, pace: 1.12 + R() * .5, yaw: R() * 6.28, who: R() * this.kinds | 0, t: R() * 9, clip: 0, mix: 0, idle: R() < .05 ? 5 + R() * 20 : 0, flee: 0, fx: 0, fz: 0, road: false, wait: false, size: .94 + R() * .11, tone: R(), stuck: 0, rag: null, gone: false, wary: .1 + R() * .9 }); p.yaw = Math.atan2(n[p.w.to][0] - x, n[p.w.to][1] - z); this.list.push(p); return true; } return false;
@@ -138,7 +153,8 @@ export class Walkers {
   }
   step(dt, px, pz, cars, player) {
     const { list, n, R, on, want } = this, C = this.roads.C; if (list.length && list.every((p) => Math.hypot(p.x - px, p.z - pz) > 150)) { list.length = 0; this.first = true; }      // the player jumped to another place
-    if (this.first) for (let i = 0; i < this.max * 4 && list.length < this.max; i++) this.spawn(px, pz); else for (let i = 0; i < 2 && list.length < this.max; i++) this.spawn(px, pz); this.first = false; for (let i = 0; i < want.length; i++) { on[i] = 0; if (want[i] > 0) want[i] -= dt; }
+    if (this.first || !((this.k || 0) % 40)) this.room = this.busy(px, pz); const max = Math.min(this.max, this.room);
+    if (this.first) for (let i = 0; i < max * 4 && list.length < max; i++) this.spawn(px, pz); else for (let i = 0; i < 2 && list.length < max; i++) this.spawn(px, pz); this.first = false; for (let i = 0; i < want.length; i++) { on[i] = 0; if (want[i] > 0) want[i] -= dt; }
     this.k = (this.k || 0) + 1;
     for (let i = list.length - 1; i >= 0; i--) {
       const p = list[i], pd = Math.hypot(p.x - px, p.z - pz); if (pd > 150 || p.gone || (p.stuck > 6 || p.rag?.hurt) && pd > 30 && !this.sees(p.x, p.z)) { p.rag = null; this.drop(i); continue; }
@@ -149,7 +165,7 @@ export class Walkers {
         if (pick.kind === 1 && pick.cx !== p.w.cx && !this.may(pick.cx, cars, player)) { p.plan = pick; p.wait = true; } else { p.plan = null; p.from = p.w.to; p.w = pick; if (pick.kind !== 2 && Math.abs(p.off) > 1.1) p.off = Math.sign(p.off) * R(); if (R() < .015 && pick.kind !== 1) p.idle = 3 + R() * 9; }
       }
       A = n[p.from]; B = n[p.w.to]; const cx = (B[0] - A[0]) / p.w.l, cz = (B[1] - A[1]) / p.w.l; s = clamp((p.x - A[0]) * cx + (p.z - A[1]) * cz, 0, p.w.l); const t = Math.min(s + 1.6, p.w.l + .4); let gx = A[0] + cx * t - cz * p.off - p.x, gz = A[1] + cz * t + cx * p.off - p.z, g = Math.hypot(gx, gz) || 1; gx /= g; gz /= g;
-      p.road = C.roadDist(p.x, p.z) > 0; let pace = p.pace; if (p.w.kind === 1 && p.w.cx >= 0) { on[p.w.cx]++; const X = C.crossings[p.w.cx]; if (X[5] >= 0 && this.roads.walk(X[5], X[6]) !== 1) pace = 2.6; }
+      p.road = C.roadDist(p.x, p.z) > 0; let pace = p.pace; if (p.w.kind === 1 && p.w.cx >= 0) { on[p.w.cx]++; const X = C.crossings[p.w.cx]; if (X?.[5] >= 0 && this.roads.walk(X[5], X[6]) !== 1) pace = 2.6; }
       if (p.wait) pace = 0; if (p.idle > 0) { p.idle -= dt; pace = 0; }
       // keep a little personal space
       if ((i + this.k) % 3 === 0) { p.sx = p.sz = 0; for (const q of list) if (q !== p) { const dx = p.x - q.x, dz = p.z - q.z, d = dx * dx + dz * dz; if (d < .8 && d > 1e-4) { const k = (.9 - Math.sqrt(d)) / Math.sqrt(d); p.sx += dx * k; p.sz += dz * k; } } }

@@ -48,8 +48,10 @@ export const GROUND = [
   { name: 'Timber wharf', mu: .86, wet: .5, drag: 260, bump: .008, hiss: [-60, 1.7] },
   { name: 'Bare earth', mu: .58, wet: .42, drag: 1150, bump: .015, hiss: [420, 1.3], soft: true }];
 const cellOf = (C, x, z) => { const i = Math.floor((x - C.play[0]) / C.map[2]), j = Math.floor((z - C.play[1]) / C.map[2]); return i < 0 || j < 0 || i >= C.map[0] || j >= C.map[1] ? -1 : j * C.map[0] + i; };
-export const surface = (C, x, z) => { if (C.roadDist(x, z) > -.3) return 0; const c = cellOf(C, x, z); return C.bare?.[c] === 2 ? 8 : C.bare?.[c] === 3 ? 4 : C.A.green[c] ? 3 : C.A.kind?.[c] ?? 1; };
-export const soft = (C, x, z) => { if (C.roadDist(x, z) >= -1.2) return false; const c = cellOf(C, x, z); return C.A.green[c] > 0 || C.bare?.[c] === 2; };
+const layer = (C, x, z) => { const c = cellOf(C, x, z); return c < 0 && C.region ? C.region.kind(x, z) : C.bare?.[c] === 2 ? 8 : C.bare?.[c] === 3 ? 4 : C.A.green[c] ? 3 : C.A.kind?.[c] ?? 1; };
+export const surface = (C, x, z) => C.roadDist(x, z) > -.3 ? 0 : layer(C, x, z);
+export const turf = (C, x, z) => { const c = cellOf(C, x, z); if (c < 0) return !!C.region && [3, 8].includes(C.region.kind(x, z)); return C.A.green[c] > 0 || C.bare?.[c] === 2; };      // grass or bare earth
+export const soft = (C, x, z) => C.roadDist(x, z) < -1.2 && turf(C, x, z);
 function buildMaps(C) {
   const { bb, bp, kerbs, quay, gv, gi, gt } = C.A, [X0, Z0] = C.play, [w, h, cell] = C.map, n = w * h, X = [];
   const fill = (rings, f) => {                                       // even-odd scanline fill at cell centres
