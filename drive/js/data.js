@@ -1,4 +1,5 @@
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { readFronts } from './frontage.js';
 // Loads assets/city.bin. Metres: x east, z south, y up. Format notes: tools/city.py
 const TYPES = { i2: Int16Array, u1: Uint8Array, u2: Uint16Array, i4: Int32Array };
 
@@ -99,6 +100,7 @@ export function makeCity(C, bin) {
   const rd = grid(A.roadDist, X0, Z0, ...C.map, .5, 1 / 16);
   C.roadDist = (x, z) => rd(x, z) - 8;                             // + inside the road, − outside (metres)
   C.topAt = grid(A.top, X0, Z0, ...C.map, .5, .1);
+  readFronts(C);
   C.cover8 = (x, z) => { const i = (x - WX) / 8 | 0, j = (z - WZ) / 8 | 0; return x < WX || z < WZ || i >= C.cover[0] || j >= C.cover[1] ? 0 : A.cover[j * C.cover[0] + i]; };
   return C;
 }

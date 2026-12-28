@@ -5,8 +5,9 @@ import { material } from './gpu.js';
 export async function loadStreet(load, C, most) {
   const [text, webp] = await Promise.all([load('assets/street/walls.json'), load('assets/street/walls.webp')]), info = JSON.parse(new TextDecoder().decode(text)), [w, h] = info.size, k = Math.min(1, most / w);
   const pic = await createImageBitmap(new Blob([webp], { type: 'image/webp' }), { resizeWidth: w * k, resizeHeight: h * k, resizeQuality: 'high' });
-  // the photo already shows the shop's own name
-  C.signs = C.signs.filter(([x, z]) => !info.walls.some(([ax, az, bx, bz]) => { const l = Math.hypot(bx - ax, bz - az), t = ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / l; return t > -.5 && t < l + .5 && Math.abs((x - ax) * (bz - az) - (z - az) * (bx - ax)) / l < 1; }));
+  // the photo already shows the shops, their names and awnings
+  for (const e of C.fronts.values()) for (const f of e.values()) { const x = f.ax + f.dx * f.l / 2, z = f.az + f.dz * f.l / 2; f.photo = info.walls.some(([ax, az, bx, bz]) => { const l = Math.hypot(bx - ax, bz - az), t = ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / l; return t > -.5 && t < l + .5 && Math.abs((x - ax) * (bz - az) - (z - az) * (bx - ax)) / l < 1; }); }
+  C.signs = C.signs.filter((s) => !s[6].photo);
   return Object.assign(info, { pic });
 }
 

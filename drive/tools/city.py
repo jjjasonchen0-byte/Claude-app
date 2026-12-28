@@ -1,10 +1,10 @@
 """OpenStreetMap + LiDAR terrain -> city.{json,bin}, which pack.mjs turns into drive/assets/city.bin
 
-  python3 city.py <folder with b,r,l,p,w,x.json from Overpass> <dem5.npz> <out folder>
+  python3 city.py <folder with b,r,l,p,w,x.json from Overpass and places.json from places.py> <dem5.npz> <out folder>
   node pack.mjs <out folder> ../assets/city.bin
 
 Everything is in metres about ORIGIN: x east, z south, y up (Australian Height Datum).
-  OSM data © OpenStreetMap contributors, ODbL.  Terrain © Geoscience Australia, CC BY 4.0.
+  OSM data © OpenStreetMap contributors, ODbL.  Places © Overture Maps Foundation, CDLA-Permissive-2.0.  Terrain © Geoscience Australia, CC BY 4.0.
 """
 import json, math, os, re, sys, time, hashlib
 from collections import defaultdict
@@ -18,7 +18,7 @@ from scipy.linalg import solve_banded
 from pyproj import Transformer
 from PIL import Image, ImageDraw
 import mapbox_earcut as earcut
-import stations
+import fronts, stations
 
 OSM, DEM, OUT = sys.argv[1:4]
 T0 = time.time()
@@ -775,7 +775,7 @@ ptree = STRtree([p[2] for p in parts])
 KNOWN = {'Chifley Tower': 244, 'Citigroup Centre': 243, 'Deutsche Bank Place': 240, 'Greenland Centre': 237, 'Salesforce Tower': 263, 'Governor Phillip Tower': 227, 'Governor Macquarie Tower': 145, 'Aurora Place': 219,
          'MLC Centre': 228, '25 Martin Place': 228, 'World Tower': 230, 'Australia Square': 170, 'Grosvenor Place': 180, 'Quay Quarter Tower': 216, 'International Towers': 200, 'Suncorp Place': 193, 'AMP Building': 117, 'Gateway': 160,
          'Quay West': 138, '1 Bligh': 139, 'Ernst': 222, 'Latitude': 222, 'ANZ Tower': 195, '161 Castlereagh': 195, 'Lumiere': 151, 'Meriton Suites Kent': 150, 'Sydney Place': 263, 'One Barangaroo': 271, 'Crown Towers': 271}
-bl, whole = [], []
+bl, whole, podiums = [], [], []
 def height(t, a, part):
     n = t.get('name', '')
     for k, v in KNOWN.items():
@@ -801,20 +801,6 @@ def style(t, h, a, e):
     if h > 38: return 1 if r < .55 else 0 if r < .85 else 5
     if h > 14: return 4 if r < .32 else 1 if r < .58 else 3 if r < .82 else 2
     return 4 if r < .5 else 3 if r < .85 else 2
-for e, t, a in items:
-    if a.representative_point().within(skip_zone) or not a.intersects(PLAY): continue
-    k = [parts[i] for i in ptree.query(a, predicate='intersects') if parts[i][2].representative_point().within(a)]
-    if k and sum(p[2].area for p in k) > a.area * .55 and 'building:part' not in t: whole.append(a); continue
-    bl.append([e, t, a, height(t, a, 0)])
-for e, t, a in parts:
-    if a.representative_point().within(skip_zone) or t.get('name') == 'Sydney Tower' or not a.intersects(PLAY) or t.get('building:part') in ('no', 'steps') or (num(t.get('height'), 0) > 70 and a.distance(tower) < 12): continue
-    bl.append([e, t, a, height(t, a, 1)])
-known_h = [(b[2].centroid.coords[0], b[3]) for b in bl if b[3]]
-kt = STRtree([Point(c) for c, _ in known_h])
-for b in bl:
-    if b[3] is None:
-        near = [known_h[i][1] for i in kt.query(b[2].centroid.buffer(70))]
-        b[3] = min(24, max(4, (float(np.median(near)) if near else 8) * (.7 + .4 * h01(b[0]['id'])))) if b[2].area > 60 else 4
 COL = {'peru': (196, 152, 108), 'gold': (214, 170, 80), 'white': (232, 232, 228), 'grey': (150, 150, 150), 'black': (40, 40, 42), 'beige': (222, 210, 184), 'orange': (206, 130, 70), 'brown': (120, 84, 60), 'red': (150, 62, 50), 'lightskyblue': (150, 196, 230), 'saddlebrown': (120, 80, 50), 'lightgray': (205, 205, 205)}
 def colour(s):
     if not s: return 0
@@ -844,6 +830,28 @@ def look(name):
     if not v: return None
     fr = lambda x: x - math.floor(x)
     return *v[:3], min(range(1, 256), key=lambda i: sum((fr(i / 255 * m) - w) ** 2 for m, w in zip((7.31, 13.7, 29.3), v[3:])))
+for e, t, a in items:
+    if a.representative_point().within(skip_zone) or not a.intersects(PLAY): continue
+    k = [parts[i] for i in ptree.query(a, predicate='intersects') if parts[i][2].representative_point().within(a)]
+    if k and sum(p[2].area for p in k) > a.area * .55 and 'building:part' not in t:
+        whole.append(a)
+        # what the parts leave open inside the outline is the podium, whose height is the outline's own when that is not the tower's
+        lv, ht = num(t.get('building:levels'), 0), num(t.get('height'), 0); h = lv * 3.9 + 1 if 0 < lv <= 12 else ht if 0 < ht < 35 else min([12] + [q for p in k if not num(p[1].get('min_height'), num(p[1].get('building:min_level'), 0)) and (q := height(p[1], p[2], 1))])
+        glass = {} if t.get('building') not in ('office', 'commercial', 'retail', 'mixed', 'yes') or look(t.get('name', '')) else {'building:material': t.get('building:material') or 'glass'}
+        for p in [] if 'Bligh' in t.get('name', '') else polys(a.difference(unary_union([p[2] for p in k])).buffer(-1.2, join_style='mitre').buffer(1.2, join_style='mitre')):      # 1 Bligh Street stands over open steps
+            if p.area > 30: bl.append([e, {**t, **glass, 'height': h}, p, h]); podiums.append(p.area)
+        continue
+    bl.append([e, t, a, height(t, a, 0)])
+for e, t, a in parts:
+    if a.representative_point().within(skip_zone) or t.get('name') == 'Sydney Tower' or not a.intersects(PLAY) or t.get('building:part') in ('no', 'steps') or (num(t.get('height'), 0) > 70 and a.distance(tower) < 12): continue
+    bl.append([e, t, a, height(t, a, 1)])
+log('podiums', len(podiums), 'm2', round(sum(podiums)))
+known_h = [(b[2].centroid.coords[0], b[3]) for b in bl if b[3]]
+kt = STRtree([Point(c) for c, _ in known_h])
+for b in bl:
+    if b[3] is None:
+        near = [known_h[i][1] for i in kt.query(b[2].centroid.buffer(70))]
+        b[3] = min(24, max(4, (float(np.median(near)) if near else 8) * (.7 + .4 * h01(b[0]['id'])))) if b[2].area > 60 else 4
 ROOF = {'flat': 0, 'gabled': 1, 'hipped': 1, 'pyramidal': 2, 'dome': 3, 'round': 3, 'spherical': 3, 'skillion': 0, 'saltbox': 1}
 def ty(t):           # a light rail track with its heights
     if t.up: return [(*V[i], float(Zv[i])) for i in t.seq]
@@ -852,7 +860,7 @@ tramY = stations.heights([ty(t) for t in tracks]); trainY = stations.heights([[(
 all_track = unary_union([t.line for t in tracks] + [LineString(l) for l in rail_lines] + [o.line for o in heavy])
 bb, bp = [], []     # per-building records, and ring points
 solid, solid_top, roofs, raised = [], [], [], []
-walls = []          # (ax, az, bx, bz, building) for awnings and signs
+walls, info = [], {}      # every ground-floor wall, and what its building is, for fronts.py
 named = [i for i in items if i[1].get('name')]; nt = STRtree([i[2] for i in named]); seen_looks = defaultdict(int)
 blt = STRtree([b[2] for b in bl]); base_of = lambda t: num(t.get('min_height'), num(t.get('building:min_level'), 0) * 3.6); down = []
 for k, (e, t, a, h) in enumerate(bl):      # parts that begin in mid-air
@@ -887,55 +895,25 @@ for e, t, a, h in sorted(bl, key=lambda b: b[3]):
             for x, z in q: bp.append(round((x - X0 + 300) * 12)); bp.append(round((z - Z0 + 300) * 12))
         if mh < 3 and st != 9: solid.append(p); solid_top.append((p, top))
         if st == 9: roofs.append((p, float(np.median(gh)) + mh, bool(re.search('Central', next((tags(named[j][0])['name'] for j in nt.query(p.buffer(1), predicate='intersects')), '')))))
-        if mh < 1 and h > 5 and st not in (6, 9):
-            for q, r in zip(p.exterior.coords, p.exterior.coords[1:]):
-                if math.dist(q, r) > 3.5: walls.append((q, r, i, st, h))
+        if mh < 1 and h > 2.8 and st != 9:
+            name = own or next((tags(named[j][0])['name'] for j in nt.query(a.representative_point(), predicate='within')), ''); info[i] = dict(id=e['id'], use=t.get('building') or t.get('building:part') or '', name=name, stone=bool(HER.search(name)) and not re.search('Queen Victoria|Strand|State Theatre|Paddy|Terminal', name))
+            walls += [(q, r, i, st, h, k) for k, (q, r) in enumerate(zip(p.exterior.coords, p.exterior.coords[1:]))]
 print(sorted([(round(b[3]), tags(b[0]).get('name', '?')[:24]) for b in bl], reverse=True)[:26])
 log('known looks', sum(seen_looks.values()), 'pieces', sorted(k for k, v in seen_looks.items() if v))
 log('buildings', len(bb), 'points', len(bp) // 2, 'tallest', max(b[4] for b in bb) / 10)
 
-# ------------------------------------------------------------------ awnings and shop signs
-pj = json.load(open(f'{OSM}/p.json'))['elements']; pois = []
-for e in pj:
-    c = e.get('center', e); t = tags(e)
-    if 'lat' not in c or num(t.get('level'), 0) not in (0, None) or t.get('indoor') == 'yes': continue
-    n = t.get('name:en') if re.search(r'[^\x00-\u024f]', t['name']) and t.get('name:en') else t['name']
-    n = re.sub(r'[^\x20-\u024f’–]', '', n).strip()
-    if 2 < len(n) < 27: pois.append((*xy(c['lon'], c['lat']), n, 0 if 'shop' in t else 1 if t.get('amenity') in ('restaurant', 'cafe', 'bar', 'pub', 'fast_food') else 2))
-wl_ = [LineString([w[0], w[1]]) for w in walls]; wt = STRtree(wl_)
-sd_in = surf.buffer(9); shapely.prepare(sd_in); shapely.prepare(mall)
-solid_t = STRtree(solid)
-front = {}
-for k, w in enumerate(walls):
-    (ax, az), (bx, bz) = w[0], w[1]; l = math.dist(w[0], w[1]); nx, nz = (bz - az) / l, -(bx - ax) / l   # outward (ring is counter-clockwise in x/z)
-    m = ((ax + bx) / 2, (az + bz) / 2); q = (m[0] + nx * 3, m[1] + nz * 3)
-    if not (shapely.contains_xy(sd_in, *q) or mall.distance(Point(q)) < 1): continue
-    if len(solid_t.query(Point(q), predicate='within')): continue
-    front[k] = (nx, nz)
-fk = list(front); ft = STRtree([wl_[k] for k in fk])
-signs, busy = [], defaultdict(int)
-for x, z, n, k in pois:
-    p = Point(x, z); c = min(((wl_[fk[i]].distance(p), fk[i]) for i in ft.query(p.buffer(22))), default=None)
-    if not c: continue
-    w = c[1]; s = wl_[w].project(p); L = wl_[w].length
-    width = min(6, L * .8, 1.2 + len(n) * .34); s = min(max(s, width / 2 + .2), L - width / 2 - .2)
-    if any(abs(s - o) < (width + ow) / 2 + .3 for o, ow in [v for v in (busy.get(w) or [])]): continue
-    if not isinstance(busy.get(w), list): busy[w] = []
-    busy[w].append((s, width)); q = wl_[w].interpolate(s); nx, nz = front[w]
-    signs.append([round(q.x, 2), round(q.y, 2), round(math.atan2(nx, nz), 3), round(width, 1), k, n, w])
-awn = []
-retail = STRtree([Point(s[0], s[1]) for s in signs])
-for w in fk:
-    q, r, i, st, h = walls[w]; l = math.dist(q, r)
-    if l < 5 or h < 6: continue
-    near = len(retail.query(wl_[w].buffer(18)))
-    if near < 1 and h01(w) > .12 or st == 2 and h01(i) < .35: continue
-    awn.append([round(v, 2) for v in (*q, *r)] + [i])
-aw = {fk_: 1 for fk_ in ()}
-aset = {(a[0], a[1], a[2], a[3]) for a in awn}
-for s in signs:
-    q, r = walls[s[6]][:2]; s[6] = 1 if tuple(round(v, 2) for v in (*q, *r)) in aset else 0
-log('awnings', len(awn), 'signs', len(signs), signs[:3])
+# ------------------------------------------------------------------ shops, lobbies, arcades and garage doors at street level
+at_grade = lambda t: not num(t.get('layer'), 0) and not num(t.get('level'), 0) and t.get('tunnel') in (None, 'no', 'building_passage')
+streets = [(t.get('name', ''), LineString([rn[n] for n in w['nodes'] if n in rn]), t['highway']) for w in rw.values() if len(w['nodes']) > 1 and (t := tags(w)).get('highway') in ('primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'living_street', 'pedestrian', 'service', 'trunk', 'primary_link', 'busway') and at_grade(t)]
+ways_in = [(*rn[e['id']], 'car' if t.get('amenity') == 'parking_entrance' or t.get('entrance') == 'garage' or t.get('door') == 'overhead' else 'main' if t['entrance'] == 'main' else 'door') for e in rtn if (t := tags(e)).get('amenity') == 'parking_entrance' or t.get('entrance') not in (None, 'emergency', 'no') and not num(t.get('level'), 0)]
+so = STRtree(solid)
+for w in rw.values():
+    t = tags(w); kind = 'car' if t.get('highway') == 'service' else 'arcade' if t.get('highway') in ('footway', 'corridor', 'pedestrian', 'path') and (t.get('indoor') in ('yes', 'corridor') or t.get('covered') == 'yes' or t.get('tunnel') == 'building_passage') else None
+    if not kind or not at_grade(t) or len(w['nodes']) < 2: continue
+    line = LineString([rn[n] for n in w['nodes'] if n in rn])
+    for j in so.query(line, predicate='intersects'):
+        x = line.intersection(solid[j].exterior); ways_in += [(*q.coords[0], kind) for q in getattr(x, 'geoms', [x]) if q.geom_type == 'Point']
+front = fronts.build((f'{OSM}/p.json', f'{OSM}/places.json'), dict(xy=xy, hgt=hgt, num=num, log=log, walls=walls, info=info, mall=mall, surf=surf, solid=solid, roads=streets, ways_in=ways_in))
 
 # ------------------------------------------------------------------ trees, lamps, parked cars, stops
 def poisson(geom, r, seed):
@@ -1079,6 +1057,6 @@ marks = dict(opera=where('', OPERA), tower=where('', tower), qvb=where('Queen Vi
 opera_ring = [round(v, 1) for p in max(polys(OPERA), key=lambda p: p.area).simplify(.5).exterior.coords for v in p]
 json.dump(dict(origin=[LON0, LAT0, KX, KY], play=[X0, Z0, NX, NZ], wide=[WX0, WZ0, WNX, WNZ], hgrid=[HW, HH, HC], wgrid=[WW, WH, WC], map=[MW, MH, MC], cover=[WNX // 8, WNZ // 8], tile=TILE,
                layers=[l[0] for l in layers], arrays=arrays, names=names, edges=edges, turns=turns, junctions=junctions, phases=phases, crossings=xs, decks=decks, foot=dict(n=pv, e=pe),
-               awnings=awn, signs=signs, lamps=lamp_out, stops=stops_, trams=tr, built=built, marks=marks, opera=opera_ring), open(f'{OUT}/city.json', 'w'), separators=(',', ':'))
+               fronts=front, lamps=lamp_out, stops=stops_, trams=tr, built=built, marks=marks, opera=opera_ring), open(f'{OUT}/city.json', 'w'), separators=(',', ':'))
 open(f'{OUT}/city.bin', 'wb').write(blob)     # raw; tools/pack.mjs makes the file the page loads
 log('wrote', len(blob) / 1e6, 'MB'); print({k: v[1] for k, v in arrays.items()})
