@@ -1,5 +1,5 @@
 import { Path } from './path.js';
-import { clamp, rng } from './data.js';
+import { clamp, rng, stand } from './data.js';
 import { MODELS, inTraffic } from './models.js';
 // Traffic, traffic lights and people on foot. Pure logic with no three.js, so tests/sim.test.mjs can run it in Node.
 export const key = (x, z) => Math.floor(x / 64) * 4096 + Math.floor(z / 64);
@@ -188,7 +188,7 @@ export class Walkers {
       if (p.flee > 0) { p.flee -= dt; vx = p.fx * 4.8; vz = p.fz * 4.8; p.idle = 0; }
       const k = Math.min(1, dt * (p.flee > 0 ? 14 : 6)); p.vx = (p.vx || 0) + (vx - (p.vx || 0)) * k; p.vz = (p.vz || 0) + (vz - (p.vz || 0)) * k; p.x += p.vx * dt; p.z += p.vz * dt; p.v = Math.hypot(p.vx, p.vz); p.stuck = p.v < .2 && !p.wait && p.idle <= 0 ? p.stuck + dt : 0;
       if (p.v > .25) { let d = Math.atan2(p.vx, p.vz) - p.yaw; d -= Math.round(d / 6.28319) * 6.28319; p.yaw += d * Math.min(1, dt * 8); }
-      const kerb = C.roadDist(p.x, p.z); p.y += (Math.max(C.step(p.x, p.z), C.ground(p.x, p.z) + .15 * clamp(.5 - kerb * 2, 0, 1)) - p.y) * (p.y ? Math.min(1, dt * 14) : 1);
+      p.y += (Math.max(C.step(p.x, p.z), stand(C, p.x, p.z)) - p.y) * (p.y ? Math.min(1, dt * 14) : 1);
       const clip = p.v > 2.2 ? 2 : p.v > .3 ? 0 : 1; if (clip !== p.clip) { p.was = p.clip; p.wt = p.t; p.clip = clip; p.mix = 1; if (clip === 1) p.t = p.tone * 9; } p.mix = Math.max(0, p.mix - dt * 5); p.t += dt * (clip === 0 ? p.v / 1.13 : clip === 2 ? p.v / 2.83 : 1);
     }
   }

@@ -59,11 +59,15 @@ const MAP = /* glsl */`
   if(roof){
     vec4 n = texture2D(cNoise, vW.xz/17.), s = texture2D(cStone, vW.xz/1.3);
     if(st == 6 || vF.z > .5){ // pitched: terracotta tiles, slate or corrugated iron
-      float along = dot(vW, normalize(vec3(-N0.z, 0., N0.x) + 1e-4)), c = vW.y*1.9; vec3 k = s2 < .55 ? vec3(.33,.12,.06) : s2 < .8 ? vec3(.085,.09,.10) : vec3(.36,.38,.38); if(vC.a > .5) k = base;
+      float along = dot(vW, normalize(vec3(-N0.z, 0., N0.x) + 1e-4)), c = vW.y*1.9; vec3 k = s2 < .55 ? vec3(.33,.12,.06) : s2 < .8 ? vec3(.085,.09,.10) : vec3(.36,.38,.38); if(vC.a > .5) k = pow(base, vec3(1.05))*.72;
       float w = s2 < .8 ? .24 : .11, f = fract(along/w), lod = clamp(1.6 - pxm/w*2., 0., 1.); tilt.x = cos(f*6.283)*.35*lod; alb = k*(.65 + .5*s.b)*(.8 + .4*n.r)*(1. - (s2 < .8 ? .35*smoothstep(.12, 0., fract(c/.34))*clamp(1.5 - pxm*5., 0., 1.) : 0.)); rough = s2 < .55 ? .85 : .5; }
     else { alb = mix(vec3(.21,.205,.195), vec3(.34,.33,.31), s3)*(.6 + .6*n.r)*(.7 + .6*s.b); vec2 g = abs(fract(vW.xz/3.) - .5); alb *= 1. - .25*smoothstep(.47, .5, max(g.x, g.y))*near; }
     #ifdef SUBURB
     if(vF.z < .5 && st != 9){ alb = base*(.72 + .3*n.r)*(.75 + .5*s.b); if(st == 7){ float f = fract(dot(vW.xz, normalize(vec2(.96 + s2*.2, s3 - .5)))/.7); tilt.x = (smoothstep(0., .1, f) - smoothstep(.1, .2, f))*.8*clamp(1.5 - pxm*7., 0., 1.); alb *= 1. - .12*step(.93, h11(floor(vW.x/9.) + floor(vW.z/7.)*3.)); rough = .55; } }
+    if(st == 13){ // solar panels: dark cells, thin silver lines, aluminium round each sheet of glass
+      vec2 q = vF.xy, cell = abs(fract(q/vec2(1.02, 1.7) + .5) - .5)*vec2(1.02, 1.7), bus = abs(fract(q/.157) - .5)*.157; float frame1 = 1. - smoothstep(.018, .022 + max(fw.x, fw.y), min(min(cell.x, cell.y), min(min(q.x, vF.z - q.x), min(q.y, vF.w - q.y)))), wire = 1. - smoothstep(.002, .004 + max(fw.x, fw.y), min(bus.x, bus.y)); alb = mix(vec3(.010,.014,.030), vec3(.16,.17,.19), wire*.25*clamp(.02/pxm, 0., 1.)); alb = mix(alb, vec3(.42), frame1*clamp(.05/pxm, .25, 1.)); rough = mix(.09, .4, frame1); tilt = vec2(0.); }
+    else if(st == 14){ // a pool: tiles seen through moving water
+      vec2 w = texture2D(cNoise, vW.xz/3.1 + cTime*.02).rg + texture2D(cNoise, vW.zx/2.3 - cTime*.027).gb - 1.; float edge = min(min(vF.x, vF.z - vF.x), min(vF.y, vF.w - vF.y)); alb = mix(vec3(.10,.40,.46), vec3(.03,.24,.32), smoothstep(.2, 1.8, edge))*(.9 + .5*smoothstep(.12, .0, abs(w.x + w.y))); tilt = w*.16; rough = .06; }
     #endif
     #ifdef ROOFS
     if(st != 9){ vec3 a = pow(texture2D(cRoof, (vW.xz - cPlay.xy)/cPlay.zw).rgb, vec3(2.2)); alb = a*(.62 + .5*s.b)*(st == 6 || vF.z > .5 ? 1. : .85 + .3*n.r); tilt += (s.rg - .5)*.3*near; }      // the real roof, with grit up close that the photo is too coarse for
@@ -87,7 +91,7 @@ const MAP = /* glsl */`
     float kind = floor(sd*255. + .5), u = vF.x, v = vF.y; vec4 n = texture2D(cNoise, vec2(u, v)/3.7 + vW.zx/31.), t = texture2D(cStone, vec2(u, v)/1.7);
     if(kind < 1.5){ float b = u/.105, f = fract(b), id = h11(floor(b) + floor(vW.x*.1)); alb = mix(base, vec3(dot(base, vec3(.4))), .55)*(.55 + .7*id)*(.55 + .75*texture2D(cStone, vec2(u*1.9, v*.16)).b)*mix(.8, 1., smoothstep(0., .5, v)); alb *= 1. - .75*smoothstep(.07, .0, min(f, 1. - f))*clamp(.05/pxm, 0., 1.); rough = .92; }
     else if(kind < 2.5){ float f = fract(u/.2), post = step(abs(fract(u/2.4 + .5) - .5)*2.4, .035); alb = base*(.85 + .2*n.r)*mix(.72, 1., smoothstep(0., .35, v)); tilt.x = (smoothstep(.1, .25, f) - smoothstep(.6, .75, f) - .5)*.55*clamp(.05/pxm, 0., 1.)*(1. - post); alb *= 1. - .2*post; rough = .5; }
-    else { float f = abs(fract(u/.12) - .5)*.12, rail = max(step(abs(v - .12), .025), step(abs(v - .88), .03)), bar = 1. - smoothstep(.012, .014 + fw.x, f), a = max(mix(bar, .3, smoothstep(.02, .08, pxm)), max(rail, step(abs(fract(u/2.4 + .5) - .5)*2.4, .03))); if(a < h21(gl_FragCoord.xy)) discard; alb = base; rough = .5; } }
+    else { float P = .12*exp2(ceil(max(0., log2(fw.x*36.)))), rail = max(step(abs(v - .12), .025), step(abs(v - .88), .03)), bar = step(abs(fract(u/P) - .5), .11); if(max(bar, max(rail, step(abs(fract(u/2.4 + .5) - .5)*2.4, .03))) < .5) discard; alb = base; rough = .5; } }      // far off, fewer and wider bars: never thinner than a pixel
   #endif
   else {
     float u = vF.x, v = vF.y, Ln = vF.z, H = vF.w;

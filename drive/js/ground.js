@@ -15,21 +15,23 @@ const PAVE = /* glsl */`
 vec3 units(vec2 p, vec2 s, float bond){ p /= s; float r = floor(p.y); p.x += bond*r; vec2 i = floor(p), f = fract(p); vec2 e = min(f, 1.-f)*s; return vec3(e, h21(vec2(i.x, r)+.5)); }
 float joint(vec2 e, float w, float px){ float d = min(e.x, e.y); return (1. - smoothstep(w, w + max(px, .004), d))*clamp(w*2.5/max(px, .001), 0., 1.); }
 `;
+// what a spot beside a suburban street is: road, kerb, paving, car park, or lawn with how dry, bare and sandy it is
+export const LOT = /* glsl */`
+    vec2 q = (texture2D(cNoise, P/5.3).rg - .5)*.22 + (texture2D(cNoise, P/41.).gr - .5)*.3; vec4 y = vY; float inner = -3.25, big = step(.8, vC); // big: a main road
+    if(rd > .02) L = 0; else if(rd > -.16) L = 5;
+    else if(rd > inner && y.x + q.x*.5 > .66 && big > .5) L = 1;
+    else {
+      float shy = rd > inner ? .45 : 1.;     // the verge is grass even where the lot behind it is not
+      if(y.y*shy + q.y*.4 > .5){ L = 0; lot = true; rd = 5.; } else if(y.x*shy + q.y*.4 > .6) L = 4; else { L = 3; sand = smoothstep(.45, .6, y.w + q.x); dry = smoothstep(.1, 1., y.z*shy + q.x*1.2); bare = smoothstep(.6, 1.5, y.z*shy + q.y*1.6); wild = smoothstep(.1, .2, y.x*y.z*(rd > inner ? .6 : 1.) + q.y*.15); dry *= 1. - wild; bare *= 1. - .6*wild; }
+    }
+`;
 const FRAG = /* glsl */`
   vec3 W = vW, gn = normalize(vN); vec2 P = W.xz; int L = int(vL + .5); float px = max(length(dFdx(W)), length(dFdy(W)));
   vec2 cu = cityUV(P); vec4 M = texture2D(cMap, cu); float rd = M.a*15.9375 - 8.; if(L >= 10 && L < 13) rd = 5.;
   #ifdef YARD
-  float bare = 0., soil = 0., dry = 0., sand = 0.; bool lot = false;
+  float bare = 0., soil = 0., dry = 0., sand = 0., wild = 0.; bool lot = false;
   if(L == 13){
-    vec2 q = (texture2D(cNoise, P/5.3).rg - .5)*.22 + (texture2D(cNoise, P/41.).gr - .5)*.3; vec4 y = vY; float inner = -3.25, big = step(.8, vC), way = step(.2, vC); // big: a main road, way: anything but a motorway
-    if(rd > .02) L = 0; else if(rd > -.16) L = 5;
-    else if(way > .5 && rd > inner && rd < (big > .5 ? -1.55 : -1.9)) L = y.x + q.x > .8 && big > .5 ? 1 : 4;
-    else if(rd > inner && y.x + q.x*.5 > .66 && big > .5) L = 1;
-    else {
-      float shy = rd > inner ? .45 : 1.;     // the verge is grass even where the lot behind it is not
-      if(y.y*shy + q.y*.4 > .5){ L = 0; lot = true; rd = 5.; } else if(y.x*shy + q.y*.4 > .6) L = 4; else { L = 3; sand = smoothstep(.45, .6, y.w + q.x); dry = smoothstep(.1, 1., y.z + q.x*1.2); bare = smoothstep(.6, 1.5, y.z + q.y*1.6); }
-    }
-  }
+${LOT}  }
   #endif
   #ifdef AERIAL
   vec4 air = aerial(P); float bare = 0., soil = 0.; { float ragged = (texture2D(cNoise, P/3.1).r - .5)*.3; if(L == 3){ if(air.a > .82) L = 4; else bare = smoothstep(.29, .21, air.a + ragged); } else if((L == 1 || L == 2 || L == 4) && air.a + ragged*.4 > .82) L = 3; }
@@ -133,14 +135,15 @@ const FRAG = /* glsl */`
     dirt = max(dirt, bare); soil = dirt;
     #endif
     #ifdef YARD
-    dirt = max(dirt*.75, max(bare, sand));
+    dirt = max(dirt*.35, max(bare, sand));
     #endif
     vec3 g = mix(vec3(.045,.082,.016), vec3(.115,.145,.034), n1.r*.7 + n2.b*.35)*(.45 + 1.15*mix(a.b, b.b, .4)); vec3 d = vec3(.19,.135,.082)*(.5 + texture2D(cStone, P/.9).b);
     #ifdef PHOTO
     if(dirt > .01){ vec3 t = gTint; photo(10., P/2.35); d = vec3(.13,.095,.06)*gTint; g *= t; gTint = vec3(1.); } else { g *= gTint; gTint = vec3(1.); }
     #endif
     #ifdef YARD
-    g = mix(g*vec3(.95,.86,1.25), vec3(dot(g, vec3(.5)))*vec3(1.75,1.32,.62), dry*.8 + .3*smoothstep(.45, .7, n1.g)); d = mix(d, vec3(.46,.37,.235)*(.75 + .5*n2.r), sand);      // summer-dry lawns; sand at the beaches
+    g = mix(g*vec3(.95,.86,1.25), vec3(dot(g, vec3(.5)))*vec3(1.44,1.32,.64), dry*.8 + .3*smoothstep(.45, .7, n1.g)); d = mix(d, vec3(.46,.37,.235)*(.75 + .5*n2.r), sand);      // summer-dry lawns; sand at the beaches
+    g = mix(g, mix(vec3(.056,.042,.028)*(.45 + 1.1*b.b), g*vec3(.42,.5,.42), smoothstep(.38, .62, n1.r*.6 + n2.g*.4)), wild);      // the bush: fallen leaves and bark, with green coming up in between
     #endif
     alb = mix(g, d, dirt); bump = (a.rg - .5)*1.3*detail + (b.rg - .5)*.5; ao = mix(.6 + .5*h, 1., dirt)*(1. - .4*press); alb = mix(alb, mix(vec3(.030,.021,.013), vec3(.115,.080,.050), smoothstep(-.95, -.3, tr.r))*(.7 + .6*n2.r), press*.85); rough = .95 - .25*press; bump *= 1. - .8*press;
     // between standing blades (grass.js) it is dark; where they end, the painted grass takes over

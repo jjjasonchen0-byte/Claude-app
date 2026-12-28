@@ -51,6 +51,8 @@ const cellOf = (C, x, z) => { const i = Math.floor((x - C.play[0]) / C.map[2]), 
 const layer = (C, x, z) => { const c = cellOf(C, x, z); return c < 0 && C.region ? C.region.kind(x, z) : C.bare?.[c] === 2 ? 8 : C.bare?.[c] === 3 ? 4 : C.A.green[c] ? 3 : C.A.kind?.[c] ?? 1; };
 export const surface = (C, x, z) => C.roadDist(x, z) > -.3 ? 0 : layer(C, x, z);
 export const turf = (C, x, z) => { const c = cellOf(C, x, z); if (c < 0) return !!C.region && [3, 8].includes(C.region.kind(x, z)); return C.A.green[c] > 0 || C.bare?.[c] === 2; };      // grass or bare earth
+// the height a foot or a wheel stands at: up the kerb, over half a metre as a tyre rolls onto it
+export const stand = (C, x, z) => { const k = C.roadDist(x, z); return C.ground(x, z) + (C.lift?.(x, z) ?? .15) * Math.min(1, Math.max(0, .3 - k * 2.5)); };
 export const soft = (C, x, z) => C.roadDist(x, z) < -1.2 && turf(C, x, z);
 function buildMaps(C) {
   const { bb, bp, kerbs, quay, gv, gi, gt } = C.A, [X0, Z0] = C.play, [w, h, cell] = C.map, n = w * h, X = [];
@@ -98,7 +100,7 @@ export function makeCity(C, bin) {
   C.ground = (x, z) => C.inPlay(x, z) ? near(x, z) : far(x, z);
   C.rings = function* (name, k) { const a = A[name]; for (let i = 0; i < a.length;) { const n = a[i], p = []; for (let j = 0; j < n; j++) p.push([a[i + 2 + j * 2] / k, a[i + 3 + j * 2] / k]); i += 2 + n * 2; yield p; } };
   buildMaps(C);
-  C.step = platformHeight(C);
+  C.step = platformHeight(C); C.lift = () => .15;
   const rd = grid(A.roadDist, X0, Z0, ...C.map, .5, 1 / 16);
   C.roadDist = (x, z) => rd(x, z) - 8;                             // + inside the road, − outside (metres)
   C.topAt = grid(A.top, X0, Z0, ...C.map, .5, .1);
