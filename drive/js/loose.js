@@ -24,7 +24,7 @@ export function kicked(k, v, y, s = 1) { const r = y - k.mid * s, i = (k.way * s
 
 export class Loose {
   constructor(world) { this.w = world; world.loose = this; this.on = []; this.down = []; this.events = []; this.bent = new Map(); this.rustle = 0; this.jolt = { x: 0, z: 0, ax: 0, az: 0, a: 0, t: 0 }; CITY.cJolt = { value: new THREE.Vector4() };
-    const g = this.bushes = new Map(); for (const it of world.C.bushes?.items || []) { const k = Math.floor(it[0] / 8) * 65536 + Math.floor(it[2] / 8); g.get(k)?.push(it) || g.set(k, [it]); } }
+    this.bushes = world.C.bushes?.at || new Map(); }
   // A body met a post that is a thing. True: it gave way, and the body drives on a little slower
   give(post, body, x, z, nx, nz) {
     const t = post[3], k = LOOSE[t.kind], rx = x - body.x, rz = z - body.z, v = -((body.vx + body.r * rz) * nx + (body.vz - body.r * rx) * nz); if (k.fixed || v < k.snap * (k.wood ? t.it[4] * 1.6 : 1)) return false;

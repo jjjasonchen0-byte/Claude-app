@@ -53,11 +53,12 @@ export function cullTiles(group, H) {
 export function tagTiles(group) { const b = new THREE.Box3(); for (const m of group.children) if (m.isMesh && !m.isInstancedMesh) { if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); if (m.geometry.boundingSphere.radius * m.scale.x > 1500) continue; m.updateMatrixWorld(); if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); b.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld); m.userData.cyl = [(b.min.x + b.max.x) / 2, (b.min.z + b.max.z) / 2, Math.hypot(b.max.x - b.min.x, b.max.z - b.min.z) / 2, b.max.y]; } }
 
 // Many copies of a few things: draw-call batching (one instanced draw per level of detail), culled per 48 m cell.
-//   items: rows of [x, y, z, yaw, scale, extra]; one that has fallen over carries its whole matrix in .m, see loose.js   lods: [{ mesh: Mesh | Mesh[], to: metres }]
+//   items: rows of [x, y, z, yaw, scale, extra], .tall stretches one upwards; one that has fallen over carries its whole matrix in .m, see loose.js   lods: [{ mesh: Mesh | Mesh[], to: metres }]
+//   from: nothing nearer than this   tag: item.k goes into the unused corner of the matrix, for the shader
 const gather = (items, cell) => { const m = new Map(); for (const it of items) { const k = Math.floor(it[0] / cell) + ',' + Math.floor(it[2] / cell); let c = m.get(k); if (!c) m.set(k, c = { x: (Math.floor(it[0] / cell) + .5) * cell, z: (Math.floor(it[2] / cell) + .5) * cell, y: -1e9, lo: 1e9, it: [] }); c.it.push(it); c.y = Math.max(c.y, it[1]); c.lo = Math.min(c.lo, it[1]); } return [...m.values()]; };
 export class Scatter extends THREE.Group {
-  constructor(items, lods, { cell = 48, height = 10, radius = 4, near = 45, colour = false, cap = 4096, room = 0 } = {}) {
-    super(); this.o = { cell, height, radius, near }; this.tick = Math.random() * 6 | 0;
+  constructor(items, lods, { cell = 48, height = 10, radius = 4, near = 45, colour = false, cap = 4096, room = 0, from = 0, tag = false } = {}) {
+    super(); this.o = { cell, height, radius, near, from, tag }; this.tick = Math.random() * 6 | 0;
     this.cells = gather(items, cell); this.more = new Map(); const n = room || Math.min(cap, items.length);
     this.lods = lods.map(({ mesh, to }, i) => ({ to, n: 0, m: [mesh].flat().map((s) => { const m = new THREE.InstancedMesh(s.geometry, s.material, room && i < lods.length - 1 ? Math.ceil(n / 4) : n); m.count = 0; m.castShadow = s.castShadow; m.receiveShadow = s.receiveShadow; m.customDepthMaterial = s.customDepthMaterial; m.frustumCulled = false; m.userData = s.userData; if (colour) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); this.add(m); return m; }) }));
     for (const l of this.lods) for (const m of l.m.slice(1)) { m.instanceMatrix = l.m[0].instanceMatrix; if (colour) m.instanceColor = l.m[0].instanceColor; } this.colour = colour;
@@ -66,12 +67,12 @@ export class Scatter extends THREE.Group {
   sow(k, items) { this.more.set(k, gather(items, this.o.cell)); this.dirty = true; }
   mow(k) { this.more.delete(k); this.dirty = true; }
   update(eye, H, force) {
-    if (!force && !this.dirty && this.tick++ % 5) return; this.dirty = false; const { cell, height, radius, near } = this.o, L = this.lods, far = L[L.length - 1].to, R = cell * .71 + radius; for (const l of L) l.n = 0;
+    if (!force && !this.dirty && this.tick++ % 5) return; this.dirty = false; const { cell, height, radius, near, from, tag } = this.o, L = this.lods, far = L[L.length - 1].to, R = cell * .71 + radius; for (const l of L) l.n = 0;
     for (const cells of [this.cells, ...this.more.values()]) for (const c of cells) {
       const d = Math.hypot(c.x - eye.x, c.z - eye.z); if (d - R > far) continue;
       if (d > near + R && (!inFrustum(c.x, (c.y + c.lo + height) / 2, c.z, R + height / 2) || !H.sees(c.x, c.z, R, c.y + height))) continue;
-      for (const it of c.it) { const e = Math.hypot(it[0] - eye.x, it[2] - eye.z); let l = 0; while (l < L.length && e > L[l].to) l++; if (l === L.length) continue; const t = L[l], cap = t.m[0].instanceMatrix.count; if (t.n >= cap) continue;
-        const a = t.m[0].instanceMatrix.array, o = t.n * 16, s = it[4], cs = Math.cos(it[3]) * s, sn = Math.sin(it[3]) * s; if (it.m) a.set(it.m, o); else { a[o] = cs; a[o + 1] = 0; a[o + 2] = -sn; a[o + 3] = 0; a[o + 4] = 0; a[o + 5] = s; a[o + 6] = 0; a[o + 7] = 0; a[o + 8] = sn; a[o + 9] = 0; a[o + 10] = cs; a[o + 11] = 0; a[o + 12] = it[0]; a[o + 13] = it[1]; a[o + 14] = it[2]; a[o + 15] = 1; } if (this.colour) { const c3 = t.m[0].instanceColor.array; c3[t.n * 3] = it[5]; c3[t.n * 3 + 1] = it[6]; c3[t.n * 3 + 2] = it[7]; } t.n++; }
+      for (const it of c.it) { const e = Math.hypot(it[0] - eye.x, it[2] - eye.z); let l = 0; if (e <= from) continue; while (l < L.length && e > L[l].to) l++; if (l === L.length) continue; const t = L[l], cap = t.m[0].instanceMatrix.count; if (t.n >= cap) continue;
+        const a = t.m[0].instanceMatrix.array, o = t.n * 16, s = it[4], cs = Math.cos(it[3]) * s, sn = Math.sin(it[3]) * s; if (it.m) a.set(it.m, o); else { a[o] = cs; a[o + 1] = 0; a[o + 2] = -sn; a[o + 3] = 0; a[o + 4] = 0; a[o + 5] = s * (it.tall || 1); a[o + 6] = 0; a[o + 7] = 0; a[o + 8] = sn; a[o + 9] = 0; a[o + 10] = cs; a[o + 11] = 0; a[o + 12] = it[0]; a[o + 13] = it[1]; a[o + 14] = it[2]; a[o + 15] = 1; } if (tag) a[o + 3] = it.k; if (this.colour) { const c3 = t.m[0].instanceColor.array; c3[t.n * 3] = it[5]; c3[t.n * 3 + 1] = it[6]; c3[t.n * 3 + 2] = it[7]; } t.n++; }
     }
     for (const l of L) { const m0 = l.m[0]; m0.instanceMatrix.clearUpdateRanges(); m0.instanceMatrix.addUpdateRange(0, l.n * 16); m0.instanceMatrix.needsUpdate = true; if (this.colour) { m0.instanceColor.clearUpdateRanges(); m0.instanceColor.addUpdateRange(0, l.n * 3); m0.instanceColor.needsUpdate = true; } for (const m of l.m) { m.count = l.n; m.visible = l.n > 0; } }
   }

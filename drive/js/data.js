@@ -1,5 +1,6 @@
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { readFronts } from './frontage.js';
+import { rng } from './plants.js';
 // Loads assets/city.bin. Metres: x east, z south, y up. Format notes: tools/city.py
 const TYPES = { i2: Int16Array, u1: Uint8Array, u2: Uint16Array, i4: Int32Array };
 
@@ -110,6 +111,6 @@ export function makeCity(C, bin) {
 }
 
 // small deterministic random stream
-export function rng(seed) { let s = seed >>> 0 || 1; return () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+export { rng };
 export const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 export const lerp = (a, b, t) => a + (b - a) * t;
