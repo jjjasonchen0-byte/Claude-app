@@ -29,7 +29,7 @@ let handed = null;
 /** Once the page's first frame shows the icon, the phone's launch screen goes, at once (the two look the same). */
 export function handOver() {
   if (!launching()) return Promise.resolve();
-  window.__launch = true; // (index.html's stand-by: the app has started)
+  window.__launch = true; // (the app has started: index.html needn't step in)
   handed ||= (async () => {
     // (Android with an older web engine: the page starts below the status bar, so the middle of the screen is off its own.)
     const off = window.MeetLaunch?.offset?.() || 0;

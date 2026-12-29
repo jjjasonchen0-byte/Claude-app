@@ -21,11 +21,12 @@
   <script>
     // In the phone app the page's first frame is the app's launch screen (the Meet icon, as big and in the
     // same place), so the moment the phone hands over to the page can't be seen; then the icon becomes the
-    // page (js/launch.js). Should the app fail to start, the launch screen goes all the same.
+    // page (js/launch.js). On a phone that takes long to start the app, the phone's own launch screen goes
+    // all the same: the page's copy stays until the app has started.
     if (window.Capacitor?.isNativePlatform?.()) {
       document.documentElement.classList.add('launching');
       document.body.insertAdjacentHTML('afterbegin', '<div id="launch" aria-hidden="true"><div class="launch-bg"></div><picture><source srcset="/img/launch-tile-dark.png" media="(prefers-color-scheme: dark)"><img src="/img/launch-tile.png" alt="" decoding="sync"></picture></div>');
-      setTimeout(() => { if (!window.__launch) { document.documentElement.classList.remove('launching'); window.Capacitor.Plugins?.SplashScreen?.hide?.(); window.MeetLaunch?.shown?.(); } }, 6000);
+      setTimeout(() => { if (!window.__launch) { window.Capacitor.Plugins?.SplashScreen?.hide?.(); window.MeetLaunch?.shown?.(); } }, 6000);
     }
   </script>
   <!-- ============ Start: the logo and your address ============ -->

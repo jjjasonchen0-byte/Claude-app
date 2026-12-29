@@ -876,6 +876,22 @@ try {
   await tp.waitForSelector('.tour', { state: 'detached' });
   await tp.close();
 
+  // The phone app on a slow phone: its code comes in only after index.html has let the phone's own launch
+  // screen go (after 6 seconds; here 50 ms). The page's copy of it still turns into the page, and goes.
+  const slow = await ctx.newPage();
+  slow.on('pageerror', (e) => errors.push(e.message));
+  await slow.addInitScript(() => {
+    window.hidden = 0;
+    window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'ios', Plugins: { SplashScreen: { hide: async () => { window.hidden++; } } } };
+    const later = window.setTimeout;
+    window.setTimeout = (fn, ms, ...rest) => later(fn, ms === 6000 ? 50 : ms, ...rest);
+  });
+  await slow.route('**/js/app.js*', async (r) => { await new Promise((ok) => setTimeout(ok, 1500)); await r.continue(); });
+  await slow.goto(`http://localhost:${PORT}/`, { waitUntil: 'commit' });
+  await slow.waitForFunction(() => window.hidden === 1 && !window.__meet && !!document.querySelector('.launching #launch'));
+  await slow.waitForFunction(() => !!window.__meet && !document.querySelector('#launch, .launching'), null, { timeout: 10000 });
+  await slow.close();
+
   assert.ok(routingAsked > 0, 'walking, cycling and driving routes came straight from the routing service');
   assert.equal(tablesAsked, 0, 'travel times for finding the spot and for lists of places were worked out over the streets loaded, not asked for');
   assert.deepEqual(errors, [], `page errors: ${errors.join('\n')}`);

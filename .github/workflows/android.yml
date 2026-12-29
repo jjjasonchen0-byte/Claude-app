@@ -130,7 +130,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        android: [newest-W1, newest-W2, newest-W3, newest-W4, newest-W5, newest-W6, newest-W7, newest-W8, newest-E1, newest-E2, newest-E3, newest-E4, newest-A1, newest-A2, newest-A3, newest-A4]
+        android: ['36', newest]
     steps:
       - uses: actions/checkout@v5
 
@@ -159,7 +159,7 @@ jobs:
           sdkmanager --list > "$RUNNER_TEMP/images.txt" 2>/dev/null
           grep -o 'system-images;android-3[6-9][^ ]*x86_64' "$RUNNER_TEMP/images.txt" | sort -u
           case "${{ matrix.android }}" in
-            newest*) image=$(grep -oE 'system-images;android-[0-9.]+;google_apis;x86_64' "$RUNNER_TEMP/images.txt" | sort -u -V | tail -1);;
+            newest) image=$(grep -oE 'system-images;android-[0-9.]+;google_apis;x86_64' "$RUNNER_TEMP/images.txt" | sort -u -V | tail -1);;
             *) image="system-images;android-${{ matrix.android }};google_apis;x86_64";;
           esac
           echo "Using $image"
@@ -179,9 +179,7 @@ jobs:
           sleep 15
 
       - name: Use the app on it
-        run: |
-          way='${{ matrix.android }}'; way=${way#newest-}; way=${way%?}
-          node test/android-launch.mjs $way --shots phone
+        run: node test/android-phone.mjs --shots phone
 
       # (So that they can be looked at from the log alone: node test/android-pictures.mjs log.txt dir)
       - name: Small copies of the pictures and films, as text

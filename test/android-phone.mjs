@@ -129,10 +129,8 @@ function pageShows() {
 }
 /** What the phone and the page know about the app opening, for when it goes wrong. */
 async function tellOpening() {
-  console.log('       page:', JSON.stringify(await ev(`(async () => { let n = 0; const t = performance.now(); const count = () => { n++; requestAnimationFrame(count); }; requestAnimationFrame(count); await new Promise((r) => setTimeout(r, 2000)); return { frames: n, launch: typeof window.MeetLaunch, shown: typeof window.MeetLaunch?.shown, cls: document.documentElement.className, vis: document.visibilityState, tour: !!document.querySelector('.tour'), taps: window.__taps }; })()`).catch((e) => e.message)));
-  console.log(sh('dumpsys window windows | grep -E "Window #|mDrawState|isOnScreen" | head -60'));
-  console.log(sh(`dumpsys activity ${APP} | grep -A14 "DecorView" | head -30`));
-  console.log(sh(`logcat -d -v time | grep -iE " (I|W|E)/(Meet|Capacitor|ActivityTaskManager|WindowManager|ShellStartingWindow|SplashScreen|ActivityThread|ViewRootImpl|OpenGLRenderer|HWUI|chromium|cr_)|splash|starting window" | grep -iE "meet|splash|starting|E/|Davey" | tail -70`));
+  console.log('       page:', JSON.stringify(await ev(`({ cls: document.documentElement.className, picture: !!document.querySelector('#launch'), tour: !!document.querySelector('.tour'), taps: window.__taps })`).catch((e) => e.message)));
+  console.log(sh('logcat -d -v time -s Meet:I').split('\n').map((l) => `       ${l}`).join('\n'));
 }
 const keyboardUp = () => /mInputShown=true/.test(sh('dumpsys input_method'));
 /** Open the app, filmed. */
@@ -346,7 +344,6 @@ try {
     await until(seen('.person'), 20000);
     await until('!document.documentElement.classList.contains("launching")', 8000);
     check(pageShows(), 'onto the map, with everyone still there');
-    console.log(sh('logcat -d -v time -s Meet:I').split('\n').map((l) => `       ${l}`).join('\n'));
   });
 
   await part('Opening again, in the dark', async () => {
