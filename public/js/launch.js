@@ -1,5 +1,6 @@
-// The app opening, in the iPhone app. While the app starts the phone shows its launch screen: the Meet
-// icon in the middle (ios/App/App/Base.lproj/LaunchScreen.storyboard, the Splash picture). The page's first
+// The app opening, in the phone app. While the app starts the phone shows its launch screen: the Meet
+// icon in the middle (on an iPhone ios/App/App/Base.lproj/LaunchScreen.storyboard, the Splash picture; on
+// Android AppTheme.NoActionBarLaunch in android/app/src/main/res/values/styles.xml). The page's first
 // frame is that same picture (#launch, put in by index.html: the icon cut out of it, as big and in the same
 // place), so the moment the phone hands over to the page can't be seen. Then the icon becomes the page. On
 // the way to the start screen its "m." flies up into the logo and the dot spells out the rest of "meet" as
@@ -9,8 +10,9 @@ import { hideSplash } from './native.js';
 
 const root = document.documentElement;
 const $ = (s) => document.querySelector(s);
-const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+// (Android draws nothing of the page while its launch screen is up, so there may be no next frame to wait for.)
+const frame = () => Promise.race([new Promise((r) => requestAnimationFrame(() => r())), wait(100)]);
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Is the app opening now (the icon still showing, or turning into the page)? */

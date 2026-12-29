@@ -1,5 +1,5 @@
 // "Send location": share sheet, messaging deep links, map links, calendar invite.
-import { nativeShareSheet, nativeCopy, server } from './native.js';
+import { nativeShareSheet, nativeCopy, nativeCalendar, openPage, server } from './native.js';
 
 /**
  * Links that open a place in maps apps (on a phone, a link to one opens the
@@ -66,15 +66,19 @@ export async function copyText(text) {
 const icsDate = (d) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
 const icsEscape = (s) => String(s).replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/[,;]/g, (m) => `\\${m}`);
 
+const eventEnd = (start, minutes) => new Date(start.getTime() + minutes * 60000);
+const eventTitle = (place) => `Meet up at ${place.name || 'the meeting spot'}`;
+const eventPlace = (place) => place.address || `${place.lat},${place.lon}`;
+
 /** Build an .ics calendar invite for the chosen place. */
 export function calendarInvite(place, start, minutes = 120) {
-  const end = new Date(start.getTime() + minutes * 60000);
+  const end = eventEnd(start, minutes);
   const body = [
     'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Meet//Meetup//EN', 'BEGIN:VEVENT',
     `UID:${Date.now()}-${Math.random().toString(36).slice(2)}@meet`,
     `DTSTAMP:${icsDate(new Date())}`, `DTSTART:${icsDate(start)}`, `DTEND:${icsDate(end)}`,
-    `SUMMARY:${icsEscape(`Meet up at ${place.name || 'the meeting spot'}`)}`,
-    `LOCATION:${icsEscape(place.address || `${place.lat},${place.lon}`)}`,
+    `SUMMARY:${icsEscape(eventTitle(place))}`,
+    `LOCATION:${icsEscape(eventPlace(place))}`,
     `GEO:${place.lat};${place.lon}`,
     `DESCRIPTION:${icsEscape(mapLinks(place).google)}`,
     'END:VEVENT', 'END:VCALENDAR',
@@ -82,7 +86,16 @@ export function calendarInvite(place, start, minutes = 120) {
   return body.join('\r\n');
 }
 
-/** The same invite from the Meet server, for the phone app (which can't save files): opening it offers to add the event. */
+/**
+ * In the phone app, which can't save files. On Android its calendar opens with the event filled in; an iPhone
+ * opens the same invite from the Meet server, and offers to add it.
+ */
+export async function appCalendar(place, start, minutes = 120) {
+  const event = { title: eventTitle(place), location: eventPlace(place), notes: mapLinks(place).google, start: start.getTime(), end: eventEnd(start, minutes).getTime() };
+  if (await nativeCalendar(event) === null) openPage(calendarLink(place, start, minutes));
+}
+
+/** The invite from the Meet server. */
 export function calendarLink(place, start, minutes = 120) {
   const q = new URLSearchParams({ name: place.name || '', address: place.address || '', lat: place.lat, lon: place.lon, start: start.toISOString(), minutes });
   if (place.googleId) q.set('gid', place.googleId);

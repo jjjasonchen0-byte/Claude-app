@@ -1156,7 +1156,7 @@ img.broken { display: none; }
 .lb-next { right: 16px; top: 50%; transform: translateY(-50%); }
 @media (max-width: 759px) { .lb-prev, .lb-next { display: none !important; } }
 
-/* ---------------------------------------------------------------- the app opening (the iPhone app: see launch.js) */
+/* ---------------------------------------------------------------- the app opening (the phone app: see launch.js; Android's in android.css) */
 /* The launch screen's own picture, which the page starts as: the Meet icon in the middle of a plain
    background, as big as the phone shows it (the Splash picture filling the screen, of which the icon and
    its shadow are 452/2732 of the longer side). */

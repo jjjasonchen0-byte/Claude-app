@@ -1,0 +1,159 @@
+# The Android app (Capacitor: capacitor.config.json, android/), built on GitHub's machines.
+#
+#  • On every change to the app's native side: a trial build, used on simulated Android phones
+#    (test/android-phone.mjs; its pictures and films are kept with the run for a week), and the
+#    Google Play build, unsigned, to show that it still builds.
+#  • Run by hand (Actions → Android app → Run workflow): the same Google Play build, signed, as
+#    "Meet for Google Play" at the foot of the run's page: the .aab file to upload to Play Console.
+#    It needs one repository secret (Settings → Secrets and variables → Actions):
+#      ANDROID_UPLOAD_KEY   the whole text of the upload key's file (see docs/PLAY_STORE.md)
+#    The build number is this workflow's run number, so each upload is new to Google Play.
+name: Android app
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - android/**
+      - capacitor.config.json
+      - scripts/build-app.mjs
+      - package.json
+      - package-lock.json
+      - public/js/launch.js
+      - public/js/native.js
+      - test/android-phone.mjs
+      - .github/workflows/android.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Install
+        run: npm ci
+
+      - name: The upload key
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        env:
+          ANDROID_UPLOAD_KEY: ${{ secrets.ANDROID_UPLOAD_KEY }}
+        run: |
+          if [ -z "$ANDROID_UPLOAD_KEY" ]; then echo "::error::The repository secret ANDROID_UPLOAD_KEY is missing (Settings → Secrets and variables → Actions). See docs/PLAY_STORE.md."; exit 1; fi
+          umask 077
+          export MEET_KEYSTORE_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$MEET_KEYSTORE_PASSWORD"
+          printf '%s\n' "$ANDROID_UPLOAD_KEY" | tr -d '\r' > "$RUNNER_TEMP/upload.pem"
+          openssl pkcs12 -export -in "$RUNNER_TEMP/upload.pem" -name upload -out "$RUNNER_TEMP/upload.p12" -passout env:MEET_KEYSTORE_PASSWORD
+          rm "$RUNNER_TEMP/upload.pem"
+          echo "MEET_KEYSTORE=$RUNNER_TEMP/upload.p12" >> "$GITHUB_ENV"
+          echo "MEET_KEYSTORE_PASSWORD=$MEET_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+
+      - name: Build for Google Play
+        env:
+          MEET_BUILD: ${{ github.run_number }}
+        run: |
+          node scripts/build-app.mjs && npx cap sync android
+          cd android && ./gradlew --no-daemon bundleRelease
+          ls -l app/build/outputs/bundle/release/
+
+      - name: Check it is signed
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          rm "$MEET_KEYSTORE"
+          mv android/app/build/outputs/bundle/release/app-release.aab "meet-${{ github.run_number }}.aab"
+          jarsigner -verify "meet-${{ github.run_number }}.aab" | tee /dev/stderr | grep -q "jar verified"
+
+      - uses: actions/upload-artifact@v5
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        with:
+          name: Meet for Google Play
+          path: meet-${{ github.run_number }}.aab
+          if-no-files-found: error
+
+      - name: Build the trial app
+        if: ${{ github.event_name == 'push' }}
+        run: |
+          MEET_SITE=http://localhost:3999 node scripts/build-app.mjs && npx cap sync android
+          cd android && ./gradlew --no-daemon assembleDebug
+
+      - uses: actions/upload-artifact@v5
+        if: ${{ github.event_name == 'push' }}
+        with:
+          name: trial-app
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 7
+          if-no-files-found: error
+
+  phone:
+    if: ${{ github.event_name == 'push' }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        android: ['36', newest]
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - uses: actions/download-artifact@v5
+        with:
+          name: trial-app
+          path: android/app/build/outputs/apk/debug
+
+      - name: Start a simulated phone
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          { echo "$ANDROID_HOME/platform-tools"; echo "$ANDROID_HOME/emulator"; } >> "$GITHUB_PATH"
+          (yes || true) | sdkmanager --licenses > /dev/null
+          sdkmanager --list > "$RUNNER_TEMP/images.txt" 2>/dev/null
+          grep -o 'system-images;android-3[6-9][^ ]*x86_64' "$RUNNER_TEMP/images.txt" | sort -u
+          case "${{ matrix.android }}" in
+            newest) image=$(grep -oE 'system-images;android-[0-9.]+;google_apis;x86_64' "$RUNNER_TEMP/images.txt" | sort -u -V | tail -1);;
+            *) image="system-images;android-${{ matrix.android }};google_apis;x86_64";;
+          esac
+          echo "Using $image"
+          sdkmanager --install emulator "$image" | tail -3
+          echo no | avdmanager create avd -n phone -k "$image" -d pixel_7
+          nohup emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 600 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'
+          sleep 15
+
+      - name: Use the app on it
+        run: node test/android-phone.mjs --shots phone
+
+      - uses: actions/upload-artifact@v5
+        if: ${{ always() }}
+        with:
+          name: phone-${{ matrix.android }}
+          path: phone
+          retention-days: 7

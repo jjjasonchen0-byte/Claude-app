@@ -24,6 +24,7 @@
   },
   "license": "MIT",
   "devDependencies": {
+    "@capacitor/android": "8.6.3",
     "@capacitor/browser": "8.0.5",
     "@capacitor/cli": "8.6.3",
     "@capacitor/clipboard": "8.0.1",

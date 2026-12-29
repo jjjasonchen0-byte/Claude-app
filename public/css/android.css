@@ -306,3 +306,9 @@
 .android .ripple-host { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; z-index: 0; }
 .android .ripple { position: absolute; border-radius: 50%; background: currentColor; opacity: 0.14; transform: scale(0); pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .android .ripple { transform: scale(1); } }
+
+/* ---------------------------------------------------------------- the app opening (see launch.js) */
+/* Android's launch screen: the icon as big as docs/play-store/make-icons.py puts it there, on the page's own colour (values/colors.xml). */
+.android #launch { --tile: 152px; }
+.android .launch-bg { background: #f8fafd; }
+@media (prefers-color-scheme: dark) { .android .launch-bg { background: #131314; } }

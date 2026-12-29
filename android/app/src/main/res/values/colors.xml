@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Behind the app as it opens, and behind the phone's bars: the page's own colour (md-surface in public/css/android.css). -->
+<resources>
+    <color name="launch">#F8FAFD</color>
+    <bool name="light">true</bool>
+    <color name="colorPrimary">#0A84FF</color>
+    <color name="colorPrimaryDark">#0A84FF</color>
+    <color name="colorAccent">#0A84FF</color>
+</resources>

@@ -14,7 +14,7 @@ import { haversine } from './geo.js';
 import { usesMiles, fmtDist as fmtDistIn, fmtRadius as fmtRadiusIn } from './units.js';
 import { pickAnchor } from './anchor.js';
 import { loadPlacesKit, placeIdFor, rowPhoto, placeCard, samePlace } from './placeskit.js';
-import { mapLinks, shareText, messagingLinks, nativeShare, copyText, calendarInvite, calendarLink, download } from './share.js';
+import { mapLinks, shareText, messagingLinks, nativeShare, copyText, calendarInvite, appCalendar, download } from './share.js';
 import { NATIVE, server, openPage, feel, statusBar, keyboardInset } from './native.js';
 import { runTour, tourSeen, setTourSeen, touring } from './tour.js';
 import { launched, launching, handOver, intoStart, intoMap } from './launch.js';
@@ -3609,7 +3609,12 @@ function openLightbox(photos, start) {
       ].filter(Boolean).join(' · ')}
       ${ph.link ? ` · <a href="${linkOf(ph.link)}" target="_blank" rel="noopener">Licence &amp; source</a>` : ''}<span class="lb-count">${i + 1} / ${photos.length}</span></figcaption></figure>`;
   };
-  const close = () => { document.removeEventListener('keydown', onKey); leave(box, [{ opacity: 1 }, { opacity: 0 }], { duration: 220, remove: true }); };
+  const close = () => {
+    document.removeEventListener('keydown', onKey);
+    box.classList.add('closing'); // (Android's Back: no longer something to close)
+    setTimeout(syncBack, 0);
+    leave(box, [{ opacity: 1 }, { opacity: 0 }], { duration: 220, remove: true });
+  };
   const step = (k) => { i = (i + k + photos.length) % photos.length; show(); };
   const onKey = (e) => {
     if (e.key === 'Escape') close();
@@ -3628,6 +3633,7 @@ function openLightbox(photos, start) {
   show();
   document.body.appendChild(box);
   $('.lb-close', box).focus();
+  syncBack();
 }
 
 /** Fetch each person's real directions to the open place (once per place / mode / time). */
@@ -3947,8 +3953,7 @@ function initPanel() {
       case 'calendar': {
         const p = shareContext();
         const start = state.shareWhen ? new Date(state.shareWhen) : nextHalfHour();
-        // (The phone app can't save files: it opens the invite from the Meet server, and the phone offers to add it.)
-        if (NATIVE) openPage(calendarLink(p, start));
+        if (NATIVE) appCalendar(p, start);
         else download(`meet-${p.name.replace(/[^\w]+/g, '-').toLowerCase()}.ics`, calendarInvite(p, start));
         if (!state.shareWhen) toast('Invite set for the next half hour. Change it in your calendar.');
         break;
@@ -4208,13 +4213,14 @@ function initDrawer() {
 
 /**
  * Android's Back (the gesture, or the button) steps back through Meet before it leaves it: it closes the
- * maps-app choice, the menu or Settings, goes up from a place to its list, from a list to the results, and
+ * photo viewer, the maps-app choice, the menu or Settings, goes up from a place to its list, from a list to the results, and
  * from the results to who's meeting (as each page's own back button does). While there is somewhere to go
  * back to, one entry of the browser's history stands for it; Back takes it, and Meet goes back a step.
  */
 let backArmed = false, skipPop = false;
 const choiceOpen = () => !!document.querySelector('.choice-backdrop:not(.closing)');
-const canGoBack = () => choiceOpen() || !$('#top-menu').hidden || !$('#drawer').hidden || ['results', 'group', 'place', 'share', 'searching'].includes(state.view);
+const lightboxOpen = () => document.querySelector('.lightbox:not(.closing)');
+const canGoBack = () => !!lightboxOpen() || choiceOpen() || !$('#top-menu').hidden || !$('#drawer').hidden || ['results', 'group', 'place', 'share', 'searching'].includes(state.view);
 function syncBack() {
   if (!ANDROID) return;
   const deep = canGoBack();
@@ -4222,6 +4228,7 @@ function syncBack() {
   else if (!deep && backArmed) { backArmed = false; skipPop = true; history.back(); } // (back to where Back leaves Meet)
 }
 function goBack() {
+  if (lightboxOpen()) { $('.lb-close', lightboxOpen()).click(); return; }
   if (choiceOpen()) { $('.choice-backdrop:not(.closing)').click(); return; }
   if (!$('#top-menu').hidden) { openTopMenu(false); return; }
   if (!$('#drawer').hidden) { openDrawer(false); return; }
@@ -4283,7 +4290,7 @@ function initHaptics() {
 }
 
 async function boot() {
-  handOver(); // (in the iPhone app: the page's first frame is up, so the phone's launch screen can go)
+  handOver(); // (in the phone app: the page's first frame is up, so the phone's launch screen can go)
   document.addEventListener('touchstart', () => {}, { passive: true }); // (iOS shows a button as pressed only where touches are listened for)
   noZoomForTyping();
   followKeyboard();
@@ -4317,7 +4324,7 @@ async function boot() {
     placesKitKey = NATIVE ? null : c.placesKit || null;
   });
   onUser(await api.start());
-  // In the iPhone app, the icon showing as it opens becomes the start screen, or the map opens out of it.
+  // In the phone app, the icon showing as it opens becomes the start screen, or the map opens out of it.
   if (launching()) { if (state.user?.home) intoMap(basemapDrawn); else intoStart(); }
 }
 

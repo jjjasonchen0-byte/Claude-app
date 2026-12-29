@@ -29,6 +29,7 @@ const IPHONE_CORNERS = {
  * is in sight doesn't change for it.
  */
 let keyboardHeight = 0;
+const ANDROID_APP = NATIVE && cap.getPlatform?.() === 'android';
 /** How much of the bottom of the screen the phone's keyboard covers now (px; 0 on the website). */
 export const keyboardInset = () => keyboardHeight;
 if (NATIVE && globalThis.window) {
@@ -39,8 +40,19 @@ if (NATIVE && globalThis.window) {
     document.documentElement.classList.toggle('kb-open', h > 0);
     window.dispatchEvent(new Event('meet:keyboard'));
   };
-  window.addEventListener('keyboardWillShow', (e) => set(Math.max(0, Math.round(Number(e.keyboardHeight) || 0))));
-  window.addEventListener('keyboardWillHide', () => set(0));
+  // (Before Android 11 the page shrinks to above the keyboard instead (MainActivity.java), and then there is
+  // that much less of it covered: how much it has shrunk is taken off.)
+  let shown = 0, width = window.innerWidth, whole = window.innerHeight;
+  const cover = () => set(Math.max(0, shown - (ANDROID_APP ? whole - window.innerHeight : 0)));
+  window.addEventListener('keyboardWillShow', (e) => { shown = Math.max(0, Math.round(Number(e.keyboardHeight) || 0)); cover(); });
+  window.addEventListener('keyboardWillHide', () => { shown = 0; cover(); });
+  if (ANDROID_APP) {
+    window.addEventListener('resize', () => {
+      if (window.innerWidth !== width) { width = window.innerWidth; whole = 0; } // (turned, or unfolded)
+      whole = Math.max(whole, window.innerHeight);
+      cover();
+    });
+  }
 }
 plugin('Keyboard')?.setScroll?.({ isDisabled: true }).catch?.(() => {});
 // (The page's scrolling is also switched off in the app's own settings: "scrollEnabled": false in
@@ -71,10 +83,11 @@ export async function nativePosition() {
   if (!geo) return null;
   const off = () => new Error('Location is off for Meet. Allow it in your phone’s Settings, or type your address.');
   let perm = await geo.checkPermissions().catch(() => { throw off(); }); // (rejects when Location Services are off altogether)
-  if (perm.location === 'prompt' || perm.location === 'prompt-with-rationale') perm = await geo.requestPermissions({ permissions: ['location'] }).catch(() => perm);
-  if (perm.location === 'denied' && perm.coarseLocation !== 'granted') throw off();
+  // (On Android someone may have allowed their approximate location only: that will do, and they aren't asked again.)
+  if (perm.coarseLocation !== 'granted' && (perm.location === 'prompt' || perm.location === 'prompt-with-rationale')) perm = await geo.requestPermissions({ permissions: ['location'] }).catch(() => perm);
+  if (perm.location !== 'granted' && perm.coarseLocation !== 'granted') throw off();
   try {
-    const p = await geo.getCurrentPosition({ enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
+    const p = await geo.getCurrentPosition({ enableHighAccuracy: perm.location === 'granted', timeout: 12000, maximumAge: 60000 });
     return { lat: p.coords.latitude, lon: p.coords.longitude };
   } catch {
     throw new Error('Couldn’t find your location. Try again, or type your address.');
@@ -96,7 +109,14 @@ export async function nativeCopy(text) {
   try { await clip.write({ string: text }); return true; } catch { return false; }
 }
 
-/** Open a web page over the app (Safari's own view on an iPhone); the browser's new tab on the website. */
+/** Android's calendar app with the event filled in (CalendarPlugin.java): true once open, null where there is none. */
+export async function nativeCalendar(event) {
+  const calendar = plugin('MeetCalendar');
+  if (!calendar) return null;
+  try { await calendar.add(event); return true; } catch { return null; }
+}
+
+/** Open a web page over the app (Safari's own view on an iPhone, Chrome's on Android); the browser's new tab on the website. */
 export function openPage(url) {
   const browser = plugin('Browser');
   if (browser) return browser.open({ url }).catch(() => window.open(url, '_blank'));
@@ -117,9 +137,9 @@ export function hideSplash() {
   plugin('SplashScreen')?.hide({ fadeOutDuration: 0 }).catch?.(() => {});
 }
 
-/** The status bar's text in the app's colours: light on dark, dark on light. */
+/** The status bar's text in the app's colours: light on dark, dark on light (on Android the bar at the bottom too). */
 export function statusBar(dark) {
-  plugin('StatusBar')?.setStyle({ style: dark ? 'DARK' : 'LIGHT' }).catch(() => {});
+  plugin(ANDROID_APP ? 'SystemBars' : 'StatusBar')?.setStyle({ style: dark ? 'DARK' : 'LIGHT' }).catch(() => {});
 }
 
 // The website's own pages (Privacy & Terms) open over the app, with Done to come back;

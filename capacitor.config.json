@@ -14,8 +14,10 @@
       "showSpinner": false
     },
     "Keyboard": {
-      "resize": "none",
-      "resizeOnFullScreen": true
+      "resize": "none"
+    },
+    "SystemBars": {
+      "initialViewportFitValueHint": "cover"
     }
   }
 }
