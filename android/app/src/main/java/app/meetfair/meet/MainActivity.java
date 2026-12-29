@@ -31,8 +31,11 @@ public class MainActivity extends BridgeActivity {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ? LayoutParams.SOFT_INPUT_ADJUST_NOTHING : LayoutParams.SOFT_INPUT_ADJUST_RESIZE
         );
 
-        // The launch screen goes at once, without Android's own fade, onto the same picture over the page. That
-        // goes in turn once the page's own copy of it is really on screen (it's blank for its first moments).
+        // The launch screen goes with the window's first frame, without Android's own fade, onto the same picture
+        // over the page. (Capacitor's splash plugin, left out in capacitor.config.json, would hold it until the
+        // page is up. Android gives an app two seconds to take it down, and a phone busy with the page can miss
+        // that: then the icon fades out and the page slides in.) The picture goes in turn once the page's own copy
+        // of it is really on screen.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             getSplashScreen().setOnExitAnimationListener(SplashScreenView::remove);
         }

@@ -7,6 +7,17 @@
     "scrollEnabled": false,
     "limitsNavigationsToAppBoundDomains": false
   },
+  "android": {
+    "includePlugins": [
+      "@capacitor/browser",
+      "@capacitor/clipboard",
+      "@capacitor/geolocation",
+      "@capacitor/haptics",
+      "@capacitor/keyboard",
+      "@capacitor/share",
+      "@capacitor/status-bar"
+    ]
+  },
   "plugins": {
     "SplashScreen": {
       "launchAutoHide": false,

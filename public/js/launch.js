@@ -11,7 +11,7 @@ import { hideSplash } from './native.js';
 const root = document.documentElement;
 const $ = (s) => document.querySelector(s);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-// (Android draws nothing of the page while its launch screen is up, so there may be no next frame to wait for.)
+// (A page that can't be seen yet may have no next frame to wait for.)
 const frame = () => Promise.race([new Promise((r) => requestAnimationFrame(() => r())), wait(100)]);
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -38,7 +38,7 @@ export function handOver() {
     await frame();
     await frame();
     hideSplash();
-    // (Android: the page draws only from here on, so its app keeps the picture up until the page has.)
+    // (Android: its app has the picture over the page, and takes it away once the page has drawn its own.)
     if (window.MeetLaunch?.shown) await Promise.race([new Promise((r) => { window.meetLaunched = r; window.MeetLaunch.shown(); }), wait(6000)]);
   })();
   return handed;

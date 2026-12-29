@@ -80,9 +80,18 @@ function pageAt() {
   }
   return { x, y };
 }
+/** Google's own screens (offers to sign in) can come up over the app on a new phone: past them. */
+async function ours() {
+  const other = front();
+  if (!/^com\.google\.android\.gms\//.test(other)) return;
+  console.log(`       (${other} came up over Meet)`);
+  await tapPhone('Skip', 3);
+  if (!inFront()) { sh(`am start -n ${APP}/.MainActivity`); await sleep(1500); }
+}
 /** Tap a part of the page: once it has stopped moving and is on top there (as a person would). */
 async function tap(sel, wait = 700) {
   const at = `(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const r = e.getBoundingClientRect(); const x = r.left + r.width / 2, y = r.top + r.height / 2; const top = document.elementFromPoint(x, y); return r.width && top && (e.contains(top) || top.contains(e)) ? { x, y, k: devicePixelRatio } : null; })()`;
+  await ours();
   let r = null;
   for (const end = Date.now() + 15000; ;) {
     const now = await ev(at).catch(() => null);
@@ -203,8 +212,12 @@ try {
       await until(`[...document.querySelectorAll('.person .p-name')].some((e) => e.textContent.includes('${who}'))`);
       await sleep(700);
     }
-    if (keyboardUp()) await back();
-    check(!keyboardUp() && inFront(), 'Back puts the keyboard away');
+    // (Back while the keyboard is still on its way out would be Meet's, and leave it.)
+    for (let i = 0; i < 20 && keyboardUp(); i++) await sleep(300);
+    await tap('#add-search input', 1800);
+    check(keyboardUp(), 'the keyboard is up again');
+    await back();
+    check(!keyboardUp() && inFront(), `Back puts the keyboard away, and stays in Meet (${front()})`);
     await sleep(800);
     shot('08-people');
   });
