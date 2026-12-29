@@ -20,6 +20,8 @@ export async function loadCar(bytes, k) {
   const M = {}; src.traverse((m) => { if (m.material) M[m.material.name] = m.material; }); for (const m of Object.values(M)) if (m.name.startsWith('Paint')) { m.clearcoat = 1; m.clearcoatRoughness = .04; }
   for (const n in M) if (M[n].emissive && !/light|Dashboard/.test(n)) M[n].emissive.setScalar(0);   // the file marks rims and mirrors as glowing
   for (const n in M) { M[n].shadowSide = THREE.DoubleSide; if (/^Interior/.test(n)) M[n].envMapIntensity = .4; }     // thin shells must stop the sun from both sides; a roof hides most of the sky
+  // models without trim on doors and pillars: the bodywork seen from behind is dark trim, or the street would show through it
+  if (k.lined) { const back = M['Interior lining'] = new THREE.MeshStandardMaterial({ name: 'Interior lining', color: 0x17181a, roughness: .95, side: THREE.BackSide, envMapIntensity: .4 }); for (const m of shell.children.filter((m) => m.material.name.startsWith('Paint'))) { const q = new THREE.Mesh(m.geometry, back); q.frustumCulled = false; shell.add(q); } }
   if (k.cabin) dimmed(car, M);
   if (M.Mirror) { M.Mirror.color.setScalar(.5); M.Mirror.roughness = .12; }
   for (const [n, c] of [['Headlight', 0xfff1d8], ['Brakelight', 0xff1408]]) if (M[n]) { M[n].emissive = new THREE.Color(c); M[n].emissiveIntensity = 0; }

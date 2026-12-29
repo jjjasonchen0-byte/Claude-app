@@ -17,7 +17,7 @@ import sydney_stations
 from sydney_roads import hgt, KX, KY, LON0, LAT0, AREA, CORE, H as DEMF, DEM, log
 T, B = 512, 4096
 ROOF = np.array([[45, 47, 52], [66, 66, 68], [80, 79, 78], [92, 91, 91], [104, 104, 105], [120, 120, 121], [143, 141, 140], [167, 165, 163], [191, 190, 189], [232, 234, 236], [104, 85, 80], [118, 97, 92], [133, 110, 103], [150, 126, 116], [172, 108, 82], [98, 116, 104]], float)
-SPEC = dict(edge='k F B v name br wl wr pk sig n id pl pr'.split(), pt='x z y'.split(), house='x z yaw w d kind roof front'.split(), fact='colour drive number street line left right'.split(), sun='house u v w d'.split(), pool='x z yaw w d'.split(), fen='x z dx dz'.split(), stub='x z yaw len w'.split(), block='h style roof n id up'.split(), bpt='x z'.split(), tri=['i'], tree='x z r'.split(), bush='x z r'.split(), shop='x z yaw w name kind'.split(), rail='n br'.split(), rpt='x z y'.split(), stop='x z kind'.split(), path='kind n'.split(), ppt='x z'.split(), plat='kind n tri'.split(), plpt='x z y e'.split(), pltri=['i'], post='x z y h yaw w'.split(), foot='kind n'.split(), ftpt='x z y'.split(), sign='x z y yaw name'.split(), glow='x z'.split(), gant='x z y yaw w'.split())
+SPEC = dict(edge='k F B v name br wl wr pk sig n id pl pr'.split(), pt='x z y lean'.split(), isle='x z r kind'.split(), house='x z yaw w d kind roof front'.split(), fact='colour drive number street line left right'.split(), sun='house u v w d'.split(), pool='x z yaw w d'.split(), fen='x z dx dz'.split(), stub='x z yaw len w'.split(), block='h style roof n id up'.split(), bpt='x z'.split(), tri=['i'], tree='x z r'.split(), bush='x z r'.split(), shop='x z yaw w name kind'.split(), rail='n br'.split(), rpt='x z y'.split(), stop='x z kind'.split(), path='kind n'.split(), ppt='x z'.split(), plat='kind n tri'.split(), plpt='x z y e'.split(), pltri=['i'], post='x z y h yaw w'.split(), foot='kind n'.split(), ftpt='x z y'.split(), sign='x z y yaw name'.split(), glow='x z'.split(), gant='x z y yaw w'.split())
 GRASS, PAVED, DRY, LITTER, SAND, WATER, TAR, TURF, BALLAST = range(9)
 def local(g): return shapely.transform(g, lambda c: np.column_stack([(c[:, 0] - LON0) * KX, (LAT0 - c[:, 1]) * KY]))
 def table(f, cols, **k): t = pq.read_table(f'{SRC}/ov/{f}.parquet', columns=cols + ['geometry'], **k); return t, local(shapely.from_wkb(t['geometry'].to_numpy(zero_copy_only=False)))
@@ -119,13 +119,14 @@ def load():
     t, g = table('infrastructure', ['class', 'source_tags'], filters=[('class', '=', 'bus_stop')]); g2 = shapely.get_coordinates(g[shapely.get_type_id(g) == 0]); STOP = [(*p, 1 if dict(s or []).get('shelter') == 'yes' else 0) for p, s in zip(g2, [s for s, q in zip(t['source_tags'].to_pylist(), g) if shapely.get_type_id(q) == 0])]
     STN = sydney_stations.read(table, RAIL, WIRED, lambda i, c: level(*RAIL[i], c), lambda c: hgt(c[:, 0], c[:, 1]), BD, BT, BA, lambda p: any(E[i][0] < 13 and shapely.distance(EL[i], p) < max(E[i][6:8]) + .6 for i in ET.query(p, predicate='dwithin', distance=14)), DIG); PLT = shapely.STRtree([p for p, *_ in STN['plat']]); FTT = shapely.STRtree([p for p, _ in STN['foot']]); log('stations:', {k: len(v) for k, v in STN.items() if k not in ('L', 'RT')})
     # what sydney_lots.py found, and the footpaths and park paths of the map
-    global H, POOL, POOLT, LG_, WAY, WAYT; H, POOL, S = pickle.load(open(f'{SRC}/hi/facts.pkl', 'rb')) if os.path.exists(f'{SRC}/hi/facts.pkl') else ({}, [], {}); LG_ = [r for _, r in pickle.load(open(f'{SRC}/hi/lots.pkl', 'rb')) if len(r) > 3] if H else []; POOLT = shapely.STRtree([shapely.Point(p[:2]) for p in POOL]) if POOL else None; seen = 0
-    WIDE = widths(E, S, LG_)
+    global H, POOL, POOLT, LG_, WAY, WAYT, ISLE; H, POOL, S = pickle.load(open(f'{SRC}/hi/facts.pkl', 'rb')) if os.path.exists(f'{SRC}/hi/facts.pkl') else ({}, [], {}); LG_ = [r for _, r in pickle.load(open(f'{SRC}/hi/lots.pkl', 'rb')) if len(r) > 3] if H else []; POOLT = shapely.STRtree([shapely.Point(p[:2]) for p in POOL]) if POOL else None; seen = 0
+    WIDE = widths(E, S, LG_); j = json.load(open(f'{WORK}/rings.json')); ring = {int(k): v for k, v in j['streets'].items()}; ISLE = np.full((len(j['rings']), 4), 0.); ISLE[:, :3] = j['rings']      # roundabouts: a lane or two round an island
     for i, e in enumerate(E):
         k, F_, B_, v, ni, br, wl, wr, pk = e[:9]; l, r, pl, pr = S.get(i, (None,) * 4); rnd = np.random.default_rng(i); new = list(WIDE[i]) if not br else [wl, wr]; seen += l is not None
         if k in (9, 10, 11) and not br: lane = 3.1 if k > 9 else 3.2; used = (F_ * lane, B_ * lane) if B_ else (F_ * lane / 2,) * 2; pk = sum(int(w - u > 1.75 and (pk >> s & 1 or rnd.random() < .7)) << s for s, (w, u) in enumerate(zip(new, used)))
+        if i in ring and not br: r = ISLE[ring[i], 2]; w = [5.4, 8.6, 12][min(F_, 3) - 1]; new = [w / 2, max(min(w / 2, r - 1.7), r * .3)]; pk = 0; e = (*e[:3], min(e[3], round(3.6 * math.sqrt(2.6 * r))), *e[4:]); ISLE[ring[i], 3] = max(ISLE[ring[i], 3], new[1])
         # nothing to be seen under trees: the kind of footpath such streets have
-        paths = [0 if p == (0, 0) or k < 4 or br else 1 + min(31, round(p[0] * 4)) + (max(4, min(12, round(p[1] * 4))) << 5) if p else (1 + 3 + (7 << 5) if k < 9 else 1 + 7 + (5 << 5) if k < 12 and rnd.random() < .7 else 0) for p in (pl, pr)]; E[i] = (*e[:6], *new, pk, *e[9:11], *paths, wl - new[0], wr - new[1])
+        paths = [0 if p == (0, 0) or k < 4 or br or i in ring and d else 1 + min(31, round(p[0] * 4)) + (max(4, min(12, round(p[1] * 4))) << 5) if p else (1 + 3 + (7 << 5) if k < 9 else 1 + 7 + (5 << 5) if k < 12 and rnd.random() < .7 else 0) for d, p in enumerate((pl, pr))]; E[i] = (*e[:5], int(bool(br)) | (i in ring) << 1, *new, pk, *e[9:11], *paths, wl - new[0], wr - new[1])
     kc = {'footway': 0, 'path': 1, 'cycleway': 2, 'pedestrian': 3, 'steps': 4}; t, g = table('segment', ['class', 'subclass', 'road_flags'], filters=[('class', 'in', list(kc))]); WAY = []; W2 = {}
     for c, s, f, q in zip(t['class'].to_pylist(), t['subclass'].to_pylist(), t['road_flags'].to_pylist(), g):
         if q.geom_type != 'LineString' or s in ('sidewalk', 'crosswalk') or q.length < 6 or any(v in ('is_tunnel', 'is_bridge', 'is_indoor') for r in f or [] for v in r['values'] or []): continue
@@ -201,8 +202,8 @@ def block(b):
     ei = np.sort(ET.query(box.buffer(32), predicate='intersects')); road = pic(); d = ImageDraw.Draw(road); mid = pic(); dm = ImageDraw.Draw(mid)
     for i in ei:
         e = E[i]; p = [tuple(c) for c in e[10][:, :2] - [X0, Z0]]
-        if not e[5]: d.line(p, fill=1, width=max(3, round(e[6] + e[7])), joint='curve')
-        if e[0] < 9 and not e[5]: dm.line(p, fill=1, width=4)
+        if not e[5] & 1: d.line(p, fill=1, width=max(3, round(e[6] + e[7])), joint='curve')
+        if e[0] < 9 and not e[5] & 1: dm.line(p, fill=1, width=4)
     road, mid = arr(road) > 0, arr(mid) > 0
     bidx = BA.query(box.buffer(30), predicate='intersects'); bp = pic(); d = ImageDraw.Draw(bp)
     for i in bidx: fill(d, BT[i], 1)
@@ -246,7 +247,7 @@ def block(b):
     g = np.arange(-1, 258) * 16.; gx, gz = np.meshgrid(X0 + g, Z0 + g); raw = hgt(gx, gz); hole = hgt(gx, gz, np.isnan(DEM).astype(np.float32)); wet = nd.uniform_filter(sea.astype(np.float32), 9); ws = np.zeros((259, 259)); ws[1:-1, 1:-1] = wet[np.minimum(np.arange(257) * 16, B - 1)][:, np.minimum(np.arange(257) * 16, B - 1)]; ws[0], ws[-1], ws[:, 0], ws[:, -1] = ws[1], ws[-2], ws[:, 1], ws[:, -2]
     tide = TIDE[np.clip((gz - AREA[1]) // 16, 0, len(TIDE) - 1).astype(int), np.clip((gx - AREA[0]) // 16, 0, TIDE.shape[1] - 1).astype(int)]; raw = np.where((ws > .5) & ((raw < 1.6) | tide) | (hole > .5), -3 * np.maximum(ws, hole > .5), np.where((raw < .35) & (ws > .08), -3 * np.maximum(ws, .4), raw)); hh = np.round(raw[1:-1, 1:-1] * 10).astype(int)
     # --- buildings
-    lines = [EB[i] for i in ei if E[i][0] < 13 and not E[i][5]]; lt = shapely.STRtree(lines) if lines else None; houses, blocks = [], []
+    lines = [EB[i] for i in ei if E[i][0] < 13 and not E[i][5] & 1]; lt = shapely.STRtree(lines) if lines else None; houses, blocks = [], []
     polys = [(i, p) for i in bidx for p in shapely.get_parts(BT[i])[:1] if p.geom_type == 'Polygon']; cen = shapely.get_coordinates(shapely.centroid(np.array([p for _, p in polys], object))) if polys else np.zeros((0, 2)); area = np.array([p.area for _, p in polys]); touch = np.zeros(len(polys), int); geo = np.array([p for _, p in polys], object)
     if len(polys): a, b2 = shapely.STRtree(geo).query(geo, predicate='dwithin', distance=.35); m = (a != b2) & (area[a] > 40) & (area[b2] > 40); np.add.at(touch, a[m], 1); nr = lt.query_nearest(shapely.points(cen), return_distance=True, all_matches=False) if lt else None; nrl = np.zeros(len(polys), int); nrd = np.full(len(polys), 99.); (nrl.__setitem__(nr[0][0], nr[0][1]), nrd.__setitem__(nr[0][0], nr[1])) if nr else None
     def tone(p):
@@ -364,7 +365,8 @@ def block(b):
             if not inside: blobs.append(b''); continue
             t['h'] = hh[tj * 32:tj * 32 + 33, ti * 32:ti * 32 + 33]; t['cov'] = cov[tj * 128:tj * 128 + 128, ti * 128:ti * 128 + 128].copy(); t['look'] = 0; dm_ = lambda v, o: int(round((v - o) * 10))
             for u in sorted(tt.query(shapely.box(x0 - 30, z0 - 30, x0 + T + 30, z0 + T + 30), predicate='intersects')) if tt else []:
-                i = eids[u]; k, F, Bk, v, ni, br, wl, wr, pk, sig, p, pl, pr = E[i][:13]; t['edge'].append((k, F, Bk, v, nm(NAMES[ni]), br, round(wl * 10), round(wr * 10), pk, sig, len(p), i, pl, pr)); t['pt'] += [(dm_(a, x0), dm_(c, z0), round(y * 20)) for a, c, y in p]
+                i = eids[u]; k, F, Bk, v, ni, br, wl, wr, pk, sig, p, pl, pr = E[i][:13]; t['edge'].append((k, F, Bk, v, nm(NAMES[ni]), br, round(wl * 10), round(wr * 10), pk, sig, len(p), i, pl, pr)); t['pt'] += [(round((a - x0) * 50), round((c - z0) * 50), round(y * 100), round(b * 250)) for a, c, y, b in p]
+            t['isle'] = [(dm_(x, x0), dm_(z, z0), round((r - w) * 10), int(r - w < 1.9)) for x, z, r, w in ISLE if w and x0 - 40 - r < x < x0 + T + 40 + r and z0 - 40 - r < z < z0 + T + 40 + r]
             for v in sorted((houses[i] for i in np.nonzero((hs[:, 0] >= x0) & (hs[:, 0] < x0 + T) & (hs[:, 1] >= z0) & (hs[:, 1] < z0 + T))[0]), key=lambda v: (int((v[0] - x0) // 32), v[1] if int((v[0] - x0) // 32) % 2 else -v[1], v[2], v[3])): 
                 t['house'].append((dm_(v[4], x0), dm_(v[5], z0), round(v[6] / math.pi * 256) % 256, round(v[7] * 5), round(v[8] * 5), v[9], v[10], v[11]))
                 if v[3]: continue

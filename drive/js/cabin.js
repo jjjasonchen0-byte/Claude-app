@@ -111,7 +111,7 @@ export class Cabin {
   }
   // move into a car (car.js), whose measures are k (cars.js)
   fit(auto, k) {
-    this.group.removeFromParent(); this.panes?.forEach((m) => { m.removeFromParent(); if (m.material === this.glass) m.geometry.dispose(); }); this.panes = []; this.swaps = []; this.on = false; this.k = k; this.auto = auto; if (!k.cabin) return; const c = k.cabin, E = k.eye; this.sill = E[1] - .19; auto.body.add(this.group); 
+    this.group.removeFromParent(); this.panes?.forEach((m) => { m.removeFromParent(); if (m.material === this.glass) m.geometry.dispose(); }); this.panes = []; this.swaps = []; this.on = false; this.k = k; this.auto = auto; if (!k.cabin) return; const c = k.cabin, E = k.eye; this.sill = E[1] - .19; auto.body.add(this.group); this.lamps = []; auto.body.traverse((m) => { if (/^(Headlight|Lamp glass)$/.test(m.material?.name)) this.lamps.push(m); });       // your own headlights are never seen from the seat, and some dashboards have gaps
     for (const [s, p] of [[this.dial, c.dial], [this.map, c.map]]) { s.m.visible = !!p; if (!p) continue; if (s === this.map) s.m.geometry = c.round ? disc() : this.dial.m.geometry; const [x, w, y0, z0, y1, z1] = p, h = Math.hypot(y0 - y1, z0 - z1), uy = (y0 - y1) / h, uz = (z0 - z1) / h; s.m.matrix.makeBasis(v3(-w), v3(0, uy * h, uz * h), v3(0, uz, -uy)).setPosition(x, (y0 + y1) / 2 + uz * .002, (z0 + z1) / 2 - uy * .002); s.c.width = 640; s.c.height = Math.round(640 * h / w); s.t.dispose(); }
     // the cars were mirrored to seat the driver on the right: the badge on the wheel gets to read the right way round again
     if (c.badge) auto.body.traverse((m) => { if (!m.isMesh || !/^Interior.*(Badge|Torpeda)/.test(m.material.name)) return; const t = m.geometry.attributes.uv, [a, b, r] = c.badge; for (let i = 0; i < t.count; i++) if (Math.abs(t.getX(i) - a) < r && Math.abs(t.getY(i) - b) < r) t.setX(i, 2 * a - t.getX(i)); t.needsUpdate = true; });
@@ -126,7 +126,7 @@ export class Cabin {
     // the arms: shoulders below and either side of the eye, the wheel's own plane
     const a = v3(...c.lean).normalize(), U = up.clone().addScaledVector(a, -up.dot(a)).normalize(); this.wheel = { c: v3(...c.wheel), R: c.R - .016, a, U, X: U.clone().cross(a) }; this.seat = [-1, 1].map((s) => v3(E[0] + s * .19, E[1] - .25, E[2] - .03)); IN.uSill.value = this.sill; IN.uGlow.value.set(c.dial[0], c.dial[2], c.dial[3] - .05, 0);
   }
-  show(on) { if (on === this.on || !this.k?.cabin) return; this.on = on; this.group.visible = on; for (const m of this.panes) m.visible = on; for (const m of this.mirrors) m.visible = !on; for (const [g, n, rest] of this.swaps) { const p = g.userData.parts[0]; p[1] = on ? rest : n; g.setDrawRange(...p); } this.t = this.tm = 0; }      // cull.js sets the same range
+  show(on) { if (on === this.on || !this.k?.cabin) return; this.on = on; this.group.visible = on; for (const m of this.panes) m.visible = on; for (const m of this.mirrors) m.visible = !on; for (const m of this.lamps) m.visible = !on; for (const [g, n, rest] of this.swaps) { const p = g.userData.parts[0]; p[1] = on ? rest : n; g.setDrawRange(...p); } this.t = this.tm = 0; }      // cull.js sets the same range
   // o: { steer, hour…: see dials, night, rain 0/1, wet, dirt, sun (direction), tint, map: [ground picture, city, car, yaw, atlas] }
   step(dt, o) {
     const B = this.auto?.body; if (!this.k?.cabin) return; IN.uInv.value.copy(B.matrixWorld).invert(); IN.uGlow.value.w = o.night * .035; if (!this.on) return; const w = this.wheel, turn = hold(o.steer * 5);

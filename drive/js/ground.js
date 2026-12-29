@@ -265,16 +265,16 @@ export function buildGround(C, tex, deep) {
 export function decks(list, mat) {
   const parts = new Map(), at = (x, z) => { const k = (x / 512 | 0) + ',' + (z / 512 | 0); return parts.get(k) || parts.set(k, new Buf()).get(k); };
   for (const d of list) {
-    const P = new Path(d.p), [wl, wr] = d.w, n = P.n, foot = d.k > 2, top = d.k === 0 ? 10 : foot ? 11 : 12, B = at(d.p[0], d.p[1]); let prev = null;
+    const P = new Path(d.p, d.b), [wl, wr] = d.w, n = P.n, foot = d.k > 2, top = d.k === 0 ? 10 : foot ? 11 : 12, B = at(d.p[0], d.p[1]); let prev = null;
     for (let i = 0; i < n; i++) {
-      const L = P.at(P.c[i], -wl), R = P.at(P.c[i], wr), y = L.y, nx = -L.dz, nz = L.dx, h = .95, T = foot ? .5 : 1.15, row = [];
+      const L = P.at(P.c[i], -wl), R = P.at(P.c[i], wr), y = L.y, yr = R.y, tilt = (yr - y) / (wl + wr), nx = -L.dz, nz = L.dx, h = .95, T = foot ? .5 : 1.15, row = [];
       const add = (q, yy, a, b, c, l) => row.push(B.v(q.x, yy, q.z, a, b, c, l));
-      add(L, y - (foot ? 0 : d.k * .2), 0, 1, 0, top); add(R, y - (foot ? 0 : d.k * .2), 0, 1, 0, top);                                                  // 0 1 surface
+      add(L, y - (foot ? 0 : d.k * .2), -tilt * nx, 1, -tilt * nz, top); add(R, yr - (foot ? 0 : d.k * .2), -tilt * nx, 1, -tilt * nz, top);                                                  // 0 1 surface
       const lo = { x: L.x - nx * .3, z: L.z - nz * .3 }, ro = { x: R.x + nx * .3, z: R.z + nz * .3 };
       add(L, y, nx, 0, nz, 11); add(L, y + h, nx, 0, nz, 11); add(L, y + h, 0, 1, 0, 11); add(lo, y + h, 0, 1, 0, 11); add(lo, y + h, -nx, 0, -nz, 11); add(lo, y - T, -nx, 0, -nz, 11);      // 2-7 left parapet
-      add(R, y, -nx, 0, -nz, 11); add(R, y + h, -nx, 0, -nz, 11); add(R, y + h, 0, 1, 0, 11); add(ro, y + h, 0, 1, 0, 11); add(ro, y + h, nx, 0, nz, 11); add(ro, y - T, nx, 0, nz, 11);        // 8-13 right
-      add(lo, y - T, 0, -1, 0, 11); add(ro, y - T, 0, -1, 0, 11);                                      // 14 15 underside
-      add(lo, y, -nx, 0, -nz, 11); add(ro, y, nx, 0, nz, 11);                                              // 16 17 slab edge where there is no parapet
+      add(R, yr, -nx, 0, -nz, 11); add(R, yr + h, -nx, 0, -nz, 11); add(R, yr + h, 0, 1, 0, 11); add(ro, yr + h, 0, 1, 0, 11); add(ro, yr + h, nx, 0, nz, 11); add(ro, yr - T, nx, 0, nz, 11);        // 8-13 right
+      add(lo, y - T, 0, -1, 0, 11); add(ro, yr - T, 0, -1, 0, 11);                                      // 14 15 underside
+      add(lo, y, -nx, 0, -nz, 11); add(ro, yr, nx, 0, nz, 11);                                              // 16 17 slab edge where there is no parapet
       if (prev) {
         const f = (a, b) => B.quad(prev[a], prev[b], row[b], row[a]), pl = !foot && d.l[i - 1] === '1', pr = !foot && d.r[i - 1] === '1';      // footbridges have railings, see stations.js
         f(0, 1); f(15, 14);
@@ -301,8 +301,13 @@ function paint(C) {
   const poly = (pts, o, dx, dz, tri, y) => { const v = pts.map(([f, r]) => { const x = o.x + dx * f - dz * r, z = o.z + dz * f + dx * r; return vert(x, y ?? G(x, z), z, x + z, r); }); for (const i of tri) B.i.push(v[i]); };
   const outs = new Map(); for (const [e, d, , , ang] of C.turns) { const k = e * 2 + d, f = outs.get(k) || 0; outs.set(k, f | (ang > .6 ? 2 : ang < -.6 ? 1 : 4)); }
   // angle sign: + turns right (clockwise seen from above, z south)
+  const round = new Set(); for (const e of C.edges) if (e[10] & 4) round.add(e[0]).add(e[1]);
   C.edges.forEach((e, ei) => {
-    const [ja, jb, F, Bk, cls, , , , , lw, , up, sa, sb, pts] = e, P = new Path(pts), a = sa + .2, b = P.length - sb - .2; if (b - a < 4 || cls > 12) return; use(pts[0], pts[1]);
+    const [ja, jb, F, Bk, cls, , , , , lw, bits, up, sa, sb, pts] = e, P = new Path(pts), a = sa + .2, b = P.length - sb - .2; if (cls > 12) return; use(pts[0], pts[1]);
+    if (bits & 4) { for (let k = 1; k < F; k++) line(P, up, (k - F / 2) * lw, .11, 0, P.length, 1, 2); return; }
+    // give way: two rows of dashes where a street comes to a roundabout
+    for (const [j, s, dir, n, o0] of [[jb, b, 1, F, Bk ? -F * lw : -F * lw / 2], [ja, a, -1, Bk, 0]]) if (n && round.has(j) && !C.junctions[j][2] && b > a) for (let r = 0; r < 2; r++) for (let q = o0 + .2; q < o0 + n * lw - .5; q += 1.2) { const c = P.at(s - dir * r * .35, q + .3); poly([[-.08, -.3], [-.08, .3], [.08, .3], [.08, -.3]], c, c.dx, c.dz, [0, 1, 2, 0, 2, 3], up ? c.y : undefined); }
+    if (b - a < 4) return;
     if (Bk) { if (cls <= 9 || F + Bk > 2) { line(P, up, -.11, .11, a, b); line(P, up, .11, .11, a, b); } else line(P, up, 0, .1, a, b, 3, 6); }
     for (let k = 1; k < F; k++) { const o = Bk ? -k * lw : (k - F / 2) * lw, m = Math.max(a, b - 24); line(P, up, o, .11, a, m, 3, 9); line(P, up, o, .11, m, b); }
     for (let k = 1; k < Bk; k++) { const m = Math.min(b, a + 24); line(P, up, k * lw, .11, a, m); line(P, up, k * lw, .11, m, b, 3, 9); }

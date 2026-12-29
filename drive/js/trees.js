@@ -3,7 +3,7 @@ import { blit, material, pass, target } from './gpu.js';
 import { Scatter } from './cull.js';
 import { rng } from './data.js';
 import { hash } from './tile.js';
-import { SPEC, SHRUB, grow, growShrub } from './plants.js';
+import { SPEC, SHRUB, beneath, grow, growShrub } from './plants.js';
 // The trees, shrubs and undergrowth of plants.js on the screen. Wood and leaves of a species are one mesh with one material, so each species costs one draw call per level of detail:
 // the full tree, a light one, and beyond that a picture of it (colour, and which way its leaves face, so it takes the light like the tree does). Those pictures are one draw for all species together.
 const N = SPEC.length, COLS = 8, ROWS = 4;      // two pictures of each species
@@ -30,7 +30,7 @@ const THROUGH = (k) => `if(${k}){ reflectedLight.directSpecular *= .25; reflecte
 export function buildTrees(renderer, C, q, tex) {
   const all = new THREE.Group(), R = rng(4), rich = q.steps > 6, tree = (x, y, z, k, s) => { const t = [x, y, z, hash(x * 8, z * 8) * 6.28, s]; t.k = k; t.tall = .88 + hash(z * 8, x * 8, 1) * .26; return t; };
   // the city: trees from the map, and one for every crown in the aerial photo, as wide as it is there. The map knows five kinds; which species stands for each follows from what is planted there
-  const pick = (k, w, h) => k === 2 ? 2 : k === 3 ? 3 : k === 4 ? h < .55 ? 4 : h < .8 ? 5 : h < .9 ? 8 : 7 : w < 2 ? h < .5 ? 12 : h < .75 ? 10 : 6 : k === 1 && w > 3.2 ? 1 : h < .74 ? 0 : h < .84 ? 6 : h < .92 ? 7 : 12, items = SPEC.map(() => []), put = (x, y, z, k, s) => items[k].push(tree(x, y, z, k, s));
+  const pick = (k, w, h) => k === 2 ? 2 : k === 3 ? 3 : k === 4 ? h < .55 ? 4 : h < .8 ? 5 : h < .9 ? 8 : 7 : w < 2 ? h < .5 ? 12 : h < .75 ? 10 : 6 : k === 1 && w > 3.2 ? 1 : h < .74 ? 0 : h < .84 ? 6 : h < .92 ? 7 : 12, items = SPEC.map(() => []), fits = beneath(C.decks), put = (x, y, z, k, s) => { const f = s * fits(x, y, z, SPEC[k].w * s * .95, SPEC[k].h * s * 1.1); if (f > .24) items[k].push(tree(x, y, z, k, f)); };
   const T = C.A.trees, K4 = C.crowns || []; for (let i = 0; i < T.length; i += 3) { const x = C.play[0] + T[i] / 10, z = C.play[1] + T[i + 1] / 10, s = .62 + R() * .45; put(x, C.ground(x, z) + (C.roadDist(x, z) < 0 ? .12 : 0), z, pick(T[i + 2], s * 5, R()), s); }
   for (let i = 0; i < K4.length; i += 4) { const x = C.play[0] + K4[i] / 10, z = C.play[1] + K4[i + 1] / 10, w = K4[i + 3] / 100, k = pick(K4[i + 2], w, R()); put(x, C.ground(x, z) + .12, z, k, Math.min(1.3, Math.max(.34, w / SPEC[k].w))); }
   // a thin trunk breaks, a thick one stops a car

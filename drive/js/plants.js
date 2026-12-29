@@ -17,6 +17,11 @@ export const SPEC = [
   { id: 'bottlebrush', h: 5, w: 2.5, r: .1, fork: 1.1, bottom: 1.1, line: [.7, 1, 1, .9, .7, .35], puffs: [15, .85, .85], twigs: [540, 110, 0.64], hang: .55, cell: [5, 6, .5], bark: 2 },
   { id: 'cypress', h: 10.5, w: 2.2, r: .17, fork: .7, bottom: .3, line: [.8, 1, .93, .78, .55, .15], puffs: [60, .7, 1.5], twigs: [1110, 190, 0.83], hang: -.75, cell: [15, 15, 0], bark: 7, up: .8 },
   { id: 'lilly pilly', h: 7.5, w: 3.1, r: .15, fork: 1.2, bottom: 1, line: [.7, .97, 1, .95, .76, .4], puffs: [32, 1, .95], twigs: [970, 160, 0.83], hang: .05, cell: [12, 12, 0], bark: 7 }];
+// how big a thing w wide and h high that stands at x, y, z may be under and beside the bridges: 1 whole, less if a deck is in its way, 0 or below: no room. list: { p: [x, z, y, …], w: [left, right] }
+export function beneath(list) {
+  const G = new Map(), S = 32; for (const { p, w } of list) for (let i = 0; i + 5 < p.length; i += 3) { const r = Math.max(...w) + 8, q = [p[i], p[i + 1], p[i + 2], p[i + 3], p[i + 4], p[i + 5], ...w]; for (let a = Math.floor((Math.min(q[0], q[3]) - r) / S); a <= (Math.max(q[0], q[3]) + r) / S; a++) for (let b = Math.floor((Math.min(q[1], q[4]) - r) / S); b <= (Math.max(q[1], q[4]) + r) / S; b++) { const k = a * 8192 + b; (G.get(k) || G.set(k, []).get(k)).push(q); } }
+  return (x, y, z, w, h) => { let f = 1; for (const [ax, az, ay, bx, bz, by, l, r] of G.get(Math.floor(x / S) * 8192 + Math.floor(z / S)) || []) { const ex = bx - ax, ez = bz - az, L = Math.hypot(ex, ez) || 1, t = ((x - ax) * ex + (z - az) * ez) / L, o = ((z - az) * ex - (x - ax) * ez) / L, up = ay + (by - ay) * Math.max(0, Math.min(1, t / L)) - y; if (up > 1.2) f = Math.min(f, Math.max((up - 1) / h, Math.hypot(Math.max(0, o - r, -o - l), Math.max(0, -t, t - L)) / w)); } return f; };
+}
 export const SHRUB = [{ id: 'garden bush', h: 1.5, w: .85, cell: 12 }, { id: 'fern', h: .8, w: .8, cell: 13 }, { id: 'strap leaves', h: 1, w: .7, cell: 14 }, { id: 'clipped hedge', h: 1.15, w: .45, cell: 12 }];
 // how much of each twig picture is used: its first and last row
 const ROWS = [[.15, .91], [.07, .97], [.15, .86], [.11, .79], [.09, .96], [.13, .84], [.08, .88], [.25, .85], [.14, .86], [.14, .84], [0, .93], [.18, .82], [.14, .95], [.14, .5], [0, 1], [.13, .87]];

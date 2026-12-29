@@ -3,7 +3,7 @@ import assert from 'node:assert'; import { readFileSync } from 'node:fs';
 import { growTile, openBlock, readTile } from '../js/tile.js'; import { stand } from '../js/data.js'; import { Roads, Traffic, Walkers } from '../js/sim.js'; import { Town, kerbCars } from '../js/suburbs.js';
 const CORE = [-1500, -2740, 1540, 1996], T = 512, open = async (bi, bj) => { const b = readFileSync(new URL(`../assets/sydney/${bi}_${bj}.bin`, import.meta.url)); return openBlock(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)); };
 const blocks = new Map(), tiles = new Map(), at = (x, z) => tiles.get(Math.floor(x / T) * 4096 + Math.floor(z / T)), C = { play: [CORE[0], CORE[1], CORE[2] - CORE[0], CORE[3] - CORE[1]], phases: [], edges: [], junctions: [], turns: [], trams: [], foot: { n: [], e: [] }, signs: [], crossings: [], stops: [],
-  ground(x, z) { const t = at(x, z); if (!t) return 0; const u = Math.min(127.99, (x - t.X0) / 4), v = Math.min(127.99, (z - t.Z0) / 4), i = u | 0, j = v | 0, h = t.h, o = j * 129 + i; return (h[o] * (1 - u + i) + h[o + 1] * (u - i)) * (1 - v + j) + (h[o + 129] * (1 - u + i) + h[o + 130] * (u - i)) * (v - j); },
+  ground(x, z) { const t = at(x, z); if (!t) return 0; let u = Math.min(255.99, (x - t.X0) / 2), v = Math.min(255.99, (z - t.Z0) / 2); const i = u | 0, j = v | 0, h = t.h, c = j * 257 + i, a = h[c], d = h[c + 258]; u -= i; v -= j; return u >= v ? a + (h[c + 1] - a) * u + (d - h[c + 1]) * v : a + (h[c + 257] - a) * v + (d - h[c + 257]) * u; },
   roadDist(x, z) { const t = at(x, z); return t ? t.dist[Math.floor((z - t.Z0) / 2) * 256 + Math.floor((x - t.X0) / 2)] / 16 - 8 : 0; }, topAt: () => 0, step: () => -1e9, lift(x, z) { const t = at(x, z); return t ? (t.rise[Math.floor(z - t.Z0) * 512 + Math.floor(x - t.X0)] & 127) / 200 : .15; } };
 const roads = new Roads(C), walkers = new Walkers(roads, { max: 40 }), traffic = new Traffic(roads, { max: 40, seed: 4 }), town = new Town(C, roads, walkers); const cx = -20, cz = 1;      // Burwood
   let made = 0, slow = 0;
@@ -13,7 +13,7 @@ for (let j = cz - 1; j <= cz + 1; j++) for (let i = cx - 1; i <= cx + 1; i++) {
 }
 // no ground comes up through a bridge, and the land meets where two squares do
 let decks = 0, step = 0; for (const t of tiles.values()) { for (const { p } of t.bridges) for (let i = 0; i + 5 < p.length; i += 3) { decks++; const x = (p[i] + p[i + 3]) / 2, z = (p[i + 1] + p[i + 4]) / 2, y = (p[i + 2] + p[i + 5]) / 2; if (at(x, z)) assert(C.ground(x, z) < y + .06, `ground ${C.ground(x, z).toFixed(2)} over the bridge ${y.toFixed(2)} at ${x | 0}, ${z | 0}`); }
-  const e = tiles.get((t.X0 / T + 1) * 4096 + t.Z0 / T), s = tiles.get(t.X0 / T * 4096 + t.Z0 / T + 1); for (let i = 0; i < 129; i++) { if (e) step = Math.max(step, Math.abs(t.h[i * 129 + 128] - e.h[i * 129])); if (s) step = Math.max(step, Math.abs(t.h[128 * 129 + i] - s.h[i])); } }
+  const e = tiles.get((t.X0 / T + 1) * 4096 + t.Z0 / T), s = tiles.get(t.X0 / T * 4096 + t.Z0 / T + 1); for (let i = 0; i < 257; i++) { if (e) step = Math.max(step, Math.abs(t.h[i * 257 + 256] - e.h[i * 257])); if (s) step = Math.max(step, Math.abs(t.h[256 * 257 + i] - s.h[i])); } }
 assert(decks > 3, 'bridges'); assert(step < .5, `a step of ${step.toFixed(2)} m between squares`);
 // kerbs stand up from the road and drop at drives; paved strips run beside the streets; the houses know their addresses
 let kerb = 0, high = 0, low = 0, slab = 0, homes = 0, named = 0, rises = 0, steps = 0; for (const t of tiles.values()) {

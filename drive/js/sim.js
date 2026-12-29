@@ -7,14 +7,14 @@ export const CYCLE = [24, 3.5, 2, 20, 3.5, 2], PERIOD = CYCLE.reduce((a, b) => a
 
 // ---------------------------------------------------------------- lanes, turns and lights
 export class Roads {
-  constructor(C) {
+  constructor(C, room) {      // room: see clear.js
     this.C = C; this.lanes = []; this.time = 0; const sides = new Map(), sig = new Map(); for (const [e, end, p] of C.phases) sig.set(e * 2 + end, p);
     C.edges.forEach((e, i) => {
-      const [ja, jb, F, B, cls, kmh, name, , , lw, , up, sa, sb, pts] = e; if (cls > 12) return; const P = new Path(pts), L = P.length;
+      const [ja, jb, F, B, cls, kmh, name, , , lw, bits, up, sa, sb, pts] = e; if (cls > 12) return; const P = new Path(pts), L = P.length;
       for (const [dir, n] of [[1, F], [0, B]]) for (let l = 0; l < n; l++) {
         let a = dir ? sa : sb, b = L - (dir ? sb : sa); if (b - a < 1) { a = Math.max(0, (a + b) / 2 - .5); b = a + 1; }
-        const off = dir ? (B ? -F * lw + (l + .5) * lw : (l + .5 - F / 2) * lw) : -(B * lw - (l + .5) * lw), t = { lane: true, id: this.lanes.length, e: i, dir, l, n, P, off, a, len: b - a, up, cls, name, v: kmh / 3.6, j: dir ? jb : ja, from: dir ? ja : jb, phase: C.junctions[dir ? jb : ja][2] ? sig.get(i * 2 + dir) ?? -1 : -1, out: [], cars: [] };
-        this.lanes.push(t); const k = i * 2 + dir; if (!sides.has(k)) sides.set(k, []); sides.get(k).push(t);
+        const off = dir ? (B ? -F * lw + (l + .5) * lw : (l + .5 - F / 2) * lw) : -(B * lw - (l + .5) * lw), t = { lane: true, id: this.lanes.length, e: i, dir, l, n, P, off, a, len: b - a, up, cls, ring: bits & 4, name, v: kmh / 3.6, j: dir ? jb : ja, from: dir ? ja : jb, phase: C.junctions[dir ? jb : ja][2] ? sig.get(i * 2 + dir) ?? -1 : -1, out: [], cars: [] };
+        if (room && (t.off = room(t, F && B)) === null) continue; this.lanes.push(t); const k = i * 2 + dir; if (!sides.has(k)) sides.set(k, []); sides.get(k).push(t);
       }
     });
     this.sides = sides; this.turns = []; this.byJ = new Map();
@@ -86,7 +86,7 @@ export class Traffic {
     const exit = t.to.cars.reduce((m, c) => Math.min(m, c.s - c.len + c.v * 1.5), 99); if (exit < v.len * .7 && t.len > 6) return false;
     const pat = v.wait > 14; for (const u of roads.crossing(t)) {
       if (u.cars.length || u.held.size) { for (const c of u.cars) if (c.v > .3 || !pat) return false; for (const c of u.held) if (c !== v) return false; }
-      const yields = a.phase >= 0 ? t.ang > .6 && u.ang < .6 && u.from.phase === a.phase : a.cls > u.from.cls || a.cls === u.from.cls && t.ang > .6 && u.ang < .6; if (!yields || pat) continue;
+      const yields = !a.ring !== !u.from.ring ? !a.ring : a.phase >= 0 ? t.ang > .6 && u.ang < .6 && u.from.phase === a.phase : a.cls > u.from.cls || a.cls === u.from.cls && t.ang > .6 && u.ang < .6; if (!yields || pat) continue;
       if (roads.light(u.from.j, u.from.phase) < 2) for (const c of u.from.cars) if (c.next === u && c.v > .5 && (u.from.len - c.s) / c.v < 3.4 + t.len / 9) return false;
     }
     return true;

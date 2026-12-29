@@ -33,7 +33,7 @@ g, c = table('infrastructure'); ok = np.isin(c['class'], ('runway', 'taxiway'));
 
 # ------------------------------------------------------------------ streets: those of one name and kind are joined, so that their names have room
 pieces, names = R.segments(under=True); names = list(names); by = defaultdict(list)
-for q, a in pieces: by[(a[0], names[a[4]], a[5], int(a[2] == 0))].append(shapely.LineString(lonlat(q)))
+for q, a, _ in pieces: by[(a[0], names[a[4]], a[5], int(a[2] == 0))].append(shapely.LineString(lonlat(q)))
 join = lambda l: [p for p in shapely.get_parts(shapely.line_merge(shapely.MultiLineString(l)))]; first = [8, 10, 9, 11, 9, 11, 10, 12, 11, 12, 12, 12, 13]; rows = [(p, {'c': k, **({'n': n} if n else {}), **({'b': b} if b else {}), **({'o': 1} if o else {})}, first[k]) for (k, n, b, o), l in by.items() for p in join(l)]; put('road', *zip(*rows)); log('streets', len(rows))
 g, c = table('segment', 'subclass', 'road_flags', 'rail_flags', 'routes'); by = defaultdict(list); W = {'footway', 'path', 'cycleway', 'steps', 'pedestrian', 'track'}
 for p, t, k, s, f, r in zip(g, c['subtype'], c['class'], c['subclass'], c['road_flags'], c['rail_flags']):
@@ -85,7 +85,7 @@ run = [subprocess.Popen(['tippecanoe', '-q', '-f', '-o', f'{tmp}/{z}.pmtiles', f
 assert not any([p.wait() for p in run]); subprocess.run(['tile-join', '-q', '-f', '-pk', '-n', 'Sydney', '-o', f'{OUT}/atlas.pmtiles', *(f'{tmp}/{z}.pmtiles' for z in out)], check=True); log('tiles', os.path.getsize(f'{OUT}/atlas.pmtiles')); shutil.rmtree(tmp)
 
 # ------------------------------------------------------------------ the road network: what can be driven, in one connected whole; roads only pass through a node with two ends
-key = lambda p: (round(p[0] * 10), round(p[1] * 10)); E = [(np.round(q, 1), a) for q, a in pieces if a[5] < 2 and X0 + 30 < q[:, 0].min() and q[:, 0].max() < X1 - 30 and Z0 + 30 < q[:, 1].min() and q[:, 1].max() < Z1 - 30]
+key = lambda p: (round(p[0] * 10), round(p[1] * 10)); E = [(np.round(q, 1), a) for q, a, _ in pieces if a[5] < 2 and X0 + 30 < q[:, 0].min() and q[:, 0].max() < X1 - 30 and Z0 + 30 < q[:, 1].min() and q[:, 1].max() < Z1 - 30]
 ids = {}; n = lambda p: ids.setdefault(key(p), len(ids)); A = np.array([(n(q[0]), n(q[-1]), a[2] == 0) for q, a in E]); two = A[:, 2] == 0; u, v = np.r_[A[:, 0], A[two, 1]], np.r_[A[:, 1], A[two, 0]]; _, lab = connected_components(coo_matrix((np.ones(len(u)), (u, v)), shape=(len(ids),) * 2), connection='strong'); main = np.bincount(lab).argmax(); E = [e for e, (a, b, _) in zip(E, A) if lab[a] == main and lab[b] == main]; log('network', len(E), 'of', len(A))
 at = defaultdict(list); L = [[q, a] for q, a in E]; [at[key(q[e])].append((i, e)) for i, (q, a) in enumerate(L) for e in (0, -1)]; dead = set()
 for k in list(at):

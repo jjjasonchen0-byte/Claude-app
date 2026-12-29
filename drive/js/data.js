@@ -25,7 +25,13 @@ export async function loadCity(load = fetchBytes) {
   const bin = await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer();
   await MeshoptDecoder.ready;
   const n = new Uint32Array(bin, 0, 1)[0], C = JSON.parse(new TextDecoder().decode(new Uint8Array(bin, 4, n)));
-  return makeCity(C, bin.slice(4 + n));
+  footways(C.decks); return makeCity(C, bin.slice(4 + n));
+}
+
+// a footpath that lies on the edge of a road bridge is a raised one, a kerb above the lanes all along; at the same height the two would show through each other
+export function footways(decks) {
+  const roads = decks.filter((d) => !d.k).map((d) => { let a = 1e9, b = 1e9, c = -1e9, e = -1e9; for (let i = 0; i < d.p.length; i += 3) { a = Math.min(a, d.p[i]); c = Math.max(c, d.p[i]); b = Math.min(b, d.p[i + 1]); e = Math.max(e, d.p[i + 1]); } const m = Math.max(...d.w) + 2; return { p: d.p, w: d.w, box: [a - m, b - m, c + m, e + m] }; });
+  for (const d of decks) if (d.k > 2) for (let i = 0, q = d.p, rim = Math.max(...d.w); i < q.length; i += 3) { const x = q[i], z = q[i + 1]; let top = -1e9; for (const { p, w, box } of roads) if (x > box[0] && z > box[1] && x < box[2] && z < box[3]) for (let k = 0; k + 5 < p.length; k += 3) { const ex = p[k + 3] - p[k], ez = p[k + 4] - p[k + 1], L = Math.hypot(ex, ez) || 1, t = ((x - p[k]) * ex + (z - p[k + 1]) * ez) / L / L, o = ((z - p[k + 1]) * ex - (x - p[k]) * ez) / L; if (t < -.02 || t > 1.02 || o > w[1] + rim || o < -w[0] - rim) continue; const y = p[k + 2] + (p[k + 5] - p[k + 2]) * t; if (Math.abs(y - q[i + 2]) < .8) top = Math.max(top, y); } if (top > -1e9) q[i + 2] = top + .16; }
 }
 
 const zig = (v) => v >>> 1 ^ -(v & 1);

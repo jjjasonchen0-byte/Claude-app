@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { cityWalls } from './clear.js';
 import { CITY, material } from './gpu.js';
 import { rng } from './data.js';
 import { GF, eaveOf, head, pitched as isPitched } from './frontage.js';
@@ -257,7 +258,7 @@ export function buildingMaterial(suburb) {
 
 export function buildBuildings(C) {
   const group = new THREE.Group(), mat = buildingMaterial(), { bb } = C.A, [X0, Z0] = C.play, T = 256, tiles = new Map(), R = rng(77), up = [0, 1, 0];
-  const walls = C.walls = [];                                       // [ax, az, bx, bz] of everything a car can hit
+  C.walls ||= cityWalls(C);
   const tile = (x, z) => { const k = ((x - X0) / T | 0) + ',' + ((z - Z0) / T | 0); return tiles.get(k) || tiles.set(k, { x: X0 + (((x - X0) / T | 0) + .5) * T, z: Z0 + (((z - Z0) / T | 0) + .5) * T, p: [], f: [], c: [], n: [], i: [], d: [] }).get(k); };   // d: rooftop clutter, left out far away
   const sets = new Map(), rows = (x, z) => { const X = X0 + (((x - X0) / 256 | 0) + .5) * 256, Z = Z0 + (((z - Z0) / 256 | 0) + .5) * 256, k = X + ',' + Z; return sets.get(k) || sets.set(k, new Rows(X, Z)).get(k); };
   const vert = (B, x, y, z, n, st, f, c, s) => { B.p.push(x, y, z); B.f.push(...f); B.n.push(n[0] * 127, n[1] * 127, n[2] * 127, st); B.c.push(c >> 16 & 255, c >> 8 & 255, c & 255, s); return B.p.length / 3 - 1; };
@@ -269,7 +270,7 @@ export function buildBuildings(C) {
     for (const q of rings) { for (let k = 0; k < q.length; k++) {
       const [ax, az] = q[k], [bx, bz] = q[(k + 1) % q.length], l = Math.hypot(bx - ax, bz - az); if (l < .05) continue; const n = [(bz - az) / l, 0, -(bx - ax) / l];
       const foot = q === outer && fronts?.get(k)?.top || y0, a = vert(B, ax, foot, az, n, st, [0, foot - gnd, l, eave - gnd], col, seed), b = vert(B, bx, foot, bz, n, st, [l, foot - gnd, l, eave - gnd], col, seed), c = vert(B, bx, eave, bz, n, st, [l, eave - gnd, l, eave - gnd], col, seed), d = vert(B, ax, eave, az, n, st, [0, eave - gnd, l, eave - gnd], col, seed);
-      B.i.push(a, c, b, a, d, c); if (!float && st !== 9) walls.push([ax, az, bx, bz]);
+      B.i.push(a, c, b, a, d, c);
     } }
     // everything that stands out from the walls (dress.js): piers, floor ledges, fins, sills, balconies; and between the shops below
     if (st !== 9 && !float && H > 2.5) { const n = outer.length, P = rows(sx, sz);

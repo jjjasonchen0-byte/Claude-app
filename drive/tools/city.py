@@ -14,7 +14,10 @@ from shapely.geometry import Polygon, MultiPolygon, LineString, Point, box
 from shapely.ops import unary_union, polygonize, substring
 from shapely.strtree import STRtree
 from scipy import ndimage
+from scipy import sparse
+from scipy.sparse import linalg as splinalg
 from scipy.linalg import solve_banded
+import smooth as curve
 from pyproj import Transformer
 from PIL import Image, ImageDraw
 import mapbox_earcut as earcut
@@ -178,6 +181,37 @@ for w in rw.values():
     if hw in ('footway', 'pedestrian', 'path', 'living_street') and not o.up and lay == 0 and t.get('covered') != 'yes' and not t.get('level') and t.get('area') != 'yes': foot.append(o)
 log('roads', len(roads), 'minor', len(minor), 'tracks', len(tracks), 'rail bridges', len(heavy), 'foot', len(foot))
 
+# a few metres of street between a bridge and a tunnel lie on top of the hill, where no street is: the bridge ends at the tunnel
+ends = defaultdict(list)
+for o in roads + minor + tracks:
+    for n in o.ids: ends[n].append(o)
+stub = {o.id for o in roads if not o.up and o.line.length < 30 and PLAY.contains(o.line) for a, b in ((o.ids[0], o.ids[-1]), (o.ids[-1], o.ids[0])) if len(ends[a]) == 1 and any(q.up for q in ends[b]) and all(q.up or q is o for q in ends[b])}
+log('pieces between a bridge and a tunnel', len(stub), [tuple(map(round, rn[o.ids[0]])) for o in roads if o.id in stub]); roads = [o for o in roads if o.id not in stub]
+# ------------------------------------------------------------------ curves
+# The map draws a bend as a few straight pieces. Points are put in between them, so that streets, bridges and tracks run round it in a curve, and on into the next street.
+def rounded(ways):
+    L = [np.array([rn[n] for n in o.ids], float) for o in ways]; key = lambda p: (round(p[0], 2), round(p[1], 2)); ring = [o.t.get('junction') == 'roundabout' for o in ways]
+    _, pair, near = curve.through(L, lambda i, j: -60 if ring[i] and ring[j] else 200 if ring[i] or ring[j] else 9 * (ways[i].t.get('name') != ways[j].t.get('name')), key); new = 0
+    for i, o in enumerate(ways):
+        a, b = ([L[i][-4:-1][::-1]], [L[i][1:4]]) if o.ids[0] == o.ids[-1] else (curve.beyond(i, e, pair, near, lambda j, _: (L[j], curve.run(L[j])[-1]), 30) for e in (0, 1))
+        q, at_ = curve.bend(np.vstack([x[::-1] for x in a[::-1]] + [L[i]] + b)); n0 = sum(map(len, a)); ids = [o.ids[0]]
+        for k, n in enumerate(o.ids[1:], n0):
+            g = q[at_[k]:at_[k + 1] + 1]
+            for j in curve.thin(curve.run(g), g, .03)[1:-1]: new += 1; m = -len(rn) - 10 ** 9; rn[m] = tuple(g[j]); ids.append(m)
+            ids.append(n)
+        o.ids = ids; o.line = LineString([rn[n] for n in ids]); o.on = [pair.get((i, e)) or near.get((i, e)) for e in (0, 1)]; o.on = [x and (ways[x[0]], x[1]) for x in o.on]
+    return new
+log('points put into bends', [rounded(w) for w in (roads, minor, tracks, heavy)])
+# roundabouts: a lane or two round an island, whatever width the street's class would have
+circles = [p for p in polygonize(unary_union([o.line for o in roads if o.t.get('junction') == 'roundabout' and not o.up])) if p.area / p.length ** 2 > .05]
+for o in roads + minor: o.ring = next((k for k, p in enumerate(circles) if p.exterior.distance(o.line.interpolate(.5, normalized=True)) < .5), -1) if o.t.get('junction') == 'roundabout' and not o.up else -1
+isles = []
+for k, p in enumerate(circles):
+    mine = [o for o in roads if o.ring == k]; r = math.sqrt(p.area / math.pi); n = max(int(num(o.t.get('lanes'), 2 if r > 14 and o.k < 8 else 1)) for o in mine); w = [5.4, 8.6, 12][min(n, 3) - 1]; q = max(min(w / 2, r - 1.7), r * .3)
+    for o in mine: o.f, o.b, o.pl, o.pr, o.wl, o.wr, o.speed = n, 0, False, False, w / 2, q, min(o.speed, round(3.6 * math.sqrt(2.6 * r)))
+    c = p.centroid; p.within(PLAY.buffer(-1)) and isles.append((c.x, c.y, r - q, p.buffer(-q, quad_segs=8)))
+log('roundabouts', [(round(x), round(z), round(r, 1)) for x, z, r, _ in isles])
+
 # ------------------------------------------------------------------ how wide the roads really are
 # Lane counts only guess it. OSM mappers have traced kerbs where paths cross roads, and the footpaths beside them; every road edge is fitted to those.
 # HOLD=n (read above) hides every n-th kerb point, and the footpath lines within 8 m of it, then stops after the kerbs: tools/truth.py tests the fit on what it has not seen.
@@ -245,7 +279,9 @@ def ribbon(o):
     quads = [shapely.MultiPoint([*p, *q]).convex_hull for p, q in zip(rows, rows[1:])]
     ends = [Point(o.line.coords[i]).buffer(max(.5, min(L[i], R[i]) - .1), quad_segs=6) for i in (0, -1)]
     return unary_union([q for q in quads if q.area > .01] + ends)
-for o in flat: o.fit = fit(o)
+for o in flat:
+    o.fit = fit(o)
+    if o.ring >= 0: o.fit[1][:], o.fit[2][:] = o.wl, o.wr
 # where a street goes on from one mapped piece to the next its kerbs do too: both sides meet halfway over 25 m
 heads = defaultdict(list)
 for o in flat:
@@ -254,7 +290,7 @@ ends = []
 for n, h in heads.items():
     for i, (o, e) in enumerate(h):
         for q, g in h[i + 1:]:
-            if q is o: continue
+            if q is o or (o.ring >= 0) != (q.ring >= 0): continue
             u, v = (np.subtract(w.line.interpolate(6 if k == 0 else max(0, w.line.length - 6)).coords[0], rn[n]) for w, k in ((o, e), (q, g)))
             if u @ v > -.93 * np.hypot(*u) * np.hypot(*v) or (len(by_node[n]) > 2 and o.name != q.name): continue
             ends.append((o, e, q, g))
@@ -290,6 +326,7 @@ surf = unary_union([surf, surf.buffer(5, quad_segs=3).buffer(-5, quad_segs=3).in
 xn, xtn, xw, xr = read('x')
 islands = [a for w in list(xw.values()) + xr if tags(w).get('area:highway') == 'traffic_island' and (a := area_of(w, xn, xw)) is not None]
 islands += [a if (a := area_of(w, rn, rw)) is not None else LineString([rn[n] for n in w['nodes']]).buffer(.9) for w in rw.values() if tags(w).get('footway') == 'traffic_island' and all(n in rn for n in w['nodes'])]
+islands += [a for *_, a in isles]
 walk_on = unary_union([walk_line(w).buffer(min(1.6, (num(tags(w).get('width')) or 2) / 2), cap_style='flat') for w in walks])
 # between the two kerbs of a crossing there is road, whatever the lines say (corners cut wide, driveways)
 zebra, wheels = [], unary_union([o.line for o in flat] + [LineString([rn[n] for n in w['nodes']]) for w in rw.values() if tags(w).get('highway') == 'service' and tags(w).get('tunnel', 'no') == 'no' and all(n in rn for n in w['nodes'])]); shapely.prepare(wheels)
@@ -335,7 +372,7 @@ surf = MultiPolygon([Polygon(p.exterior, [r for r in p.interiors if Polygon(r).a
 log('road surface', round(surf.area / 1e6, 3), 'km2')
 
 # ------------------------------------------------------------------ elevated roads: solve heights
-STEP = 9.0
+STEP = 5.0
 V, vid, nb, pin, zmin = [], {}, defaultdict(set), {}, {}
 def vert(key, p):
     if key not in vid: vid[key] = len(V); V.append(p)
@@ -381,19 +418,34 @@ for i, p in enumerate(V):
 lay = np.zeros(len(V))
 for o in lines:
     for i in o.seq: lay[i] = max(lay[i], o.lay)
-I = np.array([(a, b) for a in nb for b in nb[a]]); cnt = np.bincount(I[:, 0], minlength=len(V)).clip(1)
+I = np.array([(a, b) for a in nb for b in nb[a]])
 low = np.full(len(V), -1e9); low[~fixed] = G[~fixed] + 1
 ground_lines = [o.line for o in ground] + [t.line for t in tracks if not t.up]
-def solve(it):
+ground_wide = [max(o.wl, o.wr) for o in ground] + [2.4 for t in tracks if not t.up]
+LEN = 1 / np.hypot(*(A[I[:, 0]] - A[I[:, 1]]).T).clip(.3); NET = sparse.csr_matrix((LEN, (I[:, 0], I[:, 1])), shape=(len(V),) * 2); NET = sparse.diags(np.asarray(NET.sum(1)).ravel()) - NET
+def reach(up=.13):                       # nor steeper than a road can be, on its way up from the bank
+    c = np.where(fixed, Zv, 1e9)
+    for _ in range(400): w = c.copy(); np.minimum.at(w, I[:, 0], c[I[:, 1]] + up / LEN); c = w
+    return c
+def solve():                             # one slope from bank to bank, except where a deck must stay above something: it rests there
     global Zv
-    for _ in range(it):
-        z = np.bincount(I[:, 0], Zv[I[:, 1]], minlength=len(V)) / cnt
-        Zv = np.where(fixed, Zv, np.maximum(z, low))
-solve(1500)
+    rest = np.zeros(len(V), bool); np.minimum(low, reach(), out=low)
+    for _ in range(80):
+        held = fixed | rest; z = np.where(rest, low, Zv); free = np.flatnonzero(~held)
+        if len(free): z[free] = splinalg.spsolve(NET[free][:, free].tocsc(), -(NET[free][:, np.flatnonzero(held)] @ z[held]))
+        now = ~fixed & ((z < low - 1e-6) | rest & (NET @ z > -1e-9))
+        if (now == rest).all(): break
+        rest = now
+    Zv = np.where(fixed, Zv, np.maximum(z, low))
+mouth = [i for k, i in vid.items() if k[0] == 'n' and k not in pin and len(nb[i]) == 1 and Zv[i] == G[i]]; fixed[mouth] = False; Zv[mouth] = np.minimum(G, reach(.05))[mouth]; fixed[mouth] = True      # a bridge that ends at a tunnel runs into the hill, not up it
+inside = [i for i in mouth if G[i] > Zv[i] + 1]; log('bridges into a hill', [(round(V[i][0]), round(V[i][1]), round(G[i], 1), round(Zv[i], 1)) for i in inside])
+low[~fixed] = np.maximum(G + .3, np.minimum(low, reach(.06)))[~fixed]      # a metre clear of the land, but level with a street that is level at both ends
+for i in inside: low[(np.hypot(*(A - A[i]).T) < 60) & (G > reach(.05) + .5) & ~fixed] = -1e9
+solve()
 for L in (1, 2, 3, 4):
     mine = [o for o in lines if o.lay == L]
     if not mine: continue
-    under = [(l, None) for l in ground_lines] + [(o.line, o) for o in lines if o.lay < L]
+    under = [(l, None, w) for l, w in zip(ground_lines, ground_wide)] + [(o.line, o, max(getattr(o, 'wl', 2.4), getattr(o, 'wr', 2.4))) for o in lines if o.lay < L]
     tree = STRtree([u[0] for u in under])
     for o in mine:
         for j in tree.query(o.line, predicate='crosses'):
@@ -402,10 +454,24 @@ for L in (1, 2, 3, 4):
                 u = under[j][1]
                 y = float(hgt(x.x, x.y)) if u is None else min((math.dist(V[i], (x.x, x.y)), Zv[i]) for i in u.seq)[1]
                 for i in o.seq:
-                    if math.dist(V[i], (x.x, x.y)) < 12 and not fixed[i]: low[i] = max(low[i], y + 6.4)
-    solve(2500)
-for _ in range(6):   # round off the creases
-    z = np.bincount(I[:, 0], Zv[I[:, 1]], minlength=len(V)) / cnt; Zv = np.where(fixed, Zv, Zv * .4 + z * .6)
+                    if math.dist(V[i], (x.x, x.y)) < 30 and not fixed[i] and under[j][0].distance(Point(V[i])) < under[j][2] + 1.5: low[i] = max(low[i], y + 6.4)
+    solve()
+# then the creases are bent into curves, as a beam would bend: over some 25 m, and on from the slope of the street at each end
+tri, ghost = [], []
+for o in lines:
+    tri += list(zip(o.seq, o.seq[1:], o.seq[2:]))
+    for e in (0, 1):
+        if not o.on[e]: continue
+        n, f = o.on[e]; k = o.seq[-e], o.seq[1 if not e else -2]
+        if n.up: tri.append((k[1], k[0], n.seq[1 if not f else -2]))
+        else: q = n.line.interpolate(min(8, n.line.length) if not f else max(0, n.line.length - 8)); tri.append((k[1], k[0], len(V) + len(ghost))); ghost.append((q.x, q.y))
+gz = [float(hgt(*q)) for q in ghost]; P_ = np.vstack([A, np.array(ghost).reshape(-1, 2)]); T_ = np.array(tri); u, w = (np.hypot(*(P_[T_[:, 1]] - P_[T_[:, k]]).T).clip(.5) for k in (0, 2)); r_ = np.arange(len(T_)); m_ = np.sqrt((u + w) / 2)
+B = sparse.csr_matrix((np.concatenate([2 / u / (u + w), -2 / u / w, 2 / w / (u + w)]) * np.tile(m_, 3), (np.tile(r_, 3), T_.T.ravel())), shape=(len(T_), len(P_))); M_ = (B.T @ B) * 9. ** 4 + sparse.diags(np.r_[np.full(len(V), STEP), np.zeros(len(ghost))])
+z = np.r_[Zv, gz]; free = np.flatnonzero(~fixed); tied = np.r_[np.flatnonzero(fixed), np.arange(len(V), len(P_))]; M0, r0 = M_[free][:, free], z[free] * STEP - M_[free][:, tied] @ z[tied]; rest = np.zeros(len(free))
+for _ in range(60):                      # what must stay above a street does
+    Zv[free] = splinalg.spsolve((M0 + sparse.diags(rest * 1e4)).tocsc(), r0 + rest * 1e4 * low[free]); now = (Zv[free] < low[free]) * 1.
+    if (now == rest).all(): break
+    rest = now
 log('elevated vertices', len(V), 'max', Zv.max())
 
 # ------------------------------------------------------------------ footbridges, stairs and raised paths, with the roads and rails already in place
@@ -542,7 +608,7 @@ def find(n):
     while par.setdefault(n, n) != n: par[n] = par[par[n]]; n = par[n]
     return n
 for e in E:
-    if e['a'] != e['b'] and len(inc[e['a']]) >= 3 and len(inc[e['b']]) >= 3 and e['L'] < 24 and not e['o'].up: par[find(e['a'])] = find(e['b'])
+    if e['a'] != e['b'] and len(inc[e['a']]) >= 3 and len(inc[e['b']]) >= 3 and e['L'] < 24 and not e['o'].up and e['o'].ring < 0: par[find(e['a'])] = find(e['b'])
 J = defaultdict(set)
 for n, s in inc.items():
     if s: J[find(n)].add(n)
@@ -630,7 +696,7 @@ for i, e in enumerate(outer):
                 x, z = a[0] + (b[0] - a[0]) * j / k, a[1] + (b[1] - a[1]) * j / k; q.append((x, z, float(hgt(x, z))))
         pts = q
     edges.append([jid[find(e['a'])], jid[find(e['b'])], o.f, o.b, o.k, int(o.speed), nm(o.name), round(o.wl, 2), round(o.wr, 2), round(o.lw, 2),
-                  int(o.pl) + 2 * int(o.pr), int(o.up), round(stops(e, i, 0), 1), round(stops(e, i, 1), 1), [round(v, 2) for p in pts for v in p]])
+                  int(o.pl) + 2 * int(o.pr) + 4 * int(o.ring >= 0), int(o.up), round(stops(e, i, 0), 1), round(stops(e, i, 1), 1), [round(v, 2) for p in pts for v in p]])
 # which junction arms connect through the inner pieces (one-way aware)
 succ = defaultdict(set)
 for e in inner:
@@ -702,7 +768,7 @@ paths = unary_union([o.line.buffer(min(4, max(.8, num(o.t.get('width'), 0) / 2))
 play_land = land.intersection(PLAY)
 kerb = surf.buffer(.32, quad_segs=2).difference(surf).intersection(play_land)
 walk_near = surf.buffer(5.5, quad_segs=3)
-g_green = unary_union([green, wood]).intersection(PLAY).difference(unary_union([surf, kerb, mall, ponds])).simplify(.1)
+g_green = unary_union([green, wood]).union(unary_union([Point(x, z).buffer(r + 3) for x, z, r, _ in isles if r > 1.9])).intersection(PLAY).difference(unary_union([surf, kerb, mall, ponds] + [a.difference(a.buffer(-.9)) for *_, a in isles])).simplify(.1)
 g_path = paths.intersection(g_green); g_green = g_green.difference(g_path)
 g_pier = piers.intersection(PLAY).difference(unary_union([surf, kerb]))
 taken = unary_union([surf, kerb, mall, g_green, g_path, ponds, g_pier])
@@ -888,6 +954,24 @@ for k in first:      # the tallest first; left: what remains of each, with the h
         if new != left.get(j, [(bl[j][2], reach_[j][0])]): left[j] = new
 log('buildings cut where another hides them', len(left), 'gone', sum(not c for c in left.values()))
 bl = [[b[0], {**b[1], 'min_height': l} if l > reach_[k][0] + .1 else b[1], q, b[3], mid_of(b[2])] for k, b in enumerate(bl) if k in left for q, l in left[k]] + [b for k, b in enumerate(bl) if k not in left]
+# where a street runs through a building the house stands over it, and where a bridge does the house is lower there
+cars = [o for o in lines if getattr(o, 'k', 99) <= 9]; ct = STRtree([o.line for o in cars]); split = []; opened = 0
+def level(o, q):
+    c = np.array(o.pts); d = np.r_[0, np.cumsum(np.hypot(*np.diff(c[:, :2], axis=0).T))]; return float(np.interp(o.line.project(q) / max(o.line.length, 1e-6) * d[-1], d, c[:, 2])) if o.up else float(hgt(q.x, q.y))
+for b in bl:
+    a, h = b[2], b[3]; near_ = [cars[j] for j in ct.query(a, predicate='intersects')] if style(b[1], h, a, b[0]) != 9 else []; bits = []
+    for o in near_:
+        run = o.line.intersection(a)
+        if run.length < 4: continue
+        g = b[4] if len(b) > 4 else mid_of(a); ys = [level(o, run.interpolate(d)) for d in np.arange(0, run.length, 2.)] if run.geom_type == 'LineString' else [level(o, q.interpolate(.5, normalized=True)) for q in run.geoms if q.length > 0]; lo, hi = min(ys), max(ys)
+        if g + h < lo - .5 or g + base_of(b[1]) > hi + 4: continue
+        way = o.line.buffer(max(o.wl, o.wr) + .8, cap_style='flat'); cut = b[2].intersection(way)
+        if cut.area < 3: continue
+        opened += 1; b = [b[0], b[1], b[2].difference(way), h, g]; plain = {q: v for q, v in b[1].items() if q not in ('min_height', 'building:min_level')}
+        if lo - g > 4.2: bits.append([b[0], plain, cut, lo - 1.7 - g, g])
+        elif h > hi + 7.7 - g: bits.append([b[0], {**plain, 'min_height': hi + 5.2 - g}, cut, h, g])
+    split += [[b[0], b[1], q, *b[3:]] for q in tidy(b[2]) if q.area > 60] + [[x[0], x[1], q, *x[3:]] for x in bits for q in tidy(x[2])] if bits or b[2] is not a else [b]
+bl = split; log('streets and bridges led through buildings', opened)
 for e, t, a, h, *mid in sorted(bl, key=lambda b: b[3]):
     # a part takes the name of the building it belongs to
     own = t.get('name') or next((n for i in nt.query(a.representative_point(), predicate='within') for n in [tags(named[i][0])['name']] if look(n)), ''); lk = look(own); seen_looks[own] += bool(lk)
@@ -957,7 +1041,7 @@ pitch = [area_of(e, ln, lw) for e in lw.values() if tags(e).get('leisure') == 'p
 fill = fill.difference(unary_union([p for p in pitch if p]))
 for x, z in poisson(fill, 11, 5):
     if not len(have.query(Point(x, z).buffer(8))): trees.append((x, z, 1 if h01(x) < .4 else 4 if h01(x) < .75 else 0))
-shrubs = [p for p in poisson(fill, 7, 9) if h01(p[0]) < .5]
+shrubs = [p for p in poisson(fill, 7, 9) if h01(p[0]) < .5] + [(x + math.cos(k * 2.4) * (r - 1.4) * math.sqrt((k + .5) / m), z + math.sin(k * 2.4) * (r - 1.4) * math.sqrt((k + .5) / m)) for x, z, r, _ in isles if r > 2.2 and h01(x) < .6 for m in [max(1, round((r - .9) ** 2 * .5))] for k in range(m)]
 lamps = [rn[e['id']] for e in rtn if tags(e).get('highway') == 'street_lamp' and PLAY.contains(Point(rn[e['id']]))]
 lamp_dir = []
 lt = STRtree([Point(p) for p in lamps]); extra = []
@@ -1072,6 +1156,6 @@ marks = dict(opera=where('', OPERA), tower=where('', tower), qvb=where('Queen Vi
 opera_ring = [round(v, 1) for p in max(polys(OPERA), key=lambda p: p.area).simplify(.5).exterior.coords for v in p]
 json.dump(dict(origin=[LON0, LAT0, KX, KY], play=[X0, Z0, NX, NZ], wide=[WX0, WZ0, WNX, WNZ], hgrid=[HW, HH, HC], wgrid=[WW, WH, WC], map=[MW, MH, MC], cover=[WNX // 8, WNZ // 8], tile=TILE,
                layers=[l[0] for l in layers], arrays=arrays, names=names, edges=edges, turns=turns, junctions=junctions, phases=phases, crossings=xs, decks=decks, foot=dict(n=pv, e=pe),
-               fronts=front, lamps=lamp_out, stops=stops_, trams=tr, built=built, marks=marks, opera=opera_ring), open(f'{OUT}/city.json', 'w'), separators=(',', ':'))
+               fronts=front, lamps=lamp_out, stops=stops_, trams=tr, isles=[[round(v, 2) for v in i[:3]] for i in isles], built=built, marks=marks, opera=opera_ring), open(f'{OUT}/city.json', 'w'), separators=(',', ':'))
 open(f'{OUT}/city.bin', 'wb').write(blob)     # raw; tools/pack.mjs makes the file the page loads
 log('wrote', len(blob) / 1e6, 'MB'); print({k: v[1] for k, v in arrays.items()})

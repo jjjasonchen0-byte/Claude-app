@@ -3,6 +3,7 @@
 // Every triangle gets a code for what it is made of (js/fleet.js holds the colours). What can never be seen from the street is thrown away, the shade
 // in arches and under the car is worked out per point, and the rest is thinned into three levels of detail. One wheel is kept; the game draws it four times.
 import { mkdirSync, statSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { Document, NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { meshopt } from '@gltf-transform/functions';
@@ -11,17 +12,17 @@ import { MeshoptSimplifier, MeshoptEncoder, MeshoptDecoder } from 'meshoptimizer
 export const CODE = ['Trim', 'Paint', 'Chrome', 'Head', 'Tail', 'Rim', 'RimDark', 'Tyre', 'Glass', 'Inside', 'Gloss', 'Lens', 'DarkRed', 'Disc', 'White', 'Mirror', 'Accent', 'Roof', 'Amber', 'Lamp', 'Skin', 'Hair', 'Navy', 'Sky', 'Red', 'Seat', 'Pole', 'Cabin', 'Floor', 'Strip', 'Marker', 'Cloth', 'Pane'], K = Object.fromEntries(CODE.map((n, i) => [n, i]));
 // tonielpro520 names materials the same way in every model
 const TONI = [[/License_Plate|Badge(?!.*Red)/, null], [/Alphine|Pebble|CarPaint|Hood1/, 'Paint'], [/BlackChrome/, 'Gloss'], [/Chrome/, 'Chrome'], [/BlueAccents/, 'Accent'], [/Rims1/, 'Rim'], [/Rims2/, 'RimDark'], [/Rims/, 'Rim'], [/DarkRed/, 'DarkRed'], [/LightsGlass|HeadLights_Glass|Reverse_Glass/, 'Lens'], [/Win?dows$/i, 'Glass'], [/Reflectors|RedMain|Red1/, 'Tail'], [/DRLs|ProjectorLight/, (c) => c.z > 0 ? 'Head' : 'White'], [/HeadLightsParts/, 'Gloss'], [/Mirrors/, 'Mirror'], [/Tires/, 'Tyre'], [/BrakeRotors/, 'Disc'], [/Interior/, 'Inside'], [/./, 'Trim']];
-const CARS = JSON.parse(readFileSync(new URL('./traffic.json', import.meta.url)), (k, v) => (k === 'rules' || k === 'wheel') && Array.isArray(v) ? v.map(([re, ...n]) => [new RegExp(re), ...n]) : v === 'TONI' ? TONI : v);
+export const rules = (file) => JSON.parse(readFileSync(new URL(file, import.meta.url)), (k, v) => (k === 'rules' || k === 'wheel') && Array.isArray(v) ? v.map(([re, ...n]) => [new RegExp(re), ...n]) : v === 'TONI' ? TONI : v), CARS = rules('./traffic.json');
 // a rule: [what the part is called, code] or [.., 'front|rear'], and maybe [lowest, highest] z of the parts it is for. 'Dark' is a window nobody can look through; low down at the ends it is a lamp's glass
 const LOD = [[32000, .006], [8000, .02], [1400, .1]], WHEEL = [[3200, .02], [360, .12]];
 // `own`: buses, truck and tram from tools/heavy.py. They come in the right place and size, each part named after its code; `lit`: there is light inside at night
 const OWN = [[48000, .004], [12000, .025], [2400, .12]], ROOM = ['Inside', 'Seat', 'Pole', 'Cabin', 'Floor', 'Strip'].map((n) => K[n]);
 
-const [from, drive, ...only] = process.argv.slice(2); await Promise.all([MeshoptSimplifier.ready, MeshoptEncoder.ready, MeshoptDecoder.ready]); mkdirSync(`${drive}/assets/traffic`, { recursive: true });
-const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
+const [from, drive, ...only] = process.argv.slice(2), direct = process.argv[1] === fileURLToPath(import.meta.url); await Promise.all([MeshoptSimplifier.ready, MeshoptEncoder.ready, MeshoptDecoder.ready]);       // drivecars.mjs borrows from here with the same first two arguments
+export const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
 
 // all triangles in the game's axes: +z forward, +x left, the road at 0, the middle of the car at 0
-async function read(id, S) {
+export async function read(id, S) {
   const doc = await io.read(`${from}/${S.src || id}.glb`), P = [], lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9], turn = { x: (q) => [q[2], q[1], -q[0]], '-x': (q) => [-q[2], q[1], q[0]], '-z': (q) => [-q[0], q[1], -q[2]], z: (q) => q }[S.nose || 'z'], skip = S.skip && new RegExp(S.skip), whole = [1e9, -1e9];
   if (S.keep) for (const n of doc.getRoot().listNodes()) for (const p of n.getMesh()?.listPrimitives() || []) { const w = n.getWorldMatrix(), a = p.getAttribute('POSITION'), k = S.keep[0], v = []; for (let i = 0; i < a.getCount(); i++) { a.getElement(i, v); const q = w[k] * v[0] + w[4 + k] * v[1] + w[8 + k] * v[2] + w[12 + k]; whole[0] = Math.min(whole[0], q); whole[1] = Math.max(whole[1], q); } }      // the file holds more than one car
   for (const n of doc.getRoot().listNodes()) for (const p of n.getMesh()?.listPrimitives() || []) {
@@ -38,7 +39,7 @@ async function read(id, S) {
   return { P, W: (hi[0] - lo[0]) * s * (S.sx || 1), H: (hi[1] - lo[1]) * s, credit: doc.getRoot().getAsset().extras, extras: doc.getRoot().listScenes()[0]?.getExtras() };
 }
 // connected pieces, each with its box
-function split(P) {
+export function split(P) {
   const out = []; for (const p of P) {
     const N = p.pos.length / 3, up = Int32Array.from({ length: N }, (_, i) => i), top = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, same = new Map(), by = new Map();
     for (let i = 0; i < N; i++) { const key = `${Math.round(p.pos[i * 3] * 5000)},${Math.round(p.pos[i * 3 + 1] * 5000)},${Math.round(p.pos[i * 3 + 2] * 5000)}`, j = same.get(key); if (j === undefined) same.set(key, i); else up[top(i)] = top(j); }
@@ -58,7 +59,7 @@ function outward(pieces) {
   let n = 0; pieces.forEach((c, i) => { if (vote[i] < 0) { n++; for (let k = 0; k < c.t.length; k += 3) [c.t[k + 1], c.t[k + 2]] = [c.t[k + 2], c.t[k + 1]]; } let agree = 0; for (let k = 0; k < c.t.length; k += 3) { const g = geo(c.p.pos, c.t[k], c.t[k + 1], c.t[k + 2]); for (let q = 0; q < 3; q++) for (let e = 0; e < 3; e++) agree += g[e] * c.p.nor[c.t[k + q] * 3 + e]; } if (agree < 0) for (const j of new Set(c.t)) for (let e = 0; e < 3; e++) c.p.nor[j * 3 + e] *= -1; }); return n;
 }
 // one mesh out of many pieces: points with the same place, normal and code become one
-function weld(pieces, move = (x, y, z) => [x, y, z], turnN = move) {
+export function weld(pieces, move = (x, y, z) => [x, y, z], turnN = move) {
   const at = new Map(), pos = [], nor = [], code = [], ix = []; for (const c of pieces) { const { pos: p, nor: n } = c.p, f = c.flip ? -1 : 1, seen = new Map(), id = (j) => { let q = seen.get(j); if (q !== undefined) return q; const a = move(p[j * 3] * f, p[j * 3 + 1], p[j * 3 + 2]), b = turnN(n[j * 3] * f, n[j * 3 + 1], n[j * 3 + 2]), l = Math.hypot(...b) || 1, key = `${a.map((x) => Math.round(x * 5000))},${b.map((x) => Math.round(x / l * 12))},${c.code}`; q = at.get(key); if (q === undefined) { at.set(key, q = code.length); pos.push(...a); nor.push(...b.map((x) => x / l)); code.push(c.code); } seen.set(j, q); return q; };
     for (let i = 0; i < c.t.length; i += 3) { const [a, b, d] = [id(c.t[i]), id(c.t[i + 1]), id(c.t[i + 2])]; if (a !== b && b !== d && a !== d) c.flip ? ix.push(a, d, b) : ix.push(a, b, d); } }
   return { pos: Float32Array.from(pos), nor: Float32Array.from(nor), code: Uint8Array.from(code), ix: Uint32Array.from(ix) };
@@ -79,11 +80,11 @@ function look(m, extra, R = 3.2, dirs = 72, S = 700) {
 }
 const tidy = (m) => { const map = new Map(), pos = [], nor = [], tag = []; const ix = Uint32Array.from(m.ix, (j) => { let q = map.get(j); if (q === undefined) { map.set(j, q = map.size); pos.push(...m.pos.subarray(j * 3, j * 3 + 3)); nor.push(...m.nor.subarray(j * 3, j * 3 + 3)); tag.push(m.code[j], m.ao ? m.ao[j] : 255, 0, 0); } return q; }); return { pos: Float32Array.from(pos), nor: Float32Array.from(nor), tag: Uint8Array.from(tag), ix }; };
 // creases may give way, the line between two materials may not (far away it may)
-const thin = (m, tris, err, loose) => { if (m.ix.length / 3 <= tris) return m; const N = m.code.length, lock = new Uint8Array(N), at = new Map(); if (!loose) for (const pass of [0, 1]) for (let i = 0; i < N; i++) { const k = `${Math.round(m.pos[i * 3] * 5000)},${Math.round(m.pos[i * 3 + 1] * 5000)},${Math.round(m.pos[i * 3 + 2] * 5000)}`, c = at.get(k); if (!pass) at.set(k, c === undefined || c === m.code[i] ? m.code[i] : -1); else if (c === -1) lock[i] = 2; } const [ix] = MeshoptSimplifier.simplifyWithAttributes(m.ix, m.pos, 3, m.nor, 3, [.2, .2, .2], lock, tris * 3, err, ['Prune', 'Permissive']); return { ...m, ix }; };
+export const thin = (m, tris, err, loose) => { if (m.ix.length / 3 <= tris) return m; const N = m.code.length, lock = new Uint8Array(N), at = new Map(); if (!loose) for (const pass of [0, 1]) for (let i = 0; i < N; i++) { const k = `${Math.round(m.pos[i * 3] * 5000)},${Math.round(m.pos[i * 3 + 1] * 5000)},${Math.round(m.pos[i * 3 + 2] * 5000)}`, c = at.get(k); if (!pass) at.set(k, c === undefined || c === m.code[i] ? m.code[i] : -1); else if (c === -1) lock[i] = 2; } const [ix] = MeshoptSimplifier.simplifyWithAttributes(m.ix, m.pos, 3, m.nor, 3, [.2, .2, .2], lock, tris * 3, err, ['Prune', 'Permissive']); return { ...m, ix }; };
 
 // a car as somebody made it: what is what, which way its faces look, which parts are wheels
-function car(id, S, all, W, H) {
-  let body, wheels, F; const f3 = (x) => +x.toFixed(3); for (const c of all) { let n = S.rules.find(([re, , at]) => re.test(c.src) && (!at || c.z > at[0] && c.z < at[1]))?.[1]; if (typeof n === 'function') n = n(c); if (n?.includes('|')) n = n.split('|')[c.z > 0 ? 0 : 1]; if ((n === 'Glass' || n === 'Dark') && Math.abs(c.z) > S.L * .33 && c.hi[1] < H * .72) n = 'Lens'; if (n === 'Dark') n = 'Gloss'; if (n === 'Plate') { c.plate = 1; n = null; } c.code = n ? K[n] : -1; if (n && c.code === undefined) throw new Error(`${id}: ${n}?`); }
+export function sort(id, S, all, H) {
+  let F; for (const c of all) { let n = S.rules.find(([re, , at]) => re.test(c.src) && (!at || c.z > at[0] && c.z < at[1]))?.[1]; if (typeof n === 'function') n = n(c); if (n?.includes('|')) n = n.split('|')[c.z > 0 ? 0 : 1]; if ((n === 'Glass' || n === 'Dark') && Math.abs(c.z) > S.L * .33 && c.hi[1] < H * .72) n = 'Lens'; if (n === 'Dark') n = 'Gloss'; if (n === 'Plate') { c.plate = 1; n = null; } c.code = n ? K[n] : -1; if (n && c.code === undefined) throw new Error(`${id}: ${n}?`); }
   const pieces = all.filter((c) => c.code >= 0), turned = outward(pieces); const plates = all.filter((c) => c.plate || /plate|nomera/i.test(c.src));
   // wheels (`rear`: take a back one, the front ones are modelled turned): something round and upright near each corner, then all that sits inside it
   const round = pieces.filter((c) => { const h = c.hi[1] - c.lo[1], d = c.hi[2] - c.lo[2]; return h > .55 && h < 1.1 && c.lo[1] < .06 && Math.abs(h - d) < .06 && c.hi[0] - c.lo[0] < .5; }), corner = (sx, sz) => { const t = round.filter((c) => c.x * sx > 0 && c.z * sz > 0); if (!t.length) return null; const big = t.reduce((a, c) => c.hi[1] - c.lo[1] > a.hi[1] - a.lo[1] ? c : a); return { r: (big.hi[1] - big.lo[1]) / 2, s: Math.max(big.hi[1] - big.lo[1], big.hi[2] - big.lo[2]) / 2, a: Math.min(...t.map((c) => c.lo[0])), b: Math.max(...t.map((c) => c.hi[0])), y: big.y, z: big.z }; };
@@ -92,11 +93,15 @@ function car(id, S, all, W, H) {
   F = Ws[S.rear ? 2 : 0]; const wx = (F.a + F.b) / 2, wheel = pieces.filter((c) => c.wheel === F && !/[Cc]aliper|support/.test(c.src)); for (const c of wheel) if (c.code === K.Chrome || c.code === K.Gloss) c.code = c.code === K.Chrome ? K.Rim : K.RimDark;
   // the cabin moves over to right-hand drive
   const inside = (c) => S.cabin &&  c.lo[0] > -.78 && c.hi[0] < .78 && c.lo[1] > .3 && c.hi[1] < H - .06 && c.lo[2] > S.cabin[0] && c.hi[2] < S.cabin[1]; for (const c of pieces) if (!c.wheel && S.cabin && (c.code === K.Inside || inside(c) && c.code !== K.Glass)) { if (inside(c) && c.code !== K.Inside && !/Chrome/.test(CODE[c.code])) c.code = K.Inside; if (!S.rhd) c.flip = 1; }
+  return { pieces, plates, turned, Ws, F, wx, wheel, inside };
+}
+function car(id, S, all, W, H) {
+  let body, wheels; const f3 = (x) => +x.toFixed(3), { pieces, plates, turned, Ws, F, wx, wheel } = sort(id, S, all, H);
   body = weld(pieces.filter((c) => !c.wheel || /[Cc]aliper|support/.test(c.src))); const tyres = weld(pieces.filter((c) => c.wheel && c.code === K.Tyre)); look(body, [tyres]); wheels = [weld(wheel, (x, y, z) => [x - wx, y - F.y, z - F.z], (x, y, z) => [x, y, z])];
   return { body, wheels, note: `${turned} of ${pieces.length} turned; ` + JSON.stringify({ L: S.L, W: f3(W), H: f3(H), r: f3(F.r), axles: [f3(Ws[0].z), f3(Ws[2].z)], wx: f3(wx), plates: [1, -1].map((e, i) => { const t = plates.filter((c) => c.z * e > S.L * .4), y = S.plate?.[i] ?? (t.length ? (Math.min(...t.map((c) => c.lo[1])) + Math.max(...t.map((c) => c.hi[1]))) / 2 : e > 0 ? .45 : .8); let z = S.plate || !t.length ? 0 : Math.max(...t.map((c) => Math.max(c.lo[2] * e, c.hi[2] * e))); for (const c of pieces) if (!c.wheel && (S.plate || !t.length)) for (const j of c.t) { const [a, b, d] = c.p.pos.subarray(j * 3, j * 3 + 3); if (Math.abs(a) < .24 && Math.abs(b - y) < .07) z = Math.max(z, d * e); } return [f3(y), f3(z * e + .012 * e)]; }) }) };
 }
 
-for (const id of only.length ? only : Object.keys(CARS)) {
+if (direct) mkdirSync(`${drive}/assets/traffic`, { recursive: true }); if (direct) for (const id of only.length ? only : Object.keys(CARS)) {
   const S = CARS[id], t0 = Date.now(), { P, W, H, credit, extras } = await read(id, S); let body, wheels, note = '';
   const out = new Document(), buf = out.createBuffer(), scene = out.createScene(id); Object.assign(out.getRoot().getAsset(), { copyright: [credit?.title, credit?.author, credit?.license, credit?.source].filter(Boolean).join(' | '), generator: 'drive/tools/traffic.mjs' });
   if (S.own) {

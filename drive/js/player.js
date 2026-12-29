@@ -11,27 +11,27 @@ export class World {                                    // what the wheels stand
   constructor(C) {
     this.C = C; const W = this.walls = new Map(), D = this.decks = new Map(), P = this.posts = new Map(), Q = this.shore = new Map(), add = (...a) => this.lay(...a); this.more = new Map();
     for (const w of C.walls) add(W, w[0], w[1], w[2], w[3], 16, w); this.line = shoreline(C); for (const s of this.line) add(Q, s[0], s[1], s[2], s[3], 16, s); for (const p of [...C.posts, ...C.trunks]) add(P, p[0], p[1], p[0], p[1], 16, p);
-    for (const d of C.decks) { if (d.k === 1) continue; const p = d.p; for (let i = 0; i + 5 < p.length; i += 3) { const w = Math.max(...d.w) + 1; add(D, Math.min(p[i], p[i + 3]) - w, Math.min(p[i + 1], p[i + 4]) - w, Math.max(p[i], p[i + 3]) + w, Math.max(p[i + 1], p[i + 4]) + w, 32, [p[i], p[i + 1], p[i + 2], p[i + 3], p[i + 4], p[i + 5], d.w[0], d.w[1], d.l[i / 3] === '1', d.r[i / 3] === '1']); } }
+    for (const d of C.decks) { if (d.k === 1) continue; const p = d.p; for (let i = 0; i + 5 < p.length; i += 3) { const w = Math.max(...d.w) + 1; add(D, Math.min(p[i], p[i + 3]) - w, Math.min(p[i + 1], p[i + 4]) - w, Math.max(p[i], p[i + 3]) + w, Math.max(p[i + 1], p[i + 4]) + w, 32, [p[i], p[i + 1], p[i + 2], p[i + 3], p[i + 4], p[i + 5], d.w[0], d.w[1], d.l[i / 3] === '1', d.r[i / 3] === '1', d.b?.[i / 3] || 0, d.b?.[i / 3 + 1] || 0]); } }
     this.hit = { deck: null, lat: 0 };
   }
   // v goes into every cell of s metres that the box round its two corners touches; log remembers which, to take it out again
   lay(m, x0, z0, x1, z1, s, v, log) { for (let i = Math.floor(Math.min(x0, x1) / s), ie = Math.floor(Math.max(x0, x1) / s); i <= ie; i++) for (let j = Math.floor(Math.min(z0, z1) / s), je = Math.floor(Math.max(z0, z1) / s); j <= je; j++) { const k = i * 8192 + j, c = m.get(k); if (c) c.push(v); else m.set(k, [v]); log?.push(m, k, v); } }
-  // a suburb's walls (rows of ax, az, bx, bz), shore, bridges and posts, for as long as it is loaded (region.js)
-  *sow(name, { walls = [], shore = [], bridges = [] }, posts) {
-    const decks = bridges.flatMap(({ p, w, l, r }) => Array.from({ length: p.length / 3 - 1 }, (_, i) => Object.assign([...p.slice(i * 3, i * 3 + 6), ...w, l[i] === '1', r[i] === '1'], { reach: Math.max(...w) + 1 })));
-    const log = []; this.more.set(name, log); let n = 0; for (const [l, m] of [[walls, this.walls], [shore, this.shore]]) for (let i = 0; i < l.length; i += 4) { this.lay(m, l[i], l[i + 1], l[i + 2], l[i + 3], 16, [l[i], l[i + 1], l[i + 2], l[i + 3]], log); if (++n % 1500 === 0) yield; }
+  // a suburb's walls (rows of ax, az, bx, bz; the thin ones, fences and posts, stop a car from both sides), shore, bridges and posts, for as long as it is loaded (region.js)
+  *sow(name, { walls = [], thin = [], shore = [], bridges = [] }, posts) {
+    const decks = bridges.flatMap(({ p, b, w, l, r }) => Array.from({ length: p.length / 3 - 1 }, (_, i) => Object.assign([...p.slice(i * 3, i * 3 + 6), ...w, l[i] === '1', r[i] === '1', b?.[i] || 0, b?.[i + 1] || 0], { reach: Math.max(...w) + 1 })));
+    const log = []; this.more.set(name, log); let n = 0; for (const [l, m, both] of [[walls, this.walls], [thin, this.walls, true], [shore, this.shore]]) for (let i = 0; i < l.length; i += 4) { this.lay(m, l[i], l[i + 1], l[i + 2], l[i + 3], 16, [l[i], l[i + 1], l[i + 2], l[i + 3], both], log); if (++n % 1500 === 0) yield; }
     for (const p of posts) this.lay(this.posts, p[0], p[1], p[0], p[1], 16, p, log); for (const d of decks) this.lay(this.decks, Math.min(d[0], d[3]) - d.reach, Math.min(d[1], d[4]) - d.reach, Math.max(d[0], d[3]) + d.reach, Math.max(d[1], d[4]) + d.reach, 32, d, log);
   }
   mow(name) { const log = this.more.get(name) || []; this.more.delete(name); for (let i = 0; i < log.length; i += 3) { const c = log[i].get(log[i + 1]), q = c?.indexOf(log[i + 2]) ?? -1; if (q < 0) continue; if (c.length > 1) { c[q] = c[c.length - 1]; c.pop(); } else log[i].delete(log[i + 1]); } }
   floor(x, z, y, o = this.hit) {
     const C = this.C; let h = stand(C, x, z); const p = C.step(x, z); if (p > h && p < y + .6) h = p; o.deck = null; const s = this.decks.get(Math.floor(x / 32) * 8192 + Math.floor(z / 32)); if (s) for (const d of s) { const ex = d[3] - d[0], ez = d[4] - d[1], l = Math.hypot(ex, ez), t = ((x - d[0]) * ex + (z - d[1]) * ez) / (l * l), lat = ((x - d[0]) * -ez + (z - d[1]) * ex) / l, past = .02 + Math.abs(lat) * .16 / l;      // on the outside of a bend two pieces leave a gap
-      if (t < -past || t > 1 + past) continue; if (lat < -d[6] - .2 || lat > d[7] + .2) continue; const q = d[2] + (d[5] - d[2]) * clamp(t, 0, 1); if (q <= y + 1.1 && q > h - .3 && (!o.deck || q > h)) { h = q; o.deck = d; o.lat = lat; } } return h;
+      if (t < -past || t > 1 + past) continue; if (lat < -d[6] - .2 || lat > d[7] + .2) continue; const f = clamp(t, 0, 1), q = d[2] + (d[5] - d[2]) * f + lat * (d[10] + (d[11] - d[10]) * f); if (q <= y + 1.1 && q > h - .3 && (!o.deck || q > h)) { h = q; o.deck = d; o.lat = lat; } } return h;
   }
 }
 
 World.prototype.wall = function (x, z, r) {             // the way out of a wall for something round at x, z; null when clear
   let best = 0, out = null; for (let i = Math.floor((x - r) / 16); i <= Math.floor((x + r) / 16); i++) for (let j = Math.floor((z - r) / 16); j <= Math.floor((z + r) / 16); j++) for (const [m, post] of [[this.walls, 0], [this.posts, 1]]) for (const s of m.get(i * 8192 + j) || []) {
-    const [ex, ez] = post ? [x - s[0], z - s[1]] : near(x, z, s[0], s[1], s[2], s[3]), d = Math.hypot(ex, ez), q = r + (post ? s[2] : 0) - d; if (q <= best || d < 1e-4) continue; if (!post && (s[2] - s[0]) * ez - (s[3] - s[1]) * ex > 0 && d > .5) continue; best = q; out = [ex / d * q, ez / d * q]; } return out;
+    const [ex, ez] = post ? [x - s[0], z - s[1]] : near(x, z, s[0], s[1], s[2], s[3]), d = Math.hypot(ex, ez), q = r + (post ? s[2] : 0) - d; if (q <= best || d < 1e-4) continue; if (!post && !s[4] && (s[2] - s[0]) * ez - (s[3] - s[1]) * ex > 0 && d > .5) continue; best = q; out = [ex / d * q, ez / d * q]; } return out;
 };
 
 // What a car's body does when it meets something that does not move. Used for the player's car and for cars knocked loose (crash.js)
@@ -44,8 +44,11 @@ export class Body {
     for (const o of CIRC) {
       let cx = this.x + this.dx * o, cz = this.z + this.dz * o;
       if (!high) for (const [map, R] of [[w.walls, HALF], [w.posts, HALF], [w.shore, HALF]]) for (let i = Math.floor((cx - 1.8) / 16); i <= Math.floor((cx + 1.8) / 16); i++) for (let j = Math.floor((cz - 1.8) / 16); j <= Math.floor((cz + 1.8) / 16); j++) for (const s of map.get(i * 8192 + j) || []) {
-        const post = map === w.posts, shore = map === w.shore; if (shore && this.deck) continue; let [ex, ez] = post ? [cx - s[0], cz - s[1]] : near(cx, cz, s[0], s[1], s[2], s[3]), d = Math.hypot(ex, ez); const q = post ? R + s[2] : R; if (d >= q || d < 1e-4) continue; const past = !post && (s[2] - s[0]) * ez - (s[3] - s[1]) * ex > 0; if (past && shore) d = -d; else if (past && d > .5) continue; const thing = post && w.loose && s[3]; if (thing && w.loose.give(s, this, cx - ex / d * HALF, cz - ez / d * HALF, ex / d, ez / d)) continue; const k = this.push(ex / d, ez / d, q - d, cx - ex / d * HALF, cz - ez / d * HALF); if (k) this.contact = [cx - ex, cz - ez, k]; if (thing && k > 1.2 && thing.kind === 'tree') w.loose.shake(thing, k, ex / d, ez / d); cx = this.x + this.dx * o; cz = this.z + this.dz * o; }
+        const post = map === w.posts, shore = map === w.shore; if (shore && this.deck || s.top < this.y + .3) continue; let [ex, ez] = post ? [cx - s[0], cz - s[1]] : near(cx, cz, s[0], s[1], s[2], s[3]), d = Math.hypot(ex, ez); const q = post ? R + s[2] : R; if (d >= q || d < 1e-4) continue; const past = !post && !s[4] && (s[2] - s[0]) * ez - (s[3] - s[1]) * ex > 0; if (past && shore) d = -d; else if (past && d > .5) continue; const thing = post && w.loose && s[3]; if (thing && w.loose.give(s, this, cx - ex / d * HALF, cz - ez / d * HALF, ex / d, ez / d)) continue; const k = this.push(ex / d, ez / d, q - d, cx - ex / d * HALF, cz - ez / d * HALF); if (k) this.contact = [cx - ex, cz - ez, k]; if (thing && k > 1.2 && thing.kind === 'tree') w.loose.shake(thing, k, ex / d, ez / d); cx = this.x + this.dx * o; cz = this.z + this.dz * o; }
       w.floor(cx, cz, this.y, f); if (f.deck) { const d = f.deck, l = Math.hypot(d[3] - d[0], d[4] - d[1]), rx = -(d[4] - d[1]) / l, rz = (d[3] - d[0]) / l; if (d[8] && f.lat < -d[6] + HALF) { this.push(rx, rz, HALF - d[6] - f.lat, cx - rx * HALF, cz - rz * HALF); this.contact = [cx - rx, cz - rz, 1]; } else if (d[9] && f.lat > d[7] - HALF) { this.push(-rx, -rz, f.lat - d[7] + HALF, cx + rx * HALF, cz + rz * HALF); this.contact = [cx + rx, cz + rz, 1]; } }
+      // the side of any other bridge at the height of the car: a wall beside the lane, or the edge of a slab too high to climb. From both sides
+      for (const d of w.decks.get(Math.floor(cx / 32) * 8192 + Math.floor(cz / 32)) || []) { if (d === f.deck) continue; const ex = d[3] - d[0], ez = d[4] - d[1], l = Math.hypot(ex, ez), t = ((cx - d[0]) * ex + (cz - d[1]) * ez) / (l * l); if (t < 0 || t > 1) continue; const lat = ((cz - d[1]) * ex - (cx - d[0]) * ez) / l;
+        for (const [at, rail, out] of [[-d[6], d[8], -1], [d[7], d[9], 1]]) { let e = lat - at; if (e * out > 0) e = out * Math.max(1e-3, e * out - .3); if (Math.abs(e) >= HALF) continue; const top = d[2] + (d[5] - d[2]) * t + at * (d[10] + (d[11] - d[10]) * t); if (top < this.y + (rail ? -.6 : .6) || top - 1.15 > this.y + 1.2) continue; const g = Math.sign(e), nx = -ez / l * g, nz = ex / l * g; this.push(nx, nz, HALF - Math.abs(e), cx - nx * HALF, cz - nz * HALF); this.contact = [cx - nx, cz - nz, 1]; break; } }
     }
   }
 }
@@ -56,7 +59,7 @@ export class Player extends Body {
   place(x, z, y, yaw) { Object.assign(this, { x, z, y: this.w.floor(x, z, y + .5), yaw, vx: 0, vz: 0, r: 0, vy: 0, gear: 1, rev: false, pitch: 0, roll: 0, pv: 0, rv: 0, py: 0, ry: 0, sink: 0, steer: 0, slip: 0, brake: 0, thr: 0, heave: 0, hv: 0, jolt: 0, pull: 0, give: [0, 0, 0, 0], kerb: null, fresh: true, air: false, load: [1, 1] }); this.dx = Math.sin(yaw); this.dz = Math.cos(yaw); this.fwd = this.lat = this.speed = 0; }
   // input: steer −1 (left) … 1, gas 0…1, brake 0…1, hand true/false
   step(dt, inp) {
-    this.hitK = 0; this.scrape = 0; const n = Math.max(1, Math.ceil(dt / (1 / 120))); for (let i = 0; i < n; i++) this.sub(dt / n, inp); const vx = this.vx, vz = this.vz; this.contact = null; this.solid(); this.blow = [this.vx - vx, this.vz - vz]; this.settle(dt); this.km += Math.abs(this.fwd) * dt / 1000;
+    this.hitK = 0; this.scrape = 0; const n = Math.max(1, Math.ceil(dt / (1 / 120))); this.contact = null; this.blow = [0, 0]; let far = 0; for (let i = 0; i < n; i++) { this.sub(dt / n, inp); far += this.speed * dt / n; if (far < .3 && i < n - 1) continue; far = 0; const vx = this.vx, vz = this.vz; this.solid(); this.blow[0] += this.vx - vx; this.blow[1] += this.vz - vz; } this.settle(dt); this.km += Math.abs(this.fwd) * dt / 1000;
   }
   sub(h, inp) {
     const { M, IZ, A, B, rw: RW, gears: GEARS, final: FINAL, red } = this.k, L = A + B, C = this.w.C, dx = this.dx = Math.sin(this.yaw), dz = this.dz = Math.cos(this.yaw); let u = this.vx * dx + this.vz * dz, v = this.vx * dz - this.vz * dx;       // forward, and sideways to the left (+x when facing +z)
@@ -78,7 +81,7 @@ export class Player extends Body {
     // below walking pace the wheels simply roll where they point: a tyre that is not rolling must not push the car round. A car sliding sideways is not slow
     const slow = clamp(1 - (go - 1.5) / 3.5, 0, 1), kr = u * Math.tan(this.steer) / L;
     let Fyf = (1 - slow) * tyre(af, circ(mu * Nf, Fxf * .75)), Fyr = (1 - slow) * tyre(ar, circ(mu * Nr * 1.1, Fxr * .75) * (1 - this.pull * .42)); this.skid = Math.max(0, Math.abs(ar) - .13) * sp * .3 + this.slip * .7 + (brk > .8 && sp > 5 ? .35 : 0);
-    const drag = .46 * u * Math.abs(u) + on.drag * sgn * Math.min(1, sp), cs = Math.cos(this.steer), sn = Math.sin(this.steer), slope = this.deck || !air ? 0 : 1, gx = slope * (C.ground(this.x + dx * 1.4, this.z + dz * 1.4) - C.ground(this.x - dx * 1.4, this.z - dz * 1.4)) / 2.8;
+    const drag = (this.k.drag || .46) * u * Math.abs(u) + on.drag * sgn * Math.min(1, sp), cs = Math.cos(this.steer), sn = Math.sin(this.steer), slope = this.deck || !air ? 0 : 1, gx = slope * (C.ground(this.x + dx * 1.4, this.z + dz * 1.4) - C.ground(this.x - dx * 1.4, this.z - dz * 1.4)) / 2.8;
     let ax = (Fxf * cs - Fyf * sn + Fxr - drag) * air / M - gx * G * .55 * (still && brk + (gas < .05) > 0 ? 0 : 1), ay = (Fyf * cs + Fxf * sn * (1 - slow) + Fyr) * air / M + slow * u * kr, rr = (A * (Fyf * cs + Fxf * sn * (1 - slow)) - B * Fyr) * air / IZ; if (this.sink) { ax = -u * 2; ay = -v * 2; rr = -this.r * 2; }
     if (still && gas < .05) { u *= Math.exp(-h * 9); if (Math.abs(u) < .03) u = 0; } this.ax = lerp(this.ax, ax, Math.min(1, h * 12)); this.ay = lerp(this.ay, ay, Math.min(1, h * 12));
     // in the car's turning frame

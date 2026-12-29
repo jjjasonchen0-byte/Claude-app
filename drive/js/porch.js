@@ -15,7 +15,7 @@ export function roofline(R, { Q, W2, D2, e, yb, yr, gable, roof, tiles, trim, pl
 }
 
 // roll: three dice of this house. Returns nothing; U.porch tells the garden where not to plant
-export function porch(R, { U, b, on, ground, walls, slab, face, roll, roll2, roll3, yb, flat, tiles, brick }) {
+export function porch(R, { U, b, on, ground, walls, thin, slab, face, roll, roll2, roll3, yb, flat, tiles, brick }) {
   const { sx, sz, fx, fz, ds, df, kerb, line, drive, dw, wide, gs, gf } = U, F = b.floor, f0 = df, room = kerb - line - df, trim = b.trim, stone = brick ? MAT.BRICK : MAT.CONCRETE, low = brick ? tone(b.wall, .8) : 0xb4b0a6;
   const P = (kit, s, f, y, w, h, d, c, m, e = 0) => { const [x, , z] = on(s, f0 + f, 0); R.put(kit, x, y, z, sx, sz, w, h, d, c, m, e); }, g = (s, f) => { const [x, , z] = on(s, f0 + f, 0); return ground(x, z); };
   let [s0, s1] = b.face || [ds - 1.3, ds + 1.3]; for (const [s, h, on] of [[gs, wide / 2 + .3, wide && Math.abs(gf - df) < 2.5], [drive, dw / 2 + .1, drive !== null]]) if (on) { if (s > ds) s1 = Math.min(s1, s - h); else s0 = Math.max(s0, s + h); } s0 = Math.min(s0, ds - .75); s1 = Math.max(s1, ds + .75);
@@ -31,18 +31,20 @@ export function porch(R, { U, b, on, ground, walls, slab, face, roll, roll2, rol
     P(BAR, c, d - .2, ye - .02, w, .2, .1, trim, MAT.PAINT | FREE); for (const s of [-1, 1]) { const [x, , z] = on(c + s * w / 2, f0 + d / 2, 0); R.put(BAR, x, ye - .02, z, s * fx, s * fz, d, .2, .08, trim, MAT.PAINT | FREE); }
     if (roll2 < .3) { P(BEAM, c, -.1, ye + .16, w + .3, .16, d + .3, trim, MAT.PAINT | FREE); } else { const h = w / 2 + .22, k = .46, l = h / Math.cos(k), y = ye + .12; for (const s of [-1, 1]) { P(BEAM, c + s * h / 2, -1.6, y + h / 2 * Math.tan(k), l, .07, d + 1.85, tone(b.roof, .86), (tiles ? MAT.TILE : MAT.METAL) | FREE, -s * k); { const x = .17 * Math.tan(k) / 2; P(BAR, c + s * (h / 2 - x * Math.cos(k)), d + .24, y + h / 2 * Math.tan(k) - .1 + x * Math.sin(k), l + x * 2, .17, .05, trim, MAT.PAINT | FREE, -s * k); } } const q = [[-h, 0], [h, 0], [0, h * Math.tan(k)]].map(([s, u]) => { const [x, , z] = on(c + s, f0 + d - .05, 0); return [x, y + u, z]; }); face(q, brick ? tone(b.wall, .95) : trim); }
   } else if (flat || yb > F + 2.8) { const c = on(ds, f0 + .6, 0); slab(c[0], c[2], sx, sz, 2.2, 1.2, F + 2.5, F + 2.62, trim, 1); }
-  stairs(P, ds, deep, F - .04 - g(ds, deep + .4), g(ds, deep + .4), kerb - df - deep - .3, s1 - ds > ds - s0 ? 1 : -1);
+  stairs(P, ds, deep, F - .04 - g(ds, deep + .4), g(ds, deep + .4), kerb - df - deep - .3, s1 - ds > ds - s0 ? 1 : -1, (...q) => { for (let k = 0; k < 3; k++) for (const [s, f] of [q[k], q[k + 1]]) { const [x, , z] = on(s, f0 + f, 0); thin.push(x, z); } });
 }
 
-// steps down to the garden; where the street is too near they go down along the wall. shortcut: a car drives through them, give them walls if that shows
-function stairs(P, s, f, drop, y, left, side) {
+// steps down to the garden; where the street is too near they go down along the wall. A car bumps into all but the lowest step
+function stairs(P, s, f, drop, y, left, side, wall) {
   const n = Math.max(1, Math.min(10, Math.ceil(drop / .18) - 1)), put = (s, f, w, h, d) => P(BEAM, s, f, y - .3, w, h + .3, d, 0xb4b0a6, MAT.CONCRETE | FREE); if (drop < .1 || left < 1) return;
+  if (n > 1) { const [a, b, d] = left > n * .3 ? [s - .675, s + .675, (n - 1) * .3] : [s - side * .675, s + side * (.675 + (n - 1) * .3), 1]; wall([a, f], [a, f + d], [b, f + d], [b, f]); }
   for (let k = 1; k <= n; k++) { const h = drop * (1 - k / (n + 1)); if (left > n * .3) put(s, f + (k - 1) * .3 - .02, 1.35, h, .32); else { if (k === 1) put(s, f - .02, 1.35, drop, 1); put(s + side * (.675 + (k - .5) * .3), f - .02, .32, h, 1); } }
 }
 
 // a terrace house: walls between neighbours that stand forward, and iron lace under both roofs of the verandah
-export function terrace(R, { U, b, on, lo, floors, ground }) {
-  if (U.kerb <= 3.2) return; const { sx, sz, fw } = U, F = b.floor, P = (kit, s, f, y, w, h, d, c, m) => { const [x, , z] = on(s, f, 0); R.put(kit, x, y, z, sx, sz, w, h, d, c, m); };
+export function terrace(R, { U, b, on, lo, floors, ground, walls, thin }) {
+  if (U.kerb <= 3.2) return; const { sx, sz, fw } = U, edge = (l, ...a) => l.push(...a.flatMap(([s, f]) => { const [x, , z] = on(s, f, 0); return [x, z]; }));
+  edge(thin, [-fw / 2, 1.55], [fw / 2, 1.55]); for (const s of [-1, 1]) edge(thin, [s * (fw / 2 - .09), 0], [s * (fw / 2 - .09), 1.58]); const F = b.floor, P = (kit, s, f, y, w, h, d, c, m) => { const [x, , z] = on(s, f, 0); R.put(kit, x, y, z, sx, sz, w, h, d, c, m); };
   for (const s of [-1, 1]) P(BEAM, s * (fw / 2 - .09), 0, lo - .3, .2, F + b.eh - .42 - lo + .3, 1.58, tone(b.wall, .97), MAT.PAINT | FREE), P(BEAM, s * (fw / 2 - .09), 0, F + b.eh - .43, .2, .15, .8, tone(b.wall, .97), MAT.PAINT | FREE); const [x, , z] = on(fw / 2 - .01, .81, 0); R.put(BEAM, x, F + b.eh - .3, z, U.fx, U.fz, 1.66, .05, fw - .02, tone(b.roof, .9), MAT.SHEET | FREE, -.18);
-  for (let k = 0; k < floors; k++) P(BAR, 0, 1.42, F + (k === floors - 1 ? b.eh - .74 : 2.8), fw - .3, .33, .03, 0x2a3330, MAT.BARS | FREE); P(BAR, 0, -.02, lo - .2, fw - .2, F - .03 - lo + .2, 1.55, 0xb4b0a6, MAT.CONCRETE | FREE); const [gx, , gz] = on(U.ts, 2, 0), y = ground(gx, gz); stairs(P, U.ts, 1.53, F - .03 - y, y, U.kerb - 1.9, -Math.sign(U.ts) || 1);
+  for (let k = 0; k < floors; k++) P(BAR, 0, 1.42, F + (k === floors - 1 ? b.eh - .74 : 2.8), fw - .3, .33, .03, 0x2a3330, MAT.BARS | FREE); P(BAR, 0, -.02, lo - .2, fw - .2, F - .03 - lo + .2, 1.55, 0xb4b0a6, MAT.CONCRETE | FREE); const [gx, , gz] = on(U.ts, 2, 0), y = ground(gx, gz); stairs(P, U.ts, 1.53, F - .03 - y, y, U.kerb - 1.9, -Math.sign(U.ts) || 1, (a, b, c, d) => edge(thin, a, b, b, c, c, d));
 }
