@@ -130,7 +130,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        android: ['36', newest, newest-2, newest-3, newest-4]
+        android: [newest-A1, newest-A2, newest-A3, newest-A4, newest-B1, newest-B2, newest-B3, newest-B4, newest-C1, newest-C2, newest-C3, newest-C4, newest-D1, newest-D2, newest-D3, newest-D4]
     steps:
       - uses: actions/checkout@v5
 
@@ -179,7 +179,9 @@ jobs:
           sleep 15
 
       - name: Use the app on it
-        run: node test/android-phone.mjs --shots phone
+        run: |
+          way='${{ matrix.android }}'; way=${way#newest-}; way=${way%?}
+          node test/android-launch.mjs $way --shots phone
 
       # (So that they can be looked at from the log alone: node test/android-pictures.mjs log.txt dir)
       - name: Small copies of the pictures and films, as text
