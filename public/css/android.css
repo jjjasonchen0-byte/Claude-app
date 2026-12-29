@@ -307,6 +307,10 @@
 .android .ripple { position: absolute; border-radius: 50%; background: currentColor; opacity: 0.14; transform: scale(0); pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .android .ripple { transform: scale(1); } }
 
+/* The invite's date before one is chosen: an empty box on Android, with words drawn over it. */
+.when-cell.unset input { width: 136px; }
+.when-cell.unset::after { content: 'Pick a time'; flex: none; width: 136px; margin-left: -152px; text-align: center; color: var(--text-2); font-size: 15px; pointer-events: none; }
+
 /* ---------------------------------------------------------------- the app opening (see launch.js) */
 /* Android's launch screen: the icon as big as docs/play-store/make-icons.py puts it there, on the page's own colour (values/colors.xml). */
 .android #launch { --tile: 152px; }

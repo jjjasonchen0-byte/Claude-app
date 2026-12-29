@@ -3810,7 +3810,7 @@ function renderShare() {
     <div class="sheet-title" style="margin-top:0"><h2>${esc(p.name)}</h2></div>
     <p class="footnote" style="margin:-8px 4px 14px">${esc(p.address || `${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`)}</p>
     <ul class="group share-form">
-      <li><div class="cell"><label for="share-when">When</label><input type="datetime-local" id="share-when" value="${esc(state.shareWhen || '')}"></div></li>
+      <li><div class="cell when-cell"><label for="share-when">When</label><input type="datetime-local" id="share-when" value="${esc(state.shareWhen || '')}"></div></li>
       <li><textarea id="share-text" aria-label="Message">${esc(text)}</textarea></li>
     </ul>
     <button class="btn btn-primary btn-block btn-lg" data-action="native-share">Share invite…</button>
@@ -3830,7 +3830,11 @@ afterRender.share = () => {
   const ta = $('#share-text');
   ta.addEventListener('input', () => { state.shareText = ta.value; updateShareLinks(); });
   const when = $('#share-when');
+  // (Android shows an empty date as an empty box: words in it say what it's for.)
+  const hint = () => when.parentElement.classList.toggle('unset', /Android/.test(navigator.userAgent) && !when.value);
+  hint();
   const setWhen = () => {
+    hint();
     state.shareWhen = when.value;
     state.shareText = shareText(shareContext(), { when: when.value ? new Date(when.value) : null });
     ta.value = state.shareText;
@@ -4219,17 +4223,24 @@ function initDrawer() {
  * Android's Back (the gesture, or the button) steps back through Meet before it leaves it: it closes the
  * photo viewer, the maps-app choice, the menu or Settings, goes up from a place to its list, from a list to the results, and
  * from the results to who's meeting (as each page's own back button does). While there is somewhere to go
- * back to, one entry of the browser's history stands for it; Back takes it, and Meet goes back a step.
+ * back to, entries of the browser's history stand for it; Back takes one, and Meet goes back a step.
+ * There are as many as the steps there can be, put in when something is tapped: Back passes over entries
+ * that a page adds by itself (so one at a time, put in again after each Back, would leave Meet at the second).
  */
-let backArmed = false, skipPop = false;
+const BACKS = 6; // (the photo viewer or the maps apps, the invite, a place, its list, the results; and one more)
+let backs = 0, tapped = false, skipPop = false;
 const choiceOpen = () => !!document.querySelector('.choice-backdrop:not(.closing)');
 const lightboxOpen = () => document.querySelector('.lightbox:not(.closing)');
 const canGoBack = () => !!lightboxOpen() || choiceOpen() || !$('#top-menu').hidden || !$('#drawer').hidden || ['results', 'group', 'place', 'share', 'searching'].includes(state.view);
 function syncBack() {
   if (!ANDROID) return;
-  const deep = canGoBack();
-  if (deep && !backArmed) { history.pushState({ meetBack: true }, ''); backArmed = true; }
-  else if (!deep && backArmed) { backArmed = false; skipPop = true; history.back(); } // (back to where Back leaves Meet)
+  if (canGoBack()) {
+    while (backs < BACKS && (tapped || !backs)) history.pushState({ meetBack: ++backs }, '');
+  } else if (backs) { // (back to where Back leaves Meet)
+    skipPop = true;
+    history.go(-backs);
+    backs = 0;
+  }
 }
 function goBack() {
   if (lightboxOpen()) { $('.lb-close', lightboxOpen()).click(); return; }
@@ -4243,9 +4254,11 @@ function goBack() {
 }
 function initBack() {
   if (!ANDROID) return;
-  window.addEventListener('popstate', () => {
+  document.addEventListener('click', (e) => { if (e.isTrusted) tapped = true; }, true);
+  window.addEventListener('popstate', (e) => {
+    tapped = false;
     if (skipPop) { skipPop = false; return; }
-    backArmed = false;
+    backs = e.state?.meetBack || 0;
     goBack();
     setTimeout(syncBack, 0);
   });

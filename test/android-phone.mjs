@@ -147,6 +147,7 @@ try {
 
   await part('Opening for the first time', async () => {
     const film = await open('open-first');
+    await film(); // (filming slows a simulated phone a lot: done before anything is tapped)
     await until(seen('#screen-home .wordmark-xl'));
     await until('!document.documentElement.classList.contains("launching")', 8000);
     check(await ev('document.documentElement.classList.contains("android")'), 'Android’s look');
@@ -161,7 +162,6 @@ try {
     await tap('.tour-skip');
     check(!(await ev(seen('.tour'))), 'the tutorial skipped');
     shot('02-start');
-    await film();
   });
 
   await part('Typing an address', async () => {
@@ -296,10 +296,9 @@ try {
   await part('Opening again', async () => {
     sh(`am force-stop ${APP}`);
     await sleep(1500);
-    const film = await open('open-again');
+    await (await open('open-again'))();
     await until(seen('.person'), 20000);
     await until('!document.documentElement.classList.contains("launching")', 8000);
-    await film();
     check(true, 'onto the map, with everyone still there');
   });
 
@@ -307,7 +306,7 @@ try {
     sh('cmd uimode night yes');
     sh(`am force-stop ${APP}`);
     await sleep(1500);
-    const film = await open('open-again-dark');
+    await (await open('open-again-dark'))();
     await until(seen('.person'), 20000);
     await until('!document.documentElement.classList.contains("launching")', 8000);
     await sleep(2500);
@@ -316,7 +315,6 @@ try {
     await tap('#btn-menu');
     await tap('#top-menu [data-open=settings]', 900);
     shot('21-dark-settings');
-    await film();
     await back();
     sh('cmd uimode night no');
   });

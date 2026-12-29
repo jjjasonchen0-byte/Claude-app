@@ -1,6 +1,6 @@
 package app.meetfair.meet;
 
-import android.graphics.Color;
+import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
@@ -31,16 +31,13 @@ public class MainActivity extends BridgeActivity {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ? LayoutParams.SOFT_INPUT_ADJUST_NOTHING : LayoutParams.SOFT_INPUT_ADJUST_RESIZE
         );
 
-        // The launch screen goes at once, without Android's own fade, onto the same picture: first drawn behind
-        // the page (see-through until it has drawn), then by the page, which turns the icon into the start screen.
+        // The launch screen goes at once, without Android's own fade, onto the same picture over the page. That
+        // goes in turn once the page's own copy of it is really on screen (it's blank for its first moments).
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             getSplashScreen().setOnExitAnimationListener(SplashScreenView::remove);
         }
-        ((View) page.getParent()).setBackgroundResource(R.drawable.launch);
-        page.setBackgroundColor(Color.TRANSPARENT);
-        LaunchOffset offset = new LaunchOffset();
-        page.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> offset.measure(v));
-        page.addJavascriptInterface(offset, "MeetLaunch");
+        page.setBackgroundColor(getColor(R.color.launch));
+        page.addJavascriptInterface(new Launch(page), "MeetLaunch");
 
         // Back (the gesture or the button) is the page's: it closes what is open and goes back a page
         // (public/js/app.js: initBack). With nothing left to go back from it leaves the app, which stays as it was.
@@ -53,24 +50,54 @@ public class MainActivity extends BridgeActivity {
         });
     }
 
-    /**
-     * How far (in the page's px) the middle of the screen, where the launch screen has the icon, is from the
-     * page's own: none where the page fills the screen; with a WebView older than 140 Capacitor keeps the page
-     * between the phone's bars. The page puts its copy of the icon there (public/js/launch.js).
-     */
-    private static final class LaunchOffset {
+    /** The app opening, for the page (public/js/launch.js): window.MeetLaunch there. */
+    private final class Launch {
 
+        private final WebView page;
+        private final View screen = getWindow().getDecorView();
+        private Drawable picture = getDrawable(R.drawable.launch);
         private volatile float dy = 0;
 
-        void measure(View page) {
-            int[] at = new int[2];
-            page.getLocationInWindow(at);
-            dy = (page.getRootView().getHeight() / 2f - at[1] - page.getHeight() / 2f) / page.getResources().getDisplayMetrics().density;
+        Launch(WebView page) {
+            this.page = page;
+            screen.getOverlay().add(picture);
+            screen.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> { if (picture != null) picture.setBounds(0, 0, r - l, b - t); });
+            page.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+                int[] at = new int[2];
+                v.getLocationInWindow(at);
+                dy = (screen.getHeight() / 2f - at[1] - v.getHeight() / 2f) / getResources().getDisplayMetrics().density;
+            });
         }
 
+        /**
+         * How far (in the page's px) the middle of the screen, where the icon is, is from the page's own: none
+         * where the page fills the screen; with a WebView older than 140 Capacitor keeps the page between the
+         * phone's bars.
+         */
         @JavascriptInterface
         public float offset() {
             return dy;
+        }
+
+        /** The page has its copy of the picture up: once that's on screen, ours goes and the page is told (window.meetLaunched). */
+        @JavascriptInterface
+        public void shown() {
+            runOnUiThread(() -> {
+                page.postVisualStateCallback(0, new WebView.VisualStateCallback() {
+                    @Override
+                    public void onComplete(long id) {
+                        page.postOnAnimation(() -> page.postOnAnimation(Launch.this::done));
+                    }
+                });
+                page.postDelayed(this::done, 5000); // (whatever happens)
+            });
+        }
+
+        private void done() {
+            if (picture == null) return;
+            screen.getOverlay().remove(picture);
+            picture = null;
+            page.evaluateJavascript("window.meetLaunched?.()", null);
         }
     }
 }

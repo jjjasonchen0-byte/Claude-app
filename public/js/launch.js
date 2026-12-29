@@ -38,6 +38,8 @@ export function handOver() {
     await frame();
     await frame();
     hideSplash();
+    // (Android: the page draws only from here on, so its app keeps the picture up until the page has.)
+    if (window.MeetLaunch?.shown) await Promise.race([new Promise((r) => { window.meetLaunched = r; window.MeetLaunch.shown(); }), wait(6000)]);
   })();
   return handed;
 }

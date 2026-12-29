@@ -85,6 +85,11 @@ Any host that runs Node or Docker works too (Railway, Fly.io…). A `Dockerfile`
 docker build -t meet . && docker run -p 3000:3000 -e MEET_CONTACT="you@example.com" -v meet-data:/app/data meet
 ```
 
+### The phone apps
+
+The same app, in a native shell: `docs/APP_STORE.md` (iPhone) and `docs/PLAY_STORE.md` (Android) say how each
+is built and published. GitHub builds both.
+
 ### Ratings, photos and reviews (Tripadvisor, optional)
 
 Without a key, places show their opening status, address and details from OpenStreetMap, plus free photos from Wikimedia Commons for places that OpenStreetMap links to Wikidata or Commons (mostly museums, parks and landmarks). Restaurants rarely have those, so they show a coloured category picture instead.

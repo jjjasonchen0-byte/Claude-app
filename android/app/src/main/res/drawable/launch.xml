@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The launch screen's picture again, behind the page until the page has drawn its own (MainActivity). -->
+<!-- The launch screen's picture again, over the page until the page has drawn its own (MainActivity). -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/launch" />
     <item android:drawable="@drawable/launch_icon" android:gravity="center" android:width="288dp" android:height="288dp" />
