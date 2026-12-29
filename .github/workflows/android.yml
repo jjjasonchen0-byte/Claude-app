@@ -145,11 +145,26 @@ jobs:
           sdkmanager --install emulator "$image" | tail -3
           echo no | avdmanager create avd -n phone -k "$image" -d pixel_7
           nohup emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > "$RUNNER_TEMP/emulator.log" 2>&1 &
-          timeout 600 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'
+          for i in $(seq 1 100); do
+            [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && up=1 && break
+            sleep 3
+          done
+          if [ -z "$up" ]; then echo "::error::The phone never started"; adb devices; tail -60 "$RUNNER_TEMP/emulator.log"; exit 1; fi
+          echo "Started after $((SECONDS)) s"
           sleep 15
 
       - name: Use the app on it
         run: node test/android-phone.mjs --shots phone
+
+      # (So that they can be looked at from the log alone: node test/android-pictures.mjs log.txt dir)
+      - name: Small copies of the pictures and films, as text
+        if: ${{ always() }}
+        run: |
+          sudo apt-get install -y -q ffmpeg > /dev/null 2>&1
+          mkdir -p "$RUNNER_TEMP/small"
+          for f in phone/*.png; do ffmpeg -v error -y -i "$f" -vf scale=540:-2 -q:v 5 "$RUNNER_TEMP/small/$(basename "$f" .png).jpg" || true; done
+          for f in phone/*.mp4; do ffmpeg -v error -y -i "$f" -vf 'fps=12,scale=200:-2,tile=14x8' -frames:v 1 -q:v 4 "$RUNNER_TEMP/small/$(basename "$f" .mp4)-film.jpg" || true; done
+          for f in "$RUNNER_TEMP"/small/*.jpg; do base64 -w 4000 "$f" | sed "s/^/PICTURE $(basename "$f") /"; done
 
       - uses: actions/upload-artifact@v5
         if: ${{ always() }}
