@@ -8,7 +8,7 @@ import { KIT, MAT, Rows, dress, tone, turn } from './dress.js';
 // tracing the recess), rooms behind the glass, and reflections of the skyline. Street fronts are in fronts.js.
 // Styles: 0 curtain wall 1 concrete tower 2 sandstone 3 brick 4 rendered 5 apartments 6 terrace 9 canopy; +16 = roof
 // In the suburbs (tile.js) also: 7 shed 8 house 11 flats 12 shops 13 garage door 14 front door 15 fence
-const PAL = [
+export const PAL = [
   [0x8fa3ab, 0x7f9aa6, 0x9aa7a4, 0x6f8894, 0xa9b0ae, 0x8b8f92], [0xb8aea0, 0xa59c90, 0xc6bfb2, 0x8f8a84, 0xb3a28c, 0x9c9a97, 0x857a6e], [0xc9a877, 0xbd9a68, 0xd2b588, 0xb8956a], [0x8a4b35, 0x7a3f2e, 0x9c5f42, 0x6e4434, 0xa77a5a],
   [0xd6cfc0, 0xc4b79f, 0xb9b4ab, 0xd9d2c8, 0xa99d8b, 0xcbb9a3], [0xc9c4ba, 0xb4aca0, 0xd5d0c6, 0x9d958b, 0xa8866c], [0xcfc3ae, 0xb58f73, 0xd8d2c4, 0x94705a, 0xbcc0bd, 0xc7a98f], [0x9a9a98], [0x9a9a98], [0x8d9294, 0xb7b7b2],
 ];
@@ -246,7 +246,7 @@ const MAP = /* glsl */`
 export const SEEN = /* glsl */`float gCoat = .04; float gVisF(vec3 p){ vec2 u = cityUV(p.xz + vNw.xz*2.); if(!cityIn(u)) return 1.; vec4 M = texture2D(cMap, u); float g = texture2D(cField, u).b; return mix(M.r, 1., smoothstep(0., 1., (p.y - g)/max(M.g*320., 9.))); }`;
 
 export function buildingMaterial(suburb) {
-  return material(suburb ? 'suburb' : 'building', { roughness: 1, side: THREE.DoubleSide }, { defines: suburb ? { SUBURB: '' } : CITY.cRoof && { ROOFS: '' },
+  return material(suburb ? 'suburb' : 'building', { roughness: 1, side: THREE.DoubleSide }, { broken: true, defines: suburb ? { SUBURB: '' } : CITY.cRoof && { ROOFS: '' },
     vpars: 'attribute vec4 fac, col; attribute vec4 nst; varying vec3 vW; varying vec4 vF; flat varying vec4 vC; flat varying vec3 vNw; flat varying vec2 vS;',
     vertex: { '!beginnormal_vertex': 'vec3 objectNormal = normalize(nst.xyz); vNw = objectNormal; vS = vec2(nst.w, col.a);', project_vertex: 'vW = (modelMatrix*vec4(transformed, 1.)).xyz; vF = fac/64.; vC = vec4(col.rgb, step(.001, col.r));' },
     fragment: { clipping_planes_pars_fragment: FPARS + SEEN, map_fragment: MAP, roughnessmap_fragment: 'roughnessFactor = rough;', metalnessmap_fragment: 'metalnessFactor = metal;',

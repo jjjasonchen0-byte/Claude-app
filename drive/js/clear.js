@@ -3,9 +3,9 @@
 import { beneath } from './plants.js';
 const CAR = .98, CELL = 4;
 
-// [ax, az, bx, bz] of every house wall a car can hit
+// [ax, az, bx, bz, -, building, which of its walls] of every house wall a car can hit; only the outline outside can break
 export function cityWalls(C) {
-  const { bb } = C.A, W = []; for (let i = 0; i < bb.length; i += 11) { if (bb[i + 5] === 9 || bb[i + 3] / 10 > bb[i + 2] / 10 + 2.6) continue; for (const q of C.outlines[i / 11]) q.forEach(([ax, az], k) => { const [bx, bz] = q[(k + 1) % q.length]; if (Math.hypot(bx - ax, bz - az) >= .05) W.push([ax, az, bx, bz]); }); } return W;
+  const { bb } = C.A, W = []; for (let i = 0; i < bb.length; i += 11) { if (bb[i + 5] === 9 || bb[i + 3] / 10 > bb[i + 2] / 10 + 2.6) continue; for (const [n, q] of C.outlines[i / 11].entries()) q.forEach(([ax, az], k) => { const [bx, bz] = q[(k + 1) % q.length]; if (Math.hypot(bx - ax, bz - az) >= .05) W.push(n ? [ax, az, bx, bz] : [ax, az, bx, bz, false, i / 11, k]); }); } return W;
 }
 
 // how far each lane may lie from the middle of its street. room(t) -> the nearest offset that clears every house, or null

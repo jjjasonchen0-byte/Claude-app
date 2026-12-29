@@ -52,7 +52,20 @@ vec4 photo(float k, vec2 uv){ vec3 a = texture(cPhoto, vec3(uv, k*2.)).rgb, n = 
 // two turned copies in slow patches, so the tile never shows on a long road
 vec4 photo2(float k, vec2 uv, float m){ m = smoothstep(.42, .58, m); const mat2 R = mat2(.8, .6, -.6, .8); vec4 a = photo(k, uv); vec3 t = gTint; float r = gRgh; vec4 b = photo(k, R*uv*.83 + .37); b.rg = (b.rg - .5)*R + .5; gTint = mix(t, gTint, m); gRgh = mix(r, gRgh, m); return mix(a, b, m); }
 `;
-export function material(name, params, { uniforms = {}, vpars = '', fpars = '', vertex = {}, fragment = {}, physical = false, depth = false, defines } = {}) {
+// Holes in walls (breaks.js). A wall's shader finds the broken places it lies in and leaves out what is gone; cracks run out from there and dust lies round it
+export const HOLES = 16;            // broken places at one time: the mask holds 4 x 4 squares of 64 texels (SIDE in voxels.js)
+Object.assign(CITY, { cHoles: { value: 0 }, cHoleA: { value: Array.from({ length: HOLES }, () => new THREE.Vector4()) }, cHoleB: { value: Array.from({ length: HOLES }, () => new THREE.Vector4(1, 0, 1, 1)) }, cHoleMap: { value: null } });
+const HOLE = /* glsl */`
+uniform int cHoles; uniform vec4 cHoleA[${HOLES}], cHoleB[${HOLES}]; uniform sampler2D cHoleMap; float gHurt = 0.; bool gGone = false;
+void holes(vec3 p){
+  for(int i = 0; i < cHoles; i++){
+    vec3 d = p - cHoleA[i].xyz; float w = d.z*cHoleB[i].x - d.x*cHoleB[i].y; if(abs(w + .2) > .7) continue; vec2 q = vec2(dot(d.xz, cHoleB[i].xy), d.y)/cHoleB[i].zw; if(min(q.x, q.y) < 0. || max(q.x, q.y) > 64.) continue;
+    vec2 t = vec2(ivec2(i%4, i/4)*64), s = (t + clamp(q, .5, 63.5))/256.; vec2 c = textureLod(cHoleMap, s, 0.).rg; if(cHoleA[i].w > .5) c.r = texelFetch(cHoleMap, ivec2(t + min(q, 63.)), 0).r;
+    if(c.r < .48) gGone = true; gHurt = max(gHurt, c.g); } }
+`, SCAR = /* glsl */`if(gGone) discard; if(gHurt > .02){ vec4 a = texture2D(cNoise, vec2(dot(vW.xz, vec2(.71, .7)), vW.y)*.16), b = texture2D(cNoise, vec2(dot(vW.xz, vec2(.7, -.71)), vW.y)*.45); float k = min(abs(a.r - .5)*1.3, abs(b.g - .5)*2.2), line = 1. - smoothstep(0., .012 + .02*gHurt, k); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.30,.28,.25), .45*gHurt*smoothstep(.2, .75, b.r + .3*gHurt)); diffuseColor.rgb *= 1. - .8*line*smoothstep(.08, .4, gHurt); }`;
+// broken: true for what walls are made of; its shader needs vW, the place in the world
+export function material(name, params, { uniforms = {}, vpars = '', fpars = '', vertex = {}, fragment = {}, physical = false, depth = false, broken = false, defines } = {}) {
+  if (broken) { fpars += HOLE; fragment = { ...fragment, clipping_planes_fragment: 'holes(vW);', alphatest_fragment: SCAR }; }
   const m = new THREE[depth ? 'MeshDepthMaterial' : physical ? 'MeshPhysicalMaterial' : 'MeshStandardMaterial'](params);
   if (defines) m.defines = { ...m.defines, ...defines };
   const patch = (src, map) => { for (const [k, code] of Object.entries(map)) { const rep = k[0] === '!', inc = `#include <${rep ? k.slice(1) : k}>`; if (!src.includes(inc)) throw new Error(`${name}: no ${inc}`); src = src.replace(inc, () => rep ? code : inc + '\n' + code); } return src; };

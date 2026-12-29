@@ -154,7 +154,7 @@ const MAP = /* glsl */`
 
 export function buildFronts(C) {
   const T = 256, [X0, Z0] = C.play, tiles = new Map(), group = new THREE.Group(), { bb } = C.A;
-  const mat = material('fronts', { roughness: 1, side: THREE.DoubleSide }, {
+  const mat = material('fronts', { roughness: 1, side: THREE.DoubleSide }, { broken: true,
     vpars: 'attribute vec4 fac, col, nst, kin, sig; varying vec3 vW; varying vec4 vF; flat varying vec4 vC, vK, vG; flat varying vec3 vNw; flat varying vec2 vS;',
     vertex: { '!beginnormal_vertex': 'vec3 objectNormal = normalize(nst.xyz); vNw = objectNormal; vS = vec2(nst.w, col.a); vK = kin; vG = sig;', project_vertex: 'vW = (modelMatrix*vec4(transformed, 1.)).xyz; vF = fac/64.; vC = col;' },
     fragment: { clipping_planes_pars_fragment: PARS + SEEN, map_fragment: MAP, roughnessmap_fragment: 'roughnessFactor = rough;', metalnessmap_fragment: 'metalnessFactor = metal;', normal_fragment_maps: 'normal = normalize((viewMatrix*vec4(N0*faceDirection + T*tilt.x + vec3(0.,1.,0.)*tilt.y, 0.)).xyz); gAO = ao; gSunK = sSun;',
