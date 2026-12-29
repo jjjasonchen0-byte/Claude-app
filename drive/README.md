@@ -22,6 +22,8 @@ A driving game set in the real Sydney, from the CBD out to Chatswood, Blacktown,
 
 Cars: BMW i4, Mercedes-AMG EQE 53, Audi Q4 e-tron, Mini Cooper S and a concept car, chosen in the menu. `js/cars.js` holds their weight, power and grip; the test checks each one's 0–100 time and top speed against the maker's figures. The Mercedes model has no cabin, so it has no driver's-seat view.
 
+**In the driver's seat** – press C until you sit inside, and once more to sit close to the wheel. `cabin.js`: gloved hands that hold the rim and go round with it (`tools/hand.py` bends a hand model round it), live dials and map on the car's own screens, three mirrors that share one picture of the road behind (every other frame), sun that falls in through the windows, and a windscreen with dust, fine scratches, rain and wipers. `chase.js`: the head is thrown about by braking and bends, looks a little into them and trembles with the road; with "reduce motion" set in the system it stays still. The same file has the springs of the outside camera.
+
 Keys: W A S D or arrows, Space handbrake, C camera, H horn, L headlights, R back on the road, F wash and repair, T radio, M or Esc menu (Q and E change tab). Every menu also works with arrow keys, a gamepad or touch; the Controls tab lists it all.
 
 ## Where the techniques from the six videos are
@@ -102,5 +104,6 @@ Greater Sydney: `tools/sydney_get.py <data>` fetches everything, `tools/sydney_r
 - Building photographs: listed with photographer, licence and link in `assets/street/walls.json`, and in the game under Credits. Each keeps its own licence; the changed copies (straightened, recoloured, sharpened by AI) of CC BY-SA photos are CC BY-SA too.
 - Surfaces: [Poly Haven](https://polyhaven.com), CC0: tarred_gravel, asphalt_04, granite_tile_03, sandstone_blocks_05, marble_01, red_brick_03, painted_plaster_wall, sparse_grass, bark_platanus, bark_bluegum, mud_forest, concrete_wall_009. Leaves and barks: island_tree_01, pachira_aquatica_01, shrub_01, shrub_02, shrub_04, jacaranda_tree, tree_small_02, fern_02, japanese_sycamore, chinese_hackberry_bark, japanese_camphor_bark, palm_tree_bark, pine_bark, trident_maple_bark, bark_brown_02.
 - Roof photographs, if you make them: NSW Imagery © State Government of NSW and Spatial Services (DCS), changed. See "Real roofs" above.
+- Driver's hands: generic hand model from [WebXR Input Profiles](https://github.com/immersive-web/webxr-input-profiles), MIT, © 2019 Amazon, bent and finished by `tools/hand.py`; notice in `vendor/LICENSE`.
 - People: Microsoft Rocketbox, MIT. three.js, MIT. MapLibre GL JS and PMTiles, BSD 3-Clause (`vendor/LICENSE`). Overpass font, OFL 1.1.
 - Shop and building names are real and belong to their owners. Get advice, or remove them, before selling the game.

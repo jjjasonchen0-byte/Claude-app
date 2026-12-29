@@ -18,3 +18,15 @@ export class Chase {
     this.off = [f * s + r * c, soft(y.x, .7), f * c - r * s];      // where it hangs beside its place, along and across the way it looks
   }
 }
+
+// The driver's head, seen from inside: thrown forward by the brakes and out of a bend, looking a little into it, and trembling with the road. Metres and radians in the car's own space (x left, y up, z ahead)
+export class Head {
+  constructor() { Object.assign(this, { x: S(), y: S(), z: S(), look: S(), nod: S(), roll: S(), t: 0 }); }
+  step(dt, me, shake = 0) {
+    if (dt <= 0) return this; const ax = soft(me.ax || 0, 11), ay = soft(me.ay || 0, 11), go = Math.min(1, me.speed / 30); this.t += dt; const t = this.t;
+    settle(this.z, -ax * .0050, 7, dt); settle(this.x, -ay * .0045, 6, dt); settle(this.y, -soft(me.hv || 0, 1) * .02 - Math.abs(ay) * .0008, 12, dt); settle(this.nod, -ax * .0024, 6, dt); settle(this.roll, -ay * .0030, 5, dt); settle(this.look, me.speed > 2 && me.fwd > 0 ? soft((me.r || 0) * .38, .32) : 0, 3.2, dt);
+    // the road through the seat: fast, uneven and small; a crash makes it large for a moment
+    const a = .0003 + .0010 * go * go + shake * .010, n = (p) => (Math.sin(t * 71 + p) + Math.sin(t * 113.7 + p * 2.3) + Math.sin(t * 47.3 + p * 5.1)) / 3; this.off = [this.x.x + n(1) * a, this.y.x + n(4) * a * 1.4, this.z.x + n(7) * a * .6]; this.tremble = n(9) * a * .9; return this;
+  }
+  cut() { for (const s of [this.x, this.y, this.z, this.look, this.nod, this.roll]) s.x = s.v = 0; }
+}

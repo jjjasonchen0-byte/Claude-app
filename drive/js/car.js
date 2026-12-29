@@ -4,6 +4,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { dirty, mask, DENTS } from './grime.js';
 import { coarse } from './cull.js';
 import { crushed } from './crash.js';
+import { dimmed } from './cabin.js';
 // Your car (js/cars.js says which): the parts in the file, batched into one mesh per material and moving piece.
 function batch(root, frame, wheel, k) {
   const by = new Map(), inv = frame.matrixWorld.clone().invert(), out = new THREE.Group(), v = new THREE.Vector3(), nm = new THREE.Matrix3(), M = new THREE.Matrix4();
@@ -19,6 +20,7 @@ export async function loadCar(bytes, k) {
   const M = {}; src.traverse((m) => { if (m.material) M[m.material.name] = m.material; }); for (const m of Object.values(M)) if (m.name.startsWith('Paint')) { m.clearcoat = 1; m.clearcoatRoughness = .04; }
   for (const n in M) if (M[n].emissive && !/light|Dashboard/.test(n)) M[n].emissive.setScalar(0);   // the file marks rims and mirrors as glowing
   for (const n in M) { M[n].shadowSide = THREE.DoubleSide; if (/^Interior/.test(n)) M[n].envMapIntensity = .4; }     // thin shells must stop the sun from both sides; a roof hides most of the sky
+  if (k.cabin) dimmed(car, M);
   if (M.Mirror) { M.Mirror.color.setScalar(.5); M.Mirror.roughness = .12; }
   for (const [n, c] of [['Headlight', 0xfff1d8], ['Brakelight', 0xff1408]]) if (M[n]) { M[n].emissive = new THREE.Color(c); M[n].emissiveIntensity = 0; }
   // clear lamps: glass that only reflects, bright reflectors behind it

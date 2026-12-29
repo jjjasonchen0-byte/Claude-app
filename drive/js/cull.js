@@ -42,8 +42,10 @@ export function coarse(mesh, { shadow = 0, far = 0 }) {
 }
 
 const frustum = new THREE.Frustum(), pm = new THREE.Matrix4(), ball = new THREE.Sphere();
-export function setFrustum(cam, pad = 1) { const p = cam.projectionMatrix.clone(); p.elements[0] /= pad; p.elements[5] /= pad; frustum.setFromProjectionMatrix(pm.multiplyMatrices(p, cam.matrixWorldInverse)); }
-export const inFrustum = (x, y, z, r) => { ball.center.set(x, y, z); ball.radius = r; return frustum.intersectsSphere(ball); };
+let back = null;                                       // what the mirrors see counts as seen, once alsoSee() says so (cabin.js)
+export const alsoSee = (f) => { back = f; };
+export function setFrustum(cam, pad = 1) { back = null; const p = cam.projectionMatrix.clone(); p.elements[0] /= pad; p.elements[5] /= pad; frustum.setFromProjectionMatrix(pm.multiplyMatrices(p, cam.matrixWorldInverse)); }
+export const inFrustum = (x, y, z, r) => { ball.center.set(x, y, z); ball.radius = r; return frustum.intersectsSphere(ball) || !!back?.intersectsSphere(ball); };
 
 // Hides whole tiles that are off screen (three does that) or behind towers (it does not).
 export function cullTiles(group, H) {

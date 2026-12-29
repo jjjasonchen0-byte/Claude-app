@@ -24,7 +24,7 @@ export class Aerial {
   async next() {
     this.busy = true; while (this.jobs.length) {
       const [k, id] = this.jobs.shift(); if (this.slots[k] !== id) continue; const c = this.cells.get(id), p = c ? await this.pic(c).catch(() => null) : null; if (this.slots[k] !== id) { p?.close(); continue; }
-      const { r, t } = this, gl = r.getContext(), X = (k & 3) * PX, Y = (k >> 2) * PX; r.state.bindTexture(gl.TEXTURE_2D, r.properties.get(t).__webglTexture); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      const { r, t } = this, gl = r.getContext(), X = (k & 3) * PX, Y = (k >> 2) * PX; r.state.bindTexture(gl.TEXTURE_2D, r.properties.get(t).__webglTexture); r.state.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); r.state.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
       if (p) { gl.texSubImage2D(gl.TEXTURE_2D, 0, X, Y, PX, PX, gl.RGBA, gl.UNSIGNED_BYTE, p); p.close(); } else gl.texSubImage2D(gl.TEXTURE_2D, 0, X, Y, PX, PX, gl.RGBA, gl.UNSIGNED_BYTE, this.none ||= new Uint8Array(PX * PX * 4).fill(128));
       this.wait.delete(k); if (!this.jobs.length) { r.state.bindTexture(gl.TEXTURE_2D, r.properties.get(t).__webglTexture); gl.generateMipmap(gl.TEXTURE_2D); }
     } this.busy = false;
