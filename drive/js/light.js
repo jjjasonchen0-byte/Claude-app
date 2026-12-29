@@ -33,7 +33,7 @@ float cityBeam(vec3 p, vec3 n){
   for(int k = -1; k < 2; k += 2){
     vec3 h = p - cHeadPos - s*cHeadX*float(k); float d = length(h), z = dot(h, cHeadDir); if(z < .1) continue;
     float a = dot(h, s)/z, v = h.y/z - cHeadDir.y;
-    sum += (.72*exp(-a*a*30.) + .28*exp(-a*a*4.))*smoothstep(.055 + max(-a, 0.)*.12, .015, v)*exp(min(v - .02, 0.)*5.5)*(.35 + .65*max(dot(n, -h/d), 0.))/(1. + d*d*.0035)*smoothstep(75., 25., d);
+    sum += (.72*exp(-a*a*30.) + .28*exp(-a*a*4.))*smoothstep(.055 + max(-a, 0.)*.12, .015, v)*exp(min(v - .02, 0.)*5.5)*(.35 + .65*max(dot(n, -h/d), 0.))/(1. + d*d*.0035)*smoothstep(75., 25., d)*mix(.3, 1., smoothstep(.5, 7., d));
   }
   return sum*1.5;
 }
@@ -74,8 +74,8 @@ vec3 cityWall(vec3 q, vec3 r, float rough){
   float lit = smoothstep(-1., 2., q.y - F.r);
   vec3 c = a*win*(cSunCol*.22*lit*max(dot(-r, cSunDir)*.5 + .55, 0.) + cSkyCol*.55*mix(.35, 1., smoothstep(0., 60., q.y - F.b)));
   vec2 g = vec2(q.x+q.z, q.y)/vec2(2.6,3.7), e = smoothstep(vec2(.5), vec2(.3), abs(fract(g) - .5)); float w = step(.62, h21(floor(g) + b))*e.x*e.y; w = mix(w, .2, far);
-  float shop = smoothstep(5.5, 3.2, q.y - F.b)*smoothstep(-.5, .6, q.y - F.b)*step(.3, h21(floor((q.xz + q.zx)/9.) + 5.));   // lit shopfronts at street level
-  return c + a*textureLod(cLamp, u, 0.).rgb*cNight*.5 + cNight*(w*.34 + shop*.75)*mix(vec3(1.,.74,.42), vec3(.85,.93,1.), step(.6, k));
+  float shop = smoothstep(5.5, 3.2, q.y - F.b)*smoothstep(-.5, .6, q.y - F.b)*step(.3, h21(floor((q.xz + q.zx)/9.) + 5.)), near = smoothstep(2., 16., distance(q, gP));   // lit shopfronts at street level; a wall close by would mirror as one white sheet
+  return c + a*textureLod(cLamp, u, 0.).rgb*cNight*.5 + cNight*near*(w*.34 + shop*.75)*mix(vec3(1.,.74,.42), vec3(.85,.93,1.), step(.6, k));
 }
 #ifndef CITY_STEPS
 #define CITY_STEPS 9
