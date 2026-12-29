@@ -3,11 +3,11 @@ package app.meetfair.meet;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.Log;
 import android.view.View;
 import android.view.WindowManager.LayoutParams;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
-import android.window.SplashScreenView;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
 import com.getcapacitor.BridgeActivity;
@@ -37,7 +37,10 @@ public class MainActivity extends BridgeActivity {
         // that: then the icon fades out and the page slides in.) The picture goes in turn once the page's own copy
         // of it is really on screen.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            getSplashScreen().setOnExitAnimationListener(SplashScreenView::remove);
+            getSplashScreen().setOnExitAnimationListener((view) -> {
+                Log.i("Meet", "Android's launch screen goes");
+                view.remove();
+            });
         }
         page.setBackgroundColor(getColor(R.color.launch));
         page.addJavascriptInterface(new Launch(page), "MeetLaunch");
@@ -64,6 +67,7 @@ public class MainActivity extends BridgeActivity {
         Launch(WebView page) {
             this.page = page;
             screen.getOverlay().add(picture);
+            screen.postDelayed(() -> done("the time limit"), 20000); // (whatever happens: never left covering the app)
             screen.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> { if (picture != null) picture.setBounds(0, 0, r - l, b - t); });
             page.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
                 int[] at = new int[2];
@@ -85,19 +89,21 @@ public class MainActivity extends BridgeActivity {
         /** The page has its copy of the picture up: once that's on screen, ours goes and the page is told (window.meetLaunched). */
         @JavascriptInterface
         public void shown() {
+            Log.i("Meet", "The page has its picture up");
             runOnUiThread(() -> {
                 page.postVisualStateCallback(0, new WebView.VisualStateCallback() {
                     @Override
                     public void onComplete(long id) {
-                        page.postOnAnimation(() -> page.postOnAnimation(Launch.this::done));
+                        page.postOnAnimation(() -> page.postOnAnimation(() -> done("on screen")));
                     }
                 });
-                page.postDelayed(this::done, 5000); // (whatever happens)
+                page.postDelayed(() -> done("the page's time limit"), 5000);
             });
         }
 
-        private void done() {
+        private void done(String why) {
             if (picture == null) return;
+            Log.i("Meet", "The launch picture goes: " + why);
             screen.getOverlay().remove(picture);
             picture = null;
             page.evaluateJavascript("window.meetLaunched?.()", null);

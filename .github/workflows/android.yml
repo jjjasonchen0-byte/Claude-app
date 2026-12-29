@@ -130,7 +130,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        android: ['36', newest]
+        android: ['36', newest, newest-2, newest-3, newest-4]
     steps:
       - uses: actions/checkout@v5
 
@@ -159,7 +159,7 @@ jobs:
           sdkmanager --list > "$RUNNER_TEMP/images.txt" 2>/dev/null
           grep -o 'system-images;android-3[6-9][^ ]*x86_64' "$RUNNER_TEMP/images.txt" | sort -u
           case "${{ matrix.android }}" in
-            newest) image=$(grep -oE 'system-images;android-[0-9.]+;google_apis;x86_64' "$RUNNER_TEMP/images.txt" | sort -u -V | tail -1);;
+            newest*) image=$(grep -oE 'system-images;android-[0-9.]+;google_apis;x86_64' "$RUNNER_TEMP/images.txt" | sort -u -V | tail -1);;
             *) image="system-images;android-${{ matrix.android }};google_apis;x86_64";;
           esac
           echo "Using $image"

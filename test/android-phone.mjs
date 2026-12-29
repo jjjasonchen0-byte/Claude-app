@@ -108,6 +108,20 @@ const type = async (text) => { sh(`input text '${text.replaceAll(' ', '%s')}'`);
 const back = async () => { sh('input keyevent KEYCODE_BACK'); await sleep(900); };
 const front = () => sh('dumpsys activity activities').match(/(?:topResumedActivity|mResumedActivity|ResumedActivity)[=:].*?\s(\S+\/\S+)/)?.[1] || '';
 const inFront = () => front().startsWith(`${APP}/`);
+/** Is the page what's on the screen, not the launch picture still (its plain colour, a third of the way down)? */
+function pageShows() {
+  const raw = adb('exec-out', 'screencap'), w = raw.readUInt32LE(0), h = raw.readUInt32LE(4), head = raw.length - w * h * 4;
+  const dot = (x, y) => [...raw.subarray(head + (Math.round(y * h) * w + Math.round(x * w)) * 4).subarray(0, 3)];
+  const launch = dot(0.02, 0.3), plain = [[0.5, 0.3], [0.3, 0.35], [0.7, 0.35], [0.5, 0.75], [0.2, 0.65]].every(([x, y]) => dot(x, y).every((c, i) => Math.abs(c - launch[i]) < 4));
+  return !plain;
+}
+/** What the phone and the page know about the app opening, for when it goes wrong. */
+async function tellOpening() {
+  console.log('       page:', JSON.stringify(await ev(`(async () => { let n = 0; const t = performance.now(); const count = () => { n++; requestAnimationFrame(count); }; requestAnimationFrame(count); await new Promise((r) => setTimeout(r, 2000)); return { frames: n, launch: typeof window.MeetLaunch, shown: typeof window.MeetLaunch?.shown, cls: document.documentElement.className, vis: document.visibilityState, tour: !!document.querySelector('.tour'), taps: window.__taps }; })()`).catch((e) => e.message)));
+  console.log(sh('dumpsys window windows | grep -E "Window #|mDrawState|isOnScreen" | head -60'));
+  console.log(sh(`dumpsys activity ${APP} | grep -A14 "DecorView" | head -30`));
+  console.log(sh(`logcat -d -v time | grep -iE " (I|W|E)/(Meet|Capacitor|ActivityTaskManager|WindowManager|ShellStartingWindow|SplashScreen|ActivityThread|ViewRootImpl|OpenGLRenderer|HWUI|chromium|cr_)|splash|starting window" | grep -iE "meet|splash|starting|E/|Davey" | tail -70`));
+}
 const keyboardUp = () => /mInputShown=true/.test(sh('dumpsys input_method'));
 /** Open the app, filmed. */
 async function open(name, seconds = 20) {
@@ -163,13 +177,19 @@ try {
     check(await ev('window.Capacitor.getPlatform() === "android"'), 'inside the app');
     await until(seen('.tour.on'), 10000);
     await sleep(900);
+    const visible = pageShows();
+    check(visible, 'the page is what is on the screen');
+    if (!visible) await tellOpening();
+    await ev(`window.__taps = []; for (const k of ['pointerdown', 'pointerup', 'pointercancel', 'contextmenu', 'click']) addEventListener(k, (e) => window.__taps.push(k + ' ' + Math.round(e.timeStamp) + ' at ' + Math.round(performance.now()) + ' ' + e.target.className), true)`);
     shot('01-tutorial');
     const edges = await ev('({ w: innerWidth, h: innerHeight, sh: screen.height, k: devicePixelRatio, top: getComputedStyle(document.querySelector(".tour")).paddingTop, bottom: getComputedStyle(document.querySelector(".tour")).paddingBottom })');
     console.log('      page', JSON.stringify(edges), 'at', JSON.stringify(pageAt()));
     const bar = pageAt().y / edges.k + parseFloat(edges.top);
     check(bar >= 20, `kept clear of the status bar (${bar.toFixed(0)} px)`);
     await tap('.tour-skip');
-    check(!(await ev(seen('.tour'))), 'the tutorial skipped');
+    const gone = await until(`!document.querySelector('.tour')`, 4000).catch(() => false);
+    if (!gone) { await tellOpening(); await tap('.tour-skip'); }
+    check(await until(`!document.querySelector('.tour')`, 4000).catch(() => false), `the tutorial skipped${gone ? '' : ' (at the second tap)'}`);
     shot('02-start');
   });
 
@@ -312,7 +332,8 @@ try {
     await (await open('open-again'))();
     await until(seen('.person'), 20000);
     await until('!document.documentElement.classList.contains("launching")', 8000);
-    check(true, 'onto the map, with everyone still there');
+    check(pageShows(), 'onto the map, with everyone still there');
+    console.log(sh('logcat -d -v time -s Meet:I').split('\n').map((l) => `       ${l}`).join('\n'));
   });
 
   await part('Opening again, in the dark', async () => {
