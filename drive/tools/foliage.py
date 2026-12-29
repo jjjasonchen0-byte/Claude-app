@@ -1,12 +1,23 @@
 # Twigs of Sydney's trees -> assets/tree/leaf.webp (colour, coverage) and leaf_n.webp (surface direction, shade between the leaves).
 # Every leaf is a piece of a scanned one (Poly Haven, CC0) bent into the shape of the species and set on a twig in 3D the way it grows; the twig is then seen from the front.
 # 4 x 4 pictures: plane, fig, gum, gum 2 | brush box, paperbark, bottlebrush, she-oak | Norfolk pine, jacaranda flowers, jacaranda leaf, palm frond | small leaves, fern, strap leaves, cypress
-# usage: python3 foliage.py <folder with <id>__<map>.<ext> 2k> <out folder> [bark | numbers, for a look at only those]
+# usage: python3 foliage.py <folder with <id>__<map>.<ext> 2k> <out folder> [bark | less | numbers, for a look at only those]
 from multiprocessing import Pool
 import sys, glob, math, numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage as nd
 SRC, OUT = sys.argv[1:3]; ONLY = [int(i) for i in sys.argv[3:] if i.isdigit()]; C, SS = 512, 3; N = C * SS; A = np.array; rad = math.radians
+# leaf_m.webp: the smaller copies of leaf.webp, 1024 wide at the left, the others in a column beside it. Plain averaging closes the gaps between leaves, and a twig far away turns into one big leaf;
+# here every copy keeps the share of gaps the full picture has, and some chance decides which spots stay, so that it still reads as many small leaves
+def less():
+    p = np.asarray(Image.open(f'{OUT}/leaf.webp').convert('RGBA'), np.float32) / 255; c, a = p[..., :3] ** 2.2, p[..., 3]; keep = (a > .5).reshape(4, C, 4, C).mean((1, 3)); r = np.random.default_rng(5); half = lambda m: (m[::2, ::2] + m[1::2, ::2] + m[::2, 1::2] + m[1::2, 1::2]) / 4; out = np.zeros((1024, 1536, 4), np.float32); y = 0
+    while len(a) > 1:
+        w = half(a) + 1e-3; c = half(c * (a + 1e-3)[..., None]) / w[..., None]; a = half(a); n = len(a); b = a.copy()
+        for j in range(4 if n >= 16 else 0):
+            for i in range(4): k = n // 4; q = b[j * k:j * k + k, i * k:i * k + k]; q += r.normal(0, q.std() * (.35 if n == 1024 else .85) * (.4 if j * 4 + i in (8, 11, 15) else 1), q.shape) * (q > .06) - (q <= .06); q[:] = .5 + (q - np.quantile(q, 1 - keep[j, i])) * 1.4
+        at = (0, 0) if n == 1024 else (y, 1024); out[at[0]:at[0] + n, at[1]:at[1] + n] = np.dstack([(c * np.exp(r.normal(0, .25 if n == 1024 else .5, (n, n, 1)))) ** (1 / 2.2), b]); y += n if n < 1024 else 0
+    Image.fromarray((np.clip(out, 0, 1) * 255 + .5).astype(np.uint8), 'RGBA').save(f'{OUT}/leaf_m.webp', quality=88, method=6, exact=True)
+if sys.argv[3:] == ['less']: less(); sys.exit()      # only leaf_m.webp, for a leaf.webp that is there already (scans.mjs)
 lin = lambda c: (np.asarray(c, np.float32) / 255) ** 2.2
 def scan(a, d='Diffuse', al='Alpha'): f = lambda m: glob.glob(f'{SRC}/{a}__{m}.*')[0]; return lin(Image.open(f(d)).convert('RGB')), np.asarray(Image.open(f(al)).convert('L'), np.float32) / 255
 ISL, PAC, S1, S2, S4, JAC, SMALL, FERN = scan('island_tree_01', 'leaves_diff', 'leaves_alpha'), scan('pachira_aquatica_01', 'leaves_diff', 'leaves_alpha'), scan('shrub_01'), scan('shrub_02'), scan('shrub_04'), scan('jacaranda_tree', 'leaves_diff', 'leaves_alpha'), scan('tree_small_02', 'leaves_diff', 'leaves_alpha'), scan('fern_02')
@@ -124,16 +135,6 @@ def bark(i):
     if col: q = c / c.mean((0, 1)) + 1e-4; q /= q.mean(-1, keepdims=True); c = lum / lum.mean() * q ** hue * lin(col)
     else: c = c * .8
     save = lambda m, p, k: Image.fromarray((np.clip(m, 0, 1) * 255 + .5).astype(np.uint8)).save(p, quality=k, method=6); save(c ** (1 / 2.2), f'{OUT}/b{i}.webp', 78); save(np.dstack([n[..., 0], n[..., 1], g('Rough', 'L')]), f'{OUT}/b{i}n.webp', 74)
-# leaf_m.webp: the smaller copies of leaf.webp, 1024 wide at the left, the others in a column beside it. Plain averaging closes the gaps between leaves, and a twig far away turns into one big leaf;
-# here every copy keeps the share of gaps the full picture has, and some chance decides which spots stay, so that it still reads as many small leaves
-def less():
-    p = np.asarray(Image.open(f'{OUT}/leaf.webp').convert('RGBA'), np.float32) / 255; c, a = p[..., :3] ** 2.2, p[..., 3]; keep = (a > .5).reshape(4, C, 4, C).mean((1, 3)); r = np.random.default_rng(5); half = lambda m: (m[::2, ::2] + m[1::2, ::2] + m[::2, 1::2] + m[1::2, 1::2]) / 4; out = np.zeros((1024, 1536, 4), np.float32); y = 0
-    while len(a) > 1:
-        w = half(a) + 1e-3; c = half(c * (a + 1e-3)[..., None]) / w[..., None]; a = half(a); n = len(a); b = a.copy()
-        for j in range(4 if n >= 16 else 0):
-            for i in range(4): k = n // 4; q = b[j * k:j * k + k, i * k:i * k + k]; q += r.normal(0, q.std() * (.35 if n == 1024 else .85) * (.4 if j * 4 + i in (8, 11, 15) else 1), q.shape) * (q > .06) - (q <= .06); q[:] = .5 + (q - np.quantile(q, 1 - keep[j, i])) * 1.4
-        at = (0, 0) if n == 1024 else (y, 1024); out[at[0]:at[0] + n, at[1]:at[1] + n] = np.dstack([(c * np.exp(r.normal(0, .25 if n == 1024 else .5, (n, n, 1)))) ** (1 / 2.2), b]); y += n if n < 1024 else 0
-    Image.fromarray((np.clip(out, 0, 1) * 255 + .5).astype(np.uint8), 'RGBA').save(f'{OUT}/leaf_m.webp', quality=88, method=6, exact=True)
 def draw(i): f, w = CELLS[i]; s = Cell(100 + i, w); f(s); return (i, *s.shoot())
 if __name__ == '__main__':
     if sys.argv[3:] == ['less']: less(); sys.exit()

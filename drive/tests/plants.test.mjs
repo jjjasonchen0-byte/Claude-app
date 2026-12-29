@@ -1,12 +1,16 @@
-// Shapes of the trees and what grows where.   node tests/plants.test.mjs
+// Shapes of the trees and what grows where.   node --import ./tests/three.mjs tests/plants.test.mjs
 import assert from 'node:assert/strict';
-import { SPEC, SHRUB, SOLID, grow, growShrub, species, byTheSea } from '../js/plants.js';
+import { SPEC, SOLID, grow, species, byTheSea } from '../js/plants.js';
 const sound = (m, id) => { assert(m.count && m.i.length % 3 === 0 && Math.max(...m.i) < m.count, id); for (const [a, s] of [[m.p, 3], [m.n, 3], [m.u, 2], [m.b, 4]]) assert(a.length === m.count * s && a.every(Number.isFinite), id); assert(m.u.every((v) => v >= 0 && v <= 1), id + ': outside the picture'); };
 SPEC.forEach((K, k) => { const near = grow(K, false, 11 + k * 7), far = grow(K, true, 11 + k * 7); for (const m of [near, far]) { sound(m, K.id); let r = 0, h = 0, wood = 0; for (let i = 0; i < m.count; i++) { r = Math.max(r, Math.hypot(m.p[i * 3], m.p[i * 3 + 2])); h = Math.max(h, m.p[i * 3 + 1]); if (m.b[i * 4 + 2] > .5) { wood++; assert.equal(m.u[i * 2], SOLID[0]); } } assert(wood > 9 && h > K.h * .9 && h < K.h * 1.3 && r > K.w * .85 && r < K.w * 1.5, `${K.id}: ${r.toFixed(1)} wide, ${h.toFixed(1)} high`); }
   assert(near.i.length / 3 < 8000 && far.i.length < near.i.length * .4, K.id + ' is too heavy'); });
-SHRUB.forEach((K, k) => { const m = growShrub(k); sound(m, K.id); let lo = 9; for (let i = 1; i < m.p.length; i += 3) lo = Math.min(lo, m.p[i]); assert(lo < .2, K.id + ' floats'); });
 // a thousand trees in five places
 const mix = (x, z, size, wood) => { const c = {}; for (let i = 0; i < 1000; i++) { const s = SPEC[species(x, z, size, wood, (i + .5) / 1000)].id; c[s] = (c[s] || 0) + 1; } return c; }, share = (c, ...ids) => ids.reduce((s, id) => s + (c[id] || 0), 0) / 1000;
 assert(byTheSea(7250, -8000) && !byTheSea(0, 0) && !byTheSea(-28700, -11160)); assert(share(mix(7250, -8000, 4), 'Norfolk Island pine') > .05); assert(share(mix(-28700, -11160, 4), 'Norfolk Island pine') < .02);
 assert(share(mix(-6300, -9600, 4, true), 'spotted gum', 'ironbark') > .65 && !mix(-6300, -9600, 4, true).palm); assert(share(mix(-2700, 3100, 4), 'London plane') > share(mix(-28700, -11160, 4), 'London plane') * 1.5); assert(share(mix(-10300, 1800, 1.5), 'bottlebrush', 'cypress', 'lilly pilly') > share(mix(-10300, 1800, 6), 'bottlebrush', 'cypress', 'lilly pilly') * 3);
-console.log('plants ok', SPEC.length, 'species');
+// the scans: sound shapes on the ground, lighter with distance, every use has one
+import { readFileSync } from 'node:fs'; import { litter, openScans } from '../js/scans.js'; const scans = await openScans(readFileSync(new URL('../assets/scan/scan.bin', import.meta.url)));
+for (const s of scans) { for (const m of s.lods) { if (s.role !== undefined) sound(m, s.id); let lo = 9; for (let i = 1; i < m.p.length; i += 3) lo = Math.min(lo, m.p[i]); assert(lo < .15 && lo > -.4 && Math.max(...m.i) < m.count, s.id + ' floats'); } s.lods.reduce((a, b) => { assert(b.i.length < a.i.length * .5, s.id + ': the light one is heavy'); return b; }); } for (const r of [0, 1, 2, 3, 4, 5]) assert(scans.some((s) => s.role === r)); for (const r of [0, 1, 2, 3, 4]) assert(scans.some((s) => s.rock === r));
+// rocks: the same each time, ledges only on steep ground, none on a road, and the big ones stop a car
+{ const C = { ground: (x, z) => z > 64 ? 20 + (z - 64) * .8 : 20, roadDist: (x) => x > 40 && x < 50 ? 4 : -Math.min(8, Math.abs(x - 45) - 5), region: { wild: () => true } }, all = (C) => Array.from({ length: 64 }, (_, k) => litter(C, scans, k % 8, k >> 3)).flat(), l = all(C), of = (k) => l.filter((it) => scans[it.s].rock === k); assert.deepEqual(l, all(C)); for (const k of [0, 1, 2, 3, 4]) assert(of(k).length > 5, 'too few of kind ' + k); assert(of(2).every((it) => it[2] > 60 && Math.abs(Math.sin(it[3])) < .3 && Math.cos(it[3]) < 0)); assert(l.every((it) => C.roadDist(it[0], it[2]) < 0)); assert(of(2).every((it) => it.solid.length) && of(4).every((it) => !it.solid.length)); }
+console.log('plants ok', SPEC.length, 'species,', scans.length, 'scans');

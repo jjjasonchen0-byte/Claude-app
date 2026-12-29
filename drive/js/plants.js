@@ -22,7 +22,6 @@ export function beneath(list) {
   const G = new Map(), S = 32; for (const { p, w } of list) for (let i = 0; i + 5 < p.length; i += 3) { const r = Math.max(...w) + 8, q = [p[i], p[i + 1], p[i + 2], p[i + 3], p[i + 4], p[i + 5], ...w]; for (let a = Math.floor((Math.min(q[0], q[3]) - r) / S); a <= (Math.max(q[0], q[3]) + r) / S; a++) for (let b = Math.floor((Math.min(q[1], q[4]) - r) / S); b <= (Math.max(q[1], q[4]) + r) / S; b++) { const k = a * 8192 + b; (G.get(k) || G.set(k, []).get(k)).push(q); } }
   return (x, y, z, w, h) => { let f = 1; for (const [ax, az, ay, bx, bz, by, l, r] of G.get(Math.floor(x / S) * 8192 + Math.floor(z / S)) || []) { const ex = bx - ax, ez = bz - az, L = Math.hypot(ex, ez) || 1, t = ((x - ax) * ex + (z - az) * ez) / L, o = ((z - az) * ex - (x - ax) * ez) / L, up = ay + (by - ay) * Math.max(0, Math.min(1, t / L)) - y; if (up > 1.2) f = Math.min(f, Math.max((up - 1) / h, Math.hypot(Math.max(0, o - r, -o - l), Math.max(0, -t, t - L)) / w)); } return f; };
 }
-export const SHRUB = [{ id: 'garden bush', h: 1.5, w: .85, cell: 12 }, { id: 'fern', h: .8, w: .8, cell: 13 }, { id: 'strap leaves', h: 1, w: .7, cell: 14 }, { id: 'clipped hedge', h: 1.15, w: .45, cell: 12 }];
 // how much of each twig picture is used: its first and last row
 const ROWS = [[.15, .91], [.07, .97], [.15, .86], [.11, .79], [.09, .96], [.13, .84], [.08, .88], [.25, .85], [.14, .86], [.14, .84], [0, .93], [.18, .82], [.14, .95], [.14, .5], [0, 1], [.13, .87]];
 export const SOLID = [.995, .995];      // a spot of the leaf picture with no hole, for the wood
@@ -105,17 +104,6 @@ export function grow(K, far, seed = 7) {
     for (const [j, p] of rest) wood(j, p); }; wood(0, -1);
   return M;
 }
-// shrubs: a leafy mound, a ring of fern fronds, a tuft of straps
-export function growShrub(k, seed = 3) {
-  const R = rng(seed), M = new Mesh(), { h, w, cell } = SHRUB[k], up = (p) => unit([p[0], p[1] * .8 + .25, p[2]]);
-  if (k === 0) { const l = []; for (let i = 0; i < 42; i++) { const y = 1 - (i + .5) / 42 * 1.85, q = i * 2.39996, r = Math.sqrt(Math.max(0, 1 - y * y)), d = [Math.cos(q) * r, y, Math.sin(q) * r]; l.push([add([0, h * .44, 0], [d[0] * w * .3, d[1] * h * .3, d[2] * w * .3]), unit([d[0] + (R() - .5) * .5, Math.max(-.3, d[1] + (R() - .3) * .5), d[2] + (R() - .5) * .5])]); } for (const [i, [p, d]] of l.entries()) M.twig(p, d, unit(cross(d, [R() - .5, R() - .5, R() - .5])), .72 * (.8 + R() * .4), cell, .15, (q) => up(sub(q, [0, h * .35, 0])), (q) => mix(.3, 1, Math.min(1, Math.max(0, q[1] / h * .6 + Math.hypot(q[0], q[2]) / w * .5))), i, R() < .5); }
-  else if (k === 1) for (let i = 0; i < 11; i++) { const q = i * 2.39996, e0 = 1.25 - i / 11 * .75, L = w * (.95 + R() * .3), f = [-Math.sin(q), 0, Math.cos(q)], S = 4; let c = [0, .02, 0], e = e0, o = 0; for (let j = 0; j <= S; j++) { const v = j / S, d = [Math.cos(q) * Math.cos(e), Math.sin(e), Math.sin(q) * Math.cos(e)], b = M.count; for (const s of [-1, 1]) M.vert(add(c, f, s * L * .115), unit([d[0] * .3, 1, d[2] * .3]), (1 + .01 + v * .97) / 4, (3 + (i % 2 ? (s < 0 ? .15 : .35) : (s < 0 ? .66 : .84))) / 4, [i, v, 0, mix(.35, 1, v)]); if (j) M.i.push(o, o + 1, b, o + 1, b + 1, b); o = b; c = add(c, d, L / S); e -= 1.5 / S; } }
-  else if (k === 3) {      // half a metre of hedge, cut flat: twigs lie on its sides and top, over a dark inside
-    M.tube([[0, 0, 0], [0, h * .9, 0]], [w * .6, w * .6], 6, 7, () => .06); for (let i = 0; i < 52; i++) { const top = i > 41, q = i * 2.39996, y = top ? h * .97 : h * (.06 + .9 * (i % 14) / 14), r = top ? w * .75 * Math.sqrt((i - 41.5) / 10) : w * .86, n = top ? [0, 1, 0] : [Math.cos(q), .1, Math.sin(q)], g = unit(cross(n, [.3, .2, 1])), e = cross(n, g), a = R() * 6.283, d = unit(add(add(g.map((v) => v * Math.cos(a)), e, Math.sin(a)), n, .18)); M.twig(add([Math.cos(q) * r, y, Math.sin(q) * r], d, -.2), d, unit(cross(n, d)), .6, cell, .05, () => unit(add(n, [0, .25, 0])), (p) => mix(.4, 1, Math.min(1, p[1] / h)), i, R() < .5); } }
-  else for (let i = 0; i < 5; i++) { const q = i * 1.2566 + R() * .5, f = [Math.cos(q), 0, Math.sin(q)], t = (R() - .5) * .5, d = unit([-f[2] * t, 1, f[0] * t]); M.twig([0, -.04, 0], d, f, h * 1.12 * (.85 + R() * .3), cell, .12, () => unit([(R() - .5) * .6, 1, (R() - .5) * .6]), (p) => mix(.35, 1, Math.min(1, p[1] / h * 1.4)), i, R() < .5); }
-  return M;
-}
-
 // What stands where. kind: what the map says (0 broad crown, 1 fig, 2 palm, 3 jacaranda, 4 gum; it often only guesses), size: crown radius in metres, h1, h2: two numbers from 0 to 1 that belong to the tree
 //                plane fig palm jac spot iron box paper oak norf bottle cypr lilly
 const TOWN = [10, 3, 5, 7, 13, 12, 18, 9, 3, .15, 9, 6, 13], BUSH = [0, 0, 0, 0, 42, 38, 2, 2, 9, 0, 0, 0, 7];
