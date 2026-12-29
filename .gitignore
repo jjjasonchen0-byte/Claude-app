@@ -6,3 +6,9 @@ data/
 
 # The phone apps: the web app as packed for them (scripts/build-app.mjs)
 /www/
+
+# Signing keys never belong here (docs/PLAY_STORE.md)
+*.pem
+*.p12
+*.jks
+*.keystore

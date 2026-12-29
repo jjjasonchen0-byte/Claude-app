@@ -97,6 +97,9 @@ This needs no review, and is the quickest way to see the app on a real phone.
 - **Feature graphic**: `feature-1024x500.png`
 - **Phone screenshots**: everything in `screenshots/`, in order
 
+(To make them again: `node docs/play-store/capture.mjs && node docs/play-store/compose.mjs`. They're the
+real app and a real search, with made-up people; chains are left out of the places.)
+
 ## 8. The closed test (new personal accounts)
 
 Google lets a new personal account release an app only after **12 or more people have been in a
