@@ -736,6 +736,12 @@ try {
   assert.equal(await droid.locator('#panel-body .back svg.arrow').count() + await droid.locator('[data-action=edit-people]').count() > 0, true);
   await droid.goBack(); // (Android's Back)
   await droid.waitForFunction(() => /Who.s meeting/.test(document.querySelector('#panel-body h2')?.textContent || ''), null, { timeout: 8000 });
+  // The keyboard put away (by Android's Back, which leaves the cursor in the box): the sheet comes back down.
+  await droid.click('#add-search input');
+  await droid.waitForSelector('#panel.typing');
+  await droid.evaluate(() => window.dispatchEvent(new Event('keyboardWillHide')));
+  await droid.waitForSelector('#panel:not(.typing)');
+  await droid.waitForTimeout(500);
   await droid.click('#btn-menu');
   await droid.click('#top-menu [data-open=settings]');
   await droid.waitForSelector('#drawer:not([hidden])');

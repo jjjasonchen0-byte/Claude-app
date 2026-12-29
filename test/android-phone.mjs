@@ -105,6 +105,18 @@ async function tap(sel, wait = 700) {
   await sleep(wait);
 }
 const type = async (text) => { sh(`input text '${text.replaceAll(' ', '%s')}'`); await sleep(400); };
+/** Addresses to pick from. (The free address service may not answer the first time: Meet says so, and to type again.) */
+async function suggested(sel) {
+  const some = `document.querySelectorAll(${JSON.stringify(sel)}).length > 0`;
+  for (let i = 0; i < 2; i++) {
+    await until(`${some} || !!document.querySelector('.suggestions:not([hidden]) .failed')`, 20000);
+    if (await ev(some)) return;
+    console.log('       (the address search didn’t load: typing again)');
+    await sleep(3000);
+    await type(' ');
+  }
+  await until(some, 20000);
+}
 const back = async () => { sh('input keyevent KEYCODE_BACK'); await sleep(900); };
 const front = () => sh('dumpsys activity activities').match(/(?:topResumedActivity|mResumedActivity|ResumedActivity)[=:].*?\s(\S+\/\S+)/)?.[1] || '';
 const inFront = () => front().startsWith(`${APP}/`);
@@ -201,7 +213,7 @@ try {
     check(k.kb > 150, `the page knows how tall it is (${k.kb} px)`);
     check(k.box < k.h - k.kb, 'the box is above it');
     await type('Town Hall Station Sydney');
-    await until(`document.querySelectorAll('#home-search .suggestions li[data-i]').length > 0`, 20000);
+    await suggested('#home-search .suggestions li[data-i]');
     await sleep(500);
     shot('03-typing');
     const list = await ev('document.querySelector("#home-search .suggestions").getBoundingClientRect().bottom');
@@ -222,7 +234,7 @@ try {
         shot('05-adding');
       }
       await type(where);
-      await until(`document.querySelectorAll('#add-search .suggestions li[data-i]:not(.saved)').length > 0`, 20000);
+      await suggested('#add-search .suggestions li[data-i]:not(.saved)');
       await sleep(400);
       if (i === 0) shot('06-suggestions');
       await tap('#add-search .suggestions li[data-i]:not(.saved)', 1200);
@@ -238,7 +250,8 @@ try {
     check(keyboardUp(), 'the keyboard is up again');
     await back();
     check(!keyboardUp() && inFront(), `Back puts the keyboard away, and stays in Meet (${front()})`);
-    await sleep(800);
+    await sleep(1200);
+    check(await ev(`!document.querySelector('#panel.typing')`), 'and who is meeting is in sight again');
     shot('08-people');
   });
 

@@ -228,6 +228,16 @@ function aboveKeyboard() {
   document.addEventListener('focusin', () => setTimeout(reveal, 400));
 }
 
+/**
+ * Android's Back puts the keyboard away and leaves the cursor in the box, so the sheet would stay as tall as
+ * for typing, with who's meeting out of sight: the box is let go of too. (Not while there are
+ * suggestions for something typed: the keyboard was in their way.)
+ */
+function letGo() {
+  const el = document.activeElement;
+  if (/^(text|search|textarea)$/.test(el?.type) && !(fitSuggestions && el.value.trim())) el.blur();
+}
+
 function followKeyboard() {
   const vv = window.visualViewport;
   // (In the phone app the window itself shrinks to above the keyboard and the page doesn't scroll: see native.js.)
@@ -248,6 +258,7 @@ function followKeyboard() {
     }
     root.classList.toggle('keyboard', now);
     if (!now && !open) return;
+    if (ANDROID && open && !now && typing && vv.scale < 1.05) letGo();
     open = now;
     // What sits in the screens follows: the sheet's height, the box at its top, the suggestions under it.
     if (map && !$('#screen-main').hidden) { setSheet(sheet.snap); typingBoxToTop(); }
@@ -4255,6 +4266,7 @@ function goBack() {
 function initBack() {
   if (!ANDROID) return;
   document.addEventListener('click', (e) => { if (e.isTrusted) tapped = true; }, true);
+  window.addEventListener('keyboardWillHide', letGo); // (the phone app's word for it; in a browser see followKeyboard)
   window.addEventListener('popstate', (e) => {
     tapped = false;
     if (skipPop) { skipPop = false; return; }
