@@ -173,20 +173,20 @@ export class Walkers {
       }
       A = n[p.from]; B = n[p.w.to]; const cx = (B[0] - A[0]) / p.w.l, cz = (B[1] - A[1]) / p.w.l; s = clamp((p.x - A[0]) * cx + (p.z - A[1]) * cz, 0, p.w.l); const t = Math.min(s + 1.6, p.w.l + .4); let gx = A[0] + cx * t - cz * p.off - p.x, gz = A[1] + cz * t + cx * p.off - p.z, g = Math.hypot(gx, gz) || 1; gx /= g; gz /= g;
       p.road = C.roadDist(p.x, p.z) > 0; let pace = p.pace; if (p.w.kind === 1 && p.w.cx >= 0) { on[p.w.cx]++; const X = C.crossings[p.w.cx]; if (X?.[5] >= 0 && this.roads.walk(X[5], X[6]) !== 1) pace = 2.6; }
-      if (p.wait) pace = 0; if (p.idle > 0) { p.idle -= dt; pace = 0; }
+      if (p.wait) pace = 0; if (p.idle > 0) { p.idle -= dt; pace = 0; } const own = this.crowd?.takes(p, pd, dt); if (own) { const t = Math.min(s + 9, p.w.l + .4); this.crowd.lead(p, A[0] + cx * t - cz * p.off, A[1] + cz * t + cx * p.off, pace, dt); }
       // keep a little personal space
-      if ((i + this.k) % 3 === 0) { p.sx = p.sz = 0; for (const q of list) if (q !== p) { const dx = p.x - q.x, dz = p.z - q.z, d = dx * dx + dz * dz; if (d < .8 && d > 1e-4) { const k = (.9 - Math.sqrt(d)) / Math.sqrt(d); p.sx += dx * k; p.sz += dz * k; } } }
+      if (!own && (i + this.k) % 3 === 0) { p.sx = p.sz = 0; for (const q of list) if (q !== p) { const dx = p.x - q.x, dz = p.z - q.z, d = dx * dx + dz * dz; if (d < .8 && d > 1e-4) { const k = (.9 - Math.sqrt(d)) / Math.sqrt(d); p.sx += dx * k; p.sz += dz * k; } } }
       let vx = gx * pace + (p.sx || 0) * 1.2, vz = gz * pace + (p.sz || 0) * 1.2;
       // jump clear of the player's car. Some look up late, and whoever is still there is knocked over
       if (player && Math.abs(p.y - player.y) < 3) {
         const dx = p.x - player.x, dz = p.z - player.z, sp = player.speed, hx = player.dx, hz = player.dz, sg = player.fwd < 0 ? -1 : 1, al = (dx * hx + dz * hz) * sg, la = -dx * hz + dz * hx;
         if (al > -2.6 && al < 3 + sp * p.wary && Math.abs(la) < 1.75 && sp > 1.2) { const k = la >= 0 ? 1 : -1; p.flee = .55; p.fx = -hz * k + hx * sg * .25; p.fz = hx * k + hz * sg * .25; }
         if (al * sg < player.nose + .2 && al * sg > player.tail - .2 && Math.abs(la) < player.half + .22 && this.knock && sp > 1.8) { this.knock(p, player); continue; }
-        if ((!this.knock || sp <= 1.8) && Math.abs(al) < 2.75 && Math.abs(la) < 1.42) { const k = la >= 0 ? 1 : -1, push = 1.44 - Math.abs(la); p.x += -hz * k * push; p.z += hx * k * push; }
+        if ((!this.knock || sp <= 1.8) && Math.abs(al) < 2.75 && Math.abs(la) < 1.42) { const k = la >= 0 ? 1 : -1, push = 1.44 - Math.abs(la); p.x += -hz * k * push; p.z += hx * k * push; if (own) this.crowd.moved(p); }
       }
       if (p.road && this.knock) for (const v of cars) if (v.v > 2) { const dx = p.x - v.x, dz = p.z - v.z; if (Math.abs(dx * v.dx + dz * v.dz) < v.len / 2 + .15 && Math.abs(dx * v.dz - dz * v.dx) < v.half + .2 && Math.abs(p.y - v.y) < 2) { this.knock(p, v); break; } } if (p.rag) continue;
       if (p.flee > 0) { p.flee -= dt; vx = p.fx * 4.8; vz = p.fz * 4.8; p.idle = 0; }
-      const k = Math.min(1, dt * (p.flee > 0 ? 14 : 6)); p.vx = (p.vx || 0) + (vx - (p.vx || 0)) * k; p.vz = (p.vz || 0) + (vz - (p.vz || 0)) * k; p.x += p.vx * dt; p.z += p.vz * dt; p.v = Math.hypot(p.vx, p.vz); p.stuck = p.v < .2 && !p.wait && p.idle <= 0 ? p.stuck + dt : 0;
+      const k = Math.min(1, dt * (p.flee > 0 ? 14 : 6)); if (!own || p.flee > 0) { p.vx = (p.vx || 0) + (vx - (p.vx || 0)) * k; p.vz = (p.vz || 0) + (vz - (p.vz || 0)) * k; p.x += p.vx * dt; p.z += p.vz * dt; } p.v = Math.hypot(p.vx, p.vz); p.stuck = p.v < .2 && !p.wait && p.idle <= 0 ? p.stuck + dt : 0;
       if (p.v > .25) { let d = Math.atan2(p.vx, p.vz) - p.yaw; d -= Math.round(d / 6.28319) * 6.28319; p.yaw += d * Math.min(1, dt * 8); }
       p.y += (Math.max(C.step(p.x, p.z), stand(C, p.x, p.z)) - p.y) * (p.y ? Math.min(1, dt * 14) : 1);
       const clip = p.v > 2.2 ? 2 : p.v > .3 ? 0 : 1; if (clip !== p.clip) { p.was = p.clip; p.wt = p.t; p.clip = clip; p.mix = 1; if (clip === 1) p.t = p.tone * 9; } p.mix = Math.max(0, p.mix - dt * 5); p.t += dt * (clip === 0 ? p.v / 1.13 : clip === 2 ? p.v / 2.83 : 1);

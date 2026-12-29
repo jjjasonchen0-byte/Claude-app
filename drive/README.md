@@ -68,7 +68,11 @@ Keys: W A S D or arrows, the mouse turns the camera (no button needed; it swings
 
 **Buildings that break** – `breaks.js` with `voxels.js`, after the voxel tip of the free tools reel. Every wall has a strength: a shed gives way at 25 km/h, a weatherboard house at 30, a shop window at 25, brick at 40, concrete and sandstone at 50, more for a light car and less for a heavy one. Below that the wall only chips. The wall is cut as voxels, in layers (render, brick, plaster; boards, studs; cladding, frame), whole bricks and boards at a time, and behind the hole is a room with floor, ceiling and furniture. Fences come down panel by panel. Sixteen places can be open at once; they are whole again when you are 420 m away. Upper floors never fall: the hole is one storey high.
 
-**Falling things** – `physics.js`, Jolt Physics. Bricks, planks, slabs and glass are real rigid bodies that hit the ground, the walls, the cars and each other, pile up and go to sleep. Nothing is worked out while nothing falls.
+**Falling things** – `physics.js`, Jolt Physics. Bricks, planks, slabs and glass are real rigid bodies that hit the ground, the walls, the cars and each other, pile up and go to sleep. Lamps, traffic lights, bins, benches, bus shelters, café tables and young trees that a car knocks over are such bodies too (`loose.js`). Nothing is worked out while nothing falls.
+
+**People finding their way** – `crowd.js`, Recast and Detour. The footpaths round the player become a walkable map in 16 m squares, with walls, posts, benches and tables cut out of it. People steer round those, round each other and round a car left on the footpath, whose square is made anew when something moves or a wall opens. Further than 38 m away they follow their old lines.
+
+**Steep ground** – `ground.js`, after the automatic painting of Terrain3D, which itself runs only in Godot. Where the land is too steep for grass, Sydney sandstone comes through in level beds, rusty or weathered grey, with soil and green on the ledges, and no blades of grass stand there. The rock follows the shape of the surveyed ground; its beds are drawn, not measured.
 
 **Bursts** – `bursts.js`, Effekseer. Chips, splinters, glass glitter and sparks. The effect files are written by the game itself, so they carry the wall's colour and the daylight.
 
@@ -122,5 +126,5 @@ Greater Sydney: `tools/sydney_get.py <data>` fetches everything, `tools/sydney_r
 - Surfaces: [Poly Haven](https://polyhaven.com), CC0: tarred_gravel, asphalt_04, granite_tile_03, sandstone_blocks_05, marble_01, red_brick_03, painted_plaster_wall, sparse_grass, bark_platanus, bark_bluegum, mud_forest, concrete_wall_009. Leaves and barks: island_tree_01, pachira_aquatica_01, shrub_01, shrub_02, shrub_04, jacaranda_tree, tree_small_02, fern_02, japanese_sycamore, chinese_hackberry_bark, japanese_camphor_bark, palm_tree_bark, pine_bark, trident_maple_bark, bark_brown_02.
 - Roof photographs, if you make them: NSW Imagery © State Government of NSW and Spatial Services (DCS), changed. See "Real roofs" above.
 - Driver's hands: generic hand model from [WebXR Input Profiles](https://github.com/immersive-web/webxr-input-profiles), MIT, © 2019 Amazon, bent and finished by `tools/hand.py`; notice in `vendor/LICENSE`.
-- People: Microsoft Rocketbox, MIT. three.js, Jolt Physics and Effekseer, MIT. MapLibre GL JS and PMTiles, BSD 3-Clause (`vendor/LICENSE`). Overpass font, OFL 1.1.
+- People: Microsoft Rocketbox, MIT. three.js, Jolt Physics, Effekseer and recast-navigation-js, MIT. Recast Navigation, zlib. MapLibre GL JS and PMTiles, BSD 3-Clause (`vendor/LICENSE`). Overpass font, OFL 1.1.
 - Shop and building names are real and belong to their owners. Get advice, or remove them, before selling the game.

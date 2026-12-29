@@ -31,7 +31,8 @@ const FRAG = /* glsl */`
   #ifdef YARD
   float bare = 0., soil = 0., dry = 0., sand = 0., wild = 0.; bool lot = false;
   if(L == 13){
-${LOT}  }
+${LOT}    if(L == 4 && gn.y < .88 && rd < -.5 || lot && gn.y < .88) { L = 3; lot = false; dry = .5; wild = 1.; }      // too steep to be paved: what looks pale from above is rock
+  }
   #endif
   #ifdef AERIAL
   vec4 air = aerial(P); float bare = 0., soil = 0.; { float ragged = (texture2D(cNoise, P/3.1).r - .5)*.3; if(L == 3){ if(air.a > .82) L = 4; else bare = smoothstep(.29, .21, air.a + ragged); } else if((L == 1 || L == 2 || L == 4) && air.a + ragged*.4 > .82) L = 3; }
@@ -146,6 +147,18 @@ ${LOT}  }
     g = mix(g, mix(vec3(.056,.042,.028)*(.45 + 1.1*b.b), g*vec3(.42,.5,.42), smoothstep(.38, .62, n1.r*.6 + n2.g*.4)), wild);      // the bush: fallen leaves and bark, with green coming up in between
     #endif
     alb = mix(g, d, dirt); bump = (a.rg - .5)*1.3*detail + (b.rg - .5)*.5; ao = mix(.6 + .5*h, 1., dirt)*(1. - .4*press); alb = mix(alb, mix(vec3(.030,.021,.013), vec3(.115,.080,.050), smoothstep(-.95, -.3, tr.r))*(.7 + .6*n2.r), press*.85); rough = .95 - .25*press; bump *= 1. - .8*press;
+    // steep ground paints itself, after Terrain3D's automatic shader: Sydney sandstone comes through, in level beds of uneven height, rusty in places and grey where it has weathered, with soil and green left on the ledges
+    float bank = smoothstep(.09, .24, 1. - gn.y + (n2.r - .5)*.09 + (n1.g - .5)*.06);
+    if(bank > .01){
+      vec2 dn = normalize(gn.xz + 1e-4); float run = dot(P, vec2(-dn.y, dn.x)), y = W.y + (n1.r - .5)*2.6 + (n2.g - .5)*.5; y += .9*sin(y*.83 + n1.g*3.); float bed = y/1.05, f = fract(bed), id = h11(floor(bed) + 3.), F = fract(y/4.3), jo = abs(fract(run/(1.6 + 2.6*id) + id*7. + (n2.b - .5)*.35) - .5)*(1.6 + 2.6*id);
+      vec4 s = texture2D(cStone, vec2(run, W.y*1.4)/2.3), k = texture2D(cStone, P/6.1); float lip = min(mix(1., smoothstep(0., .16, f)*smoothstep(1., .9, f), step(.4, id)*smoothstep(.35, .7, n2.b)*.75), smoothstep(0., .07, F)*smoothstep(1., .95, F)), cut = max(smoothstep(.02, .09, jo + (s.b - .5)*.05), smoothstep(.01, .04, px)), show = smoothstep(.0, .3, bank*1.3 - (1. - s.b)*.3 - .45*h*(1. - bank));
+      vec3 r = mix(vec3(.36,.27,.165), vec3(.215,.20,.18), smoothstep(.35, .7, n1.b*.6 + k.b*.5)); r = mix(r, vec3(.34,.165,.075), smoothstep(.62, .95, id)*.55*s.b); r *= (.55 + .85*s.b)*(.8 + .4*id)*(.38 + .62*lip)*(.5 + .5*cut);
+      r = mix(r, vec3(.055,.062,.05), .5*smoothstep(.55, .8, n2.r)*smoothstep(.5, 1., F)); r = mix(r, g*.75, smoothstep(.5, .62, n1.g*.55 + n2.g*.45 + .10*smoothstep(.7, 1., F) - .35*smoothstep(.25, .6, 1. - gn.y)));      // black lichen under the ledges, green on them
+      alb = mix(alb, r, show); rough = mix(rough, .88, show); ao *= mix(1., (.55 + .45*lip)*(.7 + .3*cut), show); bump = mix(bump, dn*((f < .2 ? -.5 : .22)*step(.4, id) + (F < .08 ? -.9 : .1))*detail + (s.rg - .5)*.8*detail, show);
+      #if defined(AERIAL) || defined(YARD)
+      soil = max(soil, show);
+      #endif
+    }
     // between standing blades (grass.js) it is dark; where they end, the painted grass takes over
     if(cLawn > 0.) alb *= mix(.62, 1., max(dirt*.7, smoothstep(cLawn*.3, cLawn*.95, distance(W.xz, cameraPosition.xz))));
   } else if(L == 4){ vec4 s = GRAIN(1., P/4.04, P/.8); vec3 c = units(Q, vec2(1.8, 1.8), 0.); alb = vec3(.235,.215,.185)*(.6 + .8*s.b)*(.7 + .5*n2.r)*(1. - .45*joint(c.xy, .007, px)); bump = (s.rg - .5)*.5*detail; rough = .9;
