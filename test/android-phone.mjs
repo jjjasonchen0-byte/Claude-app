@@ -14,7 +14,7 @@ const at = process.argv.indexOf('--shots');
 const dir = at > 0 ? process.argv[at + 1] : path.join(os.tmpdir(), 'meet-android');
 fs.mkdirSync(dir, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const adb = (...args) => execFileSync('adb', args, { maxBuffer: 1 << 28 });
+const adb = (...args) => execFileSync('adb', args, { maxBuffer: 1 << 28, timeout: 90000 });
 const sh = (cmd) => adb('shell', cmd).toString().trim();
 
 // ---- the app's page, through its debugging port ------------------------------
@@ -80,8 +80,17 @@ function pageAt() {
   }
   return { x, y };
 }
+/** Tap a part of the page: once it has stopped moving and is on top there (as a person would). */
 async function tap(sel, wait = 700) {
-  const r = await until(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const r = e.getBoundingClientRect(); return r.width ? { x: r.left + r.width / 2, y: r.top + r.height / 2, k: devicePixelRatio } : null; })()`);
+  const at = `(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const r = e.getBoundingClientRect(); const x = r.left + r.width / 2, y = r.top + r.height / 2; const top = document.elementFromPoint(x, y); return r.width && top && (e.contains(top) || top.contains(e)) ? { x, y, k: devicePixelRatio } : null; })()`;
+  let r = null;
+  for (const end = Date.now() + 15000; ;) {
+    const now = await ev(at).catch(() => null);
+    if (now && r && now.x === r.x && now.y === r.y) break;
+    r = now;
+    if (Date.now() > end) throw new Error(`nothing to tap: ${sel}`);
+    await sleep(250);
+  }
   const o = pageAt();
   sh(`input tap ${Math.round(o.x + r.x * r.k)} ${Math.round(o.y + r.y * r.k)}`);
   await sleep(wait);
@@ -92,8 +101,8 @@ const front = () => sh('dumpsys activity activities').match(/(?:topResumedActivi
 const inFront = () => front().startsWith(`${APP}/`);
 const keyboardUp = () => /mInputShown=true/.test(sh('dumpsys input_method'));
 /** Open the app, filmed. */
-async function open(name) {
-  const film = spawn('adb', ['shell', 'screenrecord', '--size', '720x1600', '--bit-rate', '12000000', '--time-limit', '9', `/sdcard/${name}.mp4`]);
+async function open(name, seconds = 20) {
+  const film = spawn('adb', ['shell', 'screenrecord', '--size', '720x1600', '--bit-rate', '12000000', '--time-limit', `${seconds}`, `/sdcard/${name}.mp4`]);
   const done = new Promise((r) => film.on('exit', r));
   await sleep(1500);
   sh(`am start -n ${APP}/.MainActivity`);
@@ -215,7 +224,7 @@ try {
   });
 
   await part('A search', async () => {
-    await tap('#panel-body [data-action=find]', 1500);
+    await tap('#btn-go', 1500);
     shot('11-searching');
     await until(seen('.panel:not(.away) .pills'), 90000);
     await sleep(2500);
@@ -282,6 +291,16 @@ try {
     await sleep(3000);
     shot('19-located');
     check(true, 'and the map opens where you are');
+  });
+
+  await part('Opening again', async () => {
+    sh(`am force-stop ${APP}`);
+    await sleep(1500);
+    const film = await open('open-again');
+    await until(seen('.person'), 20000);
+    await until('!document.documentElement.classList.contains("launching")', 8000);
+    await film();
+    check(true, 'onto the map, with everyone still there');
   });
 
   await part('Opening again, in the dark', async () => {

@@ -1162,7 +1162,7 @@ img.broken { display: none; }
    its shadow are 452/2732 of the longer side). */
 #launch { position: fixed; inset: 0; z-index: 4000; pointer-events: none; --tile: calc(max(100vw, 100vh) * 452 / 2732); }
 .launch-bg { position: absolute; inset: 0; background: #f2f2f7; }
-#launch img { position: absolute; left: calc(50% - var(--tile) / 2); top: calc(50% - var(--tile) / 2); width: var(--tile); height: var(--tile); }
+#launch img { position: absolute; left: calc(50% - var(--tile) / 2); top: calc(50% - var(--tile) / 2 + var(--dy, 0px)); width: var(--tile); height: var(--tile); }
 .launch-word { position: fixed; margin: 0; white-space: nowrap; }
 .launch-word .eet { flex: none; white-space: nowrap; clip-path: inset(-0.5em 0 -0.5em 0); }
 .launching #screen-home .wordmark-xl { visibility: hidden; }

@@ -869,12 +869,16 @@ function bringIntoSight(latlngs, signal) {
 
 function sheetSizes() {
   const H = $('#screen-main').clientHeight;
+  // Pulled all the way up it stops 72px from the top, clear of the buttons there. Under a phone's status bar
+  // they sit lower, so there it goes just over them instead (or their tops would peek out above it).
+  const bar = parseFloat(getComputedStyle($('#screen-main .topbar')).paddingTop) || 12; // (12px, and the status bar)
+  const max = H - (bar > 12 ? Math.min(72, bar - 4) : 72);
   const inner = $('#panel-body .panel-content');
   const pad = getComputedStyle($('#panel-body'));
   // (its content from just under the pull tab to its own padding at the foot, room for a phone's home bar included)
   const content = parseFloat(pad.paddingTop) - 4 + (inner ? inner.offsetHeight : 200) + parseFloat(pad.paddingBottom) + 2;
   const homeBar = parseFloat(pad.paddingBottom) - parseFloat(pad.paddingLeft); // (the padding at the foot, less its usual 16px)
-  const full = Math.min(content, H - 72);
+  const full = Math.min(content, max);
   // Halfway up, and on Who's meeting a little higher if that brings the box to add someone's address
   // into sight whole (rather than just its top showing at the foot).
   let mid = Math.round(H * 0.48);
@@ -885,7 +889,7 @@ function sheetSizes() {
   }
   mid = Math.min(mid, full);
   const peek = Math.min(136, mid);
-  return { peek, mid, full, max: H - 72 };
+  return { peek, mid, full, max };
 }
 
 function setSheet(snap) {

@@ -5,6 +5,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.view.WindowManager.LayoutParams;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import android.window.SplashScreenView;
 import androidx.activity.EdgeToEdge;
@@ -37,6 +38,9 @@ public class MainActivity extends BridgeActivity {
         }
         ((View) page.getParent()).setBackgroundResource(R.drawable.launch);
         page.setBackgroundColor(Color.TRANSPARENT);
+        LaunchOffset offset = new LaunchOffset();
+        page.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> offset.measure(v));
+        page.addJavascriptInterface(offset, "MeetLaunch");
 
         // Back (the gesture or the button) is the page's: it closes what is open and goes back a page
         // (public/js/app.js: initBack). With nothing left to go back from it leaves the app, which stays as it was.
@@ -47,5 +51,26 @@ public class MainActivity extends BridgeActivity {
                 else moveTaskToBack(true);
             }
         });
+    }
+
+    /**
+     * How far (in the page's px) the middle of the screen, where the launch screen has the icon, is from the
+     * page's own: none where the page fills the screen; with a WebView older than 140 Capacitor keeps the page
+     * between the phone's bars. The page puts its copy of the icon there (public/js/launch.js).
+     */
+    private static final class LaunchOffset {
+
+        private volatile float dy = 0;
+
+        void measure(View page) {
+            int[] at = new int[2];
+            page.getLocationInWindow(at);
+            dy = (page.getRootView().getHeight() / 2f - at[1] - page.getHeight() / 2f) / page.getResources().getDisplayMetrics().density;
+        }
+
+        @JavascriptInterface
+        public float offset() {
+            return dy;
+        }
     }
 }

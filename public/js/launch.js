@@ -31,6 +31,9 @@ export function handOver() {
   if (!launching()) return Promise.resolve();
   window.__launch = true; // (index.html's stand-by: the app has started)
   handed ||= (async () => {
+    // (Android with an older web engine: the page starts below the status bar, so the middle of the screen is off its own.)
+    const off = window.MeetLaunch?.offset?.() || 0;
+    if (off) $('#launch')?.style.setProperty('--dy', `${off}px`);
     await $('#launch img')?.decode().catch(() => {});
     await frame();
     await frame();
