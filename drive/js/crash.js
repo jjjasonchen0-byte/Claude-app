@@ -2,35 +2,56 @@ import * as THREE from 'three';
 import { Body } from './player.js';
 import { clamp } from './data.js';
 import { material } from './gpu.js';
+import { MODELS } from './models.js';
 // Crashes. A car that is hit leaves its lane and becomes a loose body with its real weight: it is pushed, spins, slides on its tyres, hits walls and other cars, and comes to rest.
 // Then its driver waits with the hazard lights on and drives back into the lane, or, after a hard blow, stays where it is.
 // Dents are not baked into meshes: a car carries a few vectors (where, how far pushed in) and the vertex shader folds the metal there, so a crash costs nothing on the graphics card.
 const G = 9.8, SLOTS = 20, HARD = 9;
 export const CRUSH = { cDent: { value: Array.from({ length: SLOTS * 2 + 2 }, () => new THREE.Vector4(0, 0, 0, 0)) } };
-// d: x, z of the blow, and how far it pushed in, x, z. Returns the way p moves; the same sum in both languages
-export const CRUSHED = /* glsl */`vec3 crushed(vec3 p, vec4 d){ float a = length(d.zw); if(a < .005) return vec3(0.); vec2 q = p.xz - d.xy; float R = .5 + a*1.5, f = max(0., 1. - dot(q, q)/(R*R)); f *= f*smoothstep(1.5, .8, p.y); if(f <= 0.) return vec3(0.); float n = sin(p.x*13. + p.z*7.)*sin(p.y*19. + p.z*11.) + .5*sin(p.x*31. - p.y*23.); return vec3(d.z*f*(1. + .22*n), a*f*(.22*smoothstep(.6, .9, p.y) + .12*n), d.w*f*(1. + .22*n)); }`;
-export function crushed(x, y, z, d) { const a = Math.hypot(d.z, d.w), R = .5 + a * 1.5, s = THREE.MathUtils.smoothstep; let f = Math.max(0, 1 - ((x - d.x) ** 2 + (z - d.y) ** 2) / (R * R)); if (a < .005 || !f) return [0, 0, 0]; f *= f * (1 - s(y, .8, 1.5)); const n = Math.sin(x * 13 + z * 7) * Math.sin(y * 19 + z * 11) + .5 * Math.sin(x * 31 - y * 23); return [d.z * f * (1 + .22 * n), a * f * (.22 * s(y, .6, .9) + .12 * n), d.w * f * (1 + .22 * n)]; }
+// A dent d: x, z where the metal was hit, and how far it went in, x, z. x also carries half the width of what hit it: 32 for every 5 cm. The metal is pushed back that wide, flatter than it was, and less and less behind and beside it
+export const CRUSHED = /* glsl */`vec3 crushed(vec3 p, vec4 d){ float a = length(d.zw); if(a < .005) return vec3(0.); float k = floor(d.x/32. + .5); vec2 t = d.zw/a, q = p.xz - vec2(d.x - k*32., d.y); float u = max(0., abs(q.x*t.y - q.y*t.x) - k*.05)/(.5 + a*1.5), g = max(0., 1. - u*u), f = clamp(a - .6*dot(q, t), 0., a*1.4)*g*g*smoothstep(1.5, .8, p.y); if(f <= 0.) return vec3(0.); float n = sin(p.x*13. + p.z*7.)*sin(p.y*19. + p.z*11.) + .5*sin(p.x*31. - p.y*23.); return vec3(t.x*f*(1. + .22*n), f*(.22*smoothstep(.6, .9, p.y) + .12*n), t.y*f*(1. + .22*n)); }`;
+// the same in JavaScript: how far the metal at x, z gives, and which way p moves
+function fold(x, z, d) { const a = Math.hypot(d.z, d.w); if (a < .005) return 0; const k = Math.round(d.x / 32), X = x - d.x + k * 32, Z = z - d.y, u = Math.max(0, Math.abs(X * d.w - Z * d.z) / a - k * .05) / (.5 + a * 1.5), g = Math.max(0, 1 - u * u); return clamp(a - .6 * (X * d.z + Z * d.w) / a, 0, a * 1.4) * g * g; }
+export function crushed(x, y, z, d) { const s = THREE.MathUtils.smoothstep, f = fold(x, z, d) * (1 - s(y, .8, 1.5)); if (!f) return [0, 0, 0]; const a = Math.hypot(d.z, d.w), n = Math.sin(x * 13 + z * 7) * Math.sin(y * 19 + z * 11) + .5 * Math.sin(x * 31 - y * 23); return [d.z / a * f * (1 + .22 * n), f * (.22 * s(y, .6, .9) + .12 * n), d.w / a * f * (1 + .22 * n)]; }
+
+// A car seen from above: [x, z] round its shell, a point every 35 cm for the dents to move. From the real shell between the foot of the bumpers and the waist, so without mirrors and wheels
+const ring = (q) => q.flatMap(([x, z], i) => { const [u, v] = q[(i + 1) % q.length], n = Math.ceil(Math.hypot(u - x, v - z) / .35); return Array.from({ length: n }, (_, k) => [x + (u - x) * k / n, z + (v - z) * k / n]); });
+export function plan(shells, dz = 0) {
+  const far = new Map(), keep = (k, v, p) => { if (!(far.get(k)?.[0] >= v)) far.set(k, [v, p]); };
+  for (const g of shells) { const P = g.attributes.position; for (let i = 0; i < P.count; i++) { const x = Math.abs(P.getX(i)), y = P.getY(i), z = P.getZ(i) + dz; if (y < .3 || y > .85) continue; const p = [x, z], a = Math.round(x * 25), b = Math.round(z * 25); keep('w' + b, x, p); keep('f' + a, z, p); keep('r' + a, -z, p); } }
+  const q = [...far.values()].flatMap(([, [x, z]]) => [[x, z], [-x, z]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]), side = (q) => { const h = []; for (const p of q) { while (h.length > 1 && (h.at(-1)[0] - h.at(-2)[0]) * (p[1] - h.at(-2)[1]) <= (h.at(-1)[1] - h.at(-2)[1]) * (p[0] - h.at(-2)[0])) h.pop(); h.push(p); } h.pop(); return h; }; let last = [1e9, 0]; return ring([...side(q), ...side(q.reverse())].filter((p) => Math.hypot(p[0] - last[0], p[1] - last[1]) > .09 && (last = p)));
+}
+const plain = (w, a, b) => ring([[-w + .25, b], [-w, b + .25], [-w, a - .25], [-w + .25, a], [w - .25, a], [w, a - .25], [w, b + .25], [w - .25, b]]);
+// where that outline is now, dents and all
+const skin = (b) => (b.plan ||= plain(b.half, b.nose, b.tail)).map(([x, z]) => { let u = x, v = z; for (const d of b.dents || []) { const f = fold(x, z, d); if (f) { const a = f / Math.hypot(d.z, d.w); u += d.z * a; v += d.w * a; } } return [b.x + b.dz * u + b.dx * v, b.z - b.dx * u + b.dz * v]; });
+// How deep two outlines lie in each other along n, which points from B to A: for every corner [depth (below 0: the gap), place across n, place along n, whose corner, which]
+function across(A, B, nx, nz) {
+  const turn = (Q) => Q.map(([x, z]) => [z * nx - x * nz, x * nx + z * nz]), a = turn(A), b = turn(B), out = [];
+  for (const [P, Q, s] of [[a, b, 1], [b, a, -1]]) P.forEach(([t, h], i) => { let m = -1e9; for (let k = 0, j = Q.length - 1; k < Q.length; j = k++) { const p = Q[j], q = Q[k]; if (p[0] > t !== q[0] > t) m = Math.max(m, s * (p[1] + (q[1] - p[1]) * (t - p[0]) / (q[0] - p[0]) - h)); } if (m > -1e8) out.push([m, t, h, s, i]); }); return out;
+}
+const deepest = (rows) => rows.reduce((m, r) => Math.max(m, r[0]), -1e9);
 
 const box = (b) => { const m = (b.nose + b.tail) / 2, dx = Math.sin(b.yaw), dz = Math.cos(b.yaw); return { x: b.x + dx * m, z: b.z + dz * m, dx, dz, l: (b.nose - b.tail) / 2, w: b.half }; };
-// Do two cars touch? n points from b to a. The corners of a car are round, so they are tested a little inside
+// Do two cars touch? Metal against metal, as they look now. n points from b to a; x, z is the middle of what touches
 export function touch(a, b) {
-  const A = box(a), B = box(b), X = A.x - B.x, Z = A.z - B.z; let depth = 1e9, nx = 0, nz = 0; if (X * X + Z * Z > (A.l + A.w + B.l + B.w) ** 2) return null;
-  for (const [u, v] of [[A.dx, A.dz], [A.dz, -A.dx], [B.dx, B.dz], [B.dz, -B.dx]]) { const d = X * u + Z * v, r = (q) => Math.abs(u * q.dx + v * q.dz) * q.l + Math.abs(u * q.dz - v * q.dx) * q.w, o = r(A) + r(B) - Math.abs(d); if (o <= 0) return null; if (o < depth) { depth = o; nx = d < 0 ? -u : u; nz = d < 0 ? -v : v; } }
-  let px = 0, pz = 0, n = 0; for (const [q, o] of [[A, B], [B, A]]) for (const f of [-1, -.5, 0, .5, 1]) for (const s of [-1, 1]) { const g = f * q.l, h = s * q.w * (Math.abs(f) === 1 ? .8 : 1), x = q.x + q.dx * g + q.dz * h, z = q.z + q.dz * g - q.dx * h, ex = x - o.x, ez = z - o.z; if (Math.abs(ex * o.dx + ez * o.dz) <= o.l && Math.abs(ex * o.dz - ez * o.dx) <= o.w) { px += x; pz += z; n++; } }
-  if (!n) { const r = Math.abs(nx * B.dx + nz * B.dz) * B.l + Math.abs(nx * B.dz - nz * B.dx) * B.w - depth / 2; px = B.x + nx * r; pz = B.z + nz * r; n = 1; } return { nx, nz, depth, x: px / n, z: pz / n };
+  const A = box(a), B = box(b), X = A.x - B.x, Z = A.z - B.z; if (X * X + Z * Z > (A.l + A.w + B.l + B.w) ** 2) return null; const axes = [[A.dx, A.dz], [A.dz, -A.dx], [B.dx, B.dz], [B.dz, -B.dx]];
+  for (const [u, v] of axes) { const r = (q) => Math.abs(u * q.dx + v * q.dz) * q.l + Math.abs(u * q.dz - v * q.dx) * q.w; if (r(A) + r(B) + .1 <= Math.abs(X * u + Z * v)) return null; }
+  const P = skin(a), Q = skin(b); let depth = 1e9, best = null; for (const [u, v] of axes) { const s = X * u + Z * v < 0 ? -1 : 1, rows = across(P, Q, u * s, v * s), d = deepest(rows); if (d <= 0) return null; if (d < depth) { depth = d; best = { nx: u * s, nz: v * s, depth, rows }; } }
+  let t = 0, h = 0, n = 0; for (const r of best.rows) if (r[0] > 0) { n += r[0]; t += r[1] * r[0]; h += (r[2] + r[3] * r[0] / 2) * r[0]; } t /= n; h /= n; return Object.assign(best, { x: best.nx * h - best.nz * t, z: best.nz * h + best.nx * t });
 }
 // The blow between them: momentum is shared by weight, off-centre hits spin, and metal gives rather than bounces. Returns the closing speed and what each one's speed changed by
 export function strike(a, b, t) {
   const { nx, nz } = t, A = a.k.M, B = b.k.M, ax = t.x - a.x, az = t.z - a.z, bx = t.x - b.x, bz = t.z - b.z, vx = a.vx + a.r * az - b.vx - b.r * bz, vz = a.vz - a.r * ax - b.vz + b.r * bx, vn = vx * nx + vz * nz, all = A + B; let q = Math.min(.25, t.depth + .004); if (A < 1e6) { a.x += nx * q * B / all; a.z += nz * q * B / all; } if (B < 1e6) { b.x -= nx * q * A / all; b.z -= nz * q * A / all; } if (vn >= 0) return { k: 0, a: 0, b: 0 };
-  const e = vn < -3 ? .06 : .2, one = (u, v) => { const c = az * u - ax * v, d = bz * u - bx * v; return [1 / A + 1 / B + c * c / a.k.IZ + d * d / b.k.IZ, c, d]; }, [m, ca, cb] = one(nx, nz), j = -(1 + e) * vn / m, tx = -nz, tz = nx, [m2, da, db] = one(tx, tz), f = clamp(-(vx * tx + vz * tz) / m2, -.35 * j, .35 * j);
+  const e = vn < -3 ? 0 : .2, one = (u, v) => { const c = az * u - ax * v, d = bz * u - bx * v; return [1 / A + 1 / B + c * c / a.k.IZ + d * d / b.k.IZ, c, d]; }, [m, ca, cb] = one(nx, nz), j = -(1 + e) * vn / m, tx = -nz, tz = nx, [m2, da, db] = one(tx, tz), f = clamp(-(vx * tx + vz * tz) / m2, -.35 * j, .35 * j);
   a.vx += (nx * j + tx * f) / A; a.vz += (nz * j + tz * f) / A; a.r = clamp(a.r + (ca * j + da * f) / a.k.IZ, -7, 7); b.vx -= (nx * j + tx * f) / B; b.vz -= (nz * j + tz * f) / B; b.r = clamp(b.r - (cb * j + db * f) / b.k.IZ, -7, 7); return { k: -vn, a: j / A, b: j / B };
 }
 
 // A car that is not driving: tyres that only slide, brakes that come on when the driver wakes up
 class Loose extends Body {
   constructor(c, world) {
-    super(); const v = c.v || 0, dx = Math.sin(c.yaw), dz = Math.cos(c.yaw), rail = c.type.startsWith('tram'), L = c.len, W = c.half * 2, M = rail ? 1e9 : L * W * (L > 7 ? 330 : 190); Object.assign(this, { c, w: world, x: c.x, y: c.y, z: c.z, yaw: c.yaw, dx, dz, vx: dx * v, vz: dz * v, r: 0, half: c.half, nose: L / 2, tail: -L / 2, k: { M, IZ: M * (L * L + W * W) / 13 }, base: L * .3, t: 0, rest: 0, lean: 0, lv: 0, nod: 0, nv: 0, deck: null, rail }); const h = L / 2 - c.half; this.circ = h > c.half ? [h, h / 2, 0, -h / 2, -h] : [h, 0, -h];
+    super(); const v = c.v || 0, dx = Math.sin(c.yaw), dz = Math.cos(c.yaw), rail = c.type.startsWith('tram'), L = c.len, W = c.half * 2, M = rail ? 1e9 : L * W * (L > 7 ? 330 : 190); Object.assign(this, { c, w: world, x: c.x, y: c.y, z: c.z, yaw: c.yaw, dx, dz, vx: dx * v, vz: dz * v, r: 0, half: c.half, nose: L / 2, tail: -L / 2, k: { M, IZ: M * (L * L + W * W) / 13 }, base: L * .3, t: 0, rest: 0, lean: 0, lv: 0, nod: 0, nv: 0, deck: null, rail }); const m = MODELS[c.type]; this.plan = (MODELS[m?.like] || m)?.plan; const h = L / 2 - c.half; this.circ = h > c.half ? [h, h / 2, 0, -h / 2, -h] : [h, 0, -h];
   }
+  get dents() { const s = this.c.slot; return s ? CRUSH.cDent.value.slice(s * 2, s * 2 + 2) : []; }
   step(dt) {
     const n = Math.max(1, Math.ceil(dt * 120)), h = dt / n; this.t += dt; const shoved = (this.shove = Math.max(0, (this.shove || 0) - dt)) > 0, roll = this.t < .45 && !this.c.parked || shoved ? .12 : .7, side = shoved ? .45 : .85;      // a car that someone leans on rolls away instead of standing like a rock
     for (let i = 0; i < n; i++) {
@@ -56,32 +77,49 @@ class Bits extends THREE.InstancedMesh {
 
 export class Crash {
   // near(x, z, r): parked cars around a place
-  constructor(world, traffic, near) { this.w = world; this.t = traffic; this.near = near; this.loose = []; this.slots = Array.from({ length: SLOTS }, () => null); this.bits = new Bits(); this.mine = Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 0, 0)); this.hurt = 0; this.hits = []; traffic.crash = this; }
+  constructor(world, traffic, near) { this.w = world; this.t = traffic; this.near = near; this.loose = []; this.slots = Array.from({ length: SLOTS }, () => null); this.bits = new Bits(); this.mine = Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 0, 0)); this.hurt = 0; this.hits = []; this.shut = []; traffic.crash = this; }
   body(c) { const b = new Loose(c, this.w); b.wet = this.wet || 0; return b; }
   free(b) { if (b.c.body || b.rail) return; b.c.body = b; b.c.hx = b.c.hz = b.c.hyaw = 0; this.loose.push(b); }
   // a dent in a list of them: into the one that is already there, or the smallest
-  press(list, x, z, dx, dz) { let best = null, m = 1e9; for (const d of list) { const a = Math.hypot(d.z, d.w), k = a > .005 && Math.hypot(d.x - x, d.y - z) < .7 ? a - 9 : a; if (k < m) { m = k; best = d; } } if (m >= 0) best.set(x, z, 0, 0); best.z += dx; best.w += dz; const a = Math.hypot(best.z, best.w), k = Math.min(1, .46 / a); best.z *= k; best.w *= k; }
-  // car b (or the player's) took a blow at x, z from the side nx, nz points to, and its speed changed by dv
-  dent(b, x, z, nx, nz, dv) {
-    const deep = clamp((dv - 1) * .042, 0, .42); if (!deep) return; const ex = x - b.x, ez = z - b.z, lx = ex * b.dz - ez * b.dx, lz = ex * b.dx + ez * b.dz, px = (nx * b.dz - nz * b.dx) * deep, pz = (nx * b.dx + nz * b.dz) * deep; if (!b.c) { this.press(this.mine, lx, lz, px, pz); this.hurt += dv; return; }
-    const c = b.c; if (b.rail) return; c.harm = (c.harm || 0) + dv; let i = c.slot ? c.slot - 1 : this.slots.findIndex((q, j) => !q || q.slot !== j + 1); if (i < 0) { let far = -1; this.slots.forEach((q, j) => { const d = Math.hypot(q.x - b.x, q.z - b.z); if (d > far) { far = d; i = j; } }); this.slots[i].slot = 0; } const two = CRUSH.cDent.value.slice(i * 2 + 2, i * 2 + 4); if (!c.slot) { this.slots[i] = c; c.slot = i + 1; two[0].set(0, 0, 0, 0); two[1].set(0, 0, 0, 0); } this.press(two, lx, lz, px, pz);
+  press(list, x, z, dx, dz, wide) { let best = null, m = 1e9; for (const d of list) { const a = Math.hypot(d.z, d.w), w = Math.round(d.x / 32), k = a > .005 && Math.hypot(d.x - w * 32 - x, d.y - z) < .7 + w * .05 && d.z * dx + d.w * dz > 0 ? a - 9 : a; if (k < m) { m = k; best = d; } } if (m >= 0) best.set(x, z, 0, 0); const w = Math.round(best.x / 32); best.x += Math.max(0, Math.round(wide * 20) - w) * 32; best.z += dx; best.w += dz; const a = Math.hypot(best.z, best.w), k = Math.min(1, .46 / a); best.z *= k; best.w *= k; }
+  // car b (or the player's) took a blow at x, z in its own frame, from the side nx, nz points to; its speed changed by dv, and what hit it was twice `wide` across. Returns how far the metal went in
+  dent(b, x, z, nx, nz, dv, wide) {
+    const deep = clamp((dv - 1) * .042, 0, .42); if (!deep || b.rail) return 0; const px = (nx * b.dz - nz * b.dx) * deep, pz = (nx * b.dx + nz * b.dz) * deep; if (!b.c) { this.press(this.mine, x, z, px, pz, wide); this.hurt += dv; return deep; }
+    const c = b.c; c.harm = (c.harm || 0) + dv; let i = c.slot ? c.slot - 1 : this.slots.findIndex((q, j) => !q || q.slot !== j + 1); if (i < 0) { let far = -1; this.slots.forEach((q, j) => { const d = Math.hypot(q.x - b.x, q.z - b.z); if (d > far) { far = d; i = j; } }); this.slots[i].slot = 0; } const two = CRUSH.cDent.value.slice(i * 2 + 2, i * 2 + 4); if (!c.slot) { this.slots[i] = c; c.slot = i + 1; two[0].set(0, 0, 0, 0); two[1].set(0, 0, 0, 0); } this.press(two, x, z, px, pz, wide); return deep;
   }
   hit(a, b, t) {
-    const s = strike(a, b, t); if (s.k > .15 || t.depth > .03) a.rest = b.rest = 0; if (!s.k) return s; for (const [q, dv, g] of [[a, s.a, 1], [b, s.b, -1]]) { this.dent(q, t.x, t.z, t.nx * g, t.nz * g, dv); this.shake(q, t.nx * g * dv, t.nz * g * dv); } if (s.k > 2.5) this.hits.push({ x: t.x, y: (a.y + b.y) / 2 + .55, z: t.z, k: s.k, vx: (a.vx + b.vx) / 2, vz: (a.vz + b.vz) / 2, paint: b.c && [b.c.r, b.c.g, b.c.b], nx: t.nx, nz: t.nz }); return s;
+    const s = strike(a, b, t); if (s.k > .15 || t.depth > .03) a.rest = b.rest = 0; if (!s.k) return s;
+    // what will touch once the metal has given way: that wide it is pushed in, on both
+    const give = [s.a, s.b].reduce((g, dv) => g + clamp((dv - 1) * .042, 0, .42), 0), on = t.rows.filter((r) => r[0] > t.depth - give * .6 - .02), lo = Math.min(...on.map((r) => r[1])), hi = Math.max(...on.map((r) => r[1])), wide = Math.max(0, (hi - lo) / 2 - .15);
+    for (const [q, dv, g] of [[a, s.a, 1], [b, s.b, -1]]) { const own = on.filter((r) => r[3] === g), ex = t.x - q.x, ez = t.z - q.z; let x = ex * q.dz - ez * q.dx, z = ex * q.dx + ez * q.dz; if (own.length) { x = z = 0; for (const r of own) { x += q.plan[r[4]][0] / own.length; z += q.plan[r[4]][1] / own.length; } } this.dent(q, x, z, t.nx * g, t.nz * g, dv, wide); this.shake(q, t.nx * g * dv, t.nz * g * dv); }
+    if (give) this.shut.push({ a, b, nx: t.nx, nz: t.nz, v: Math.max(3, s.k), t: .6 }); if (s.k > 2.5) this.hits.push({ x: t.x, y: (a.y + b.y) / 2 + .55, z: t.z, k: s.k, vx: (a.vx + b.vx) / 2, vz: (a.vz + b.vz) / 2, paint: b.c && [b.c.r, b.c.g, b.c.b], nx: t.nx, nz: t.nz }); return s;
   }
+  // against something that does not move: flat along a wall, narrow round a post or a corner
+  slam(b, nx, nz, dv) { const [x, z, , post] = b.contact, ex = x - b.x, ez = z - b.z, f = Math.abs(nx * b.dx + nz * b.dz), deep = this.dent(b, ex * b.dz - ez * b.dx, ex * b.dx + ez * b.dz, nx, nz, dv, post ? 0 : f > .9 ? b.half * .7 : f < .35 ? 1 : 0); if (deep) this.shut.push({ a: b, nx, nz, v: Math.max(3, dv), t: .6, left: deep }); }
+  // While the metal gives way the cars go on towards each other, as fast as they met, until they touch; and torn metal holds for a moment, but weaker than an engine
+  close(dt) {
+    this.shut = this.shut.filter((q) => {
+      const { a, b, nx, nz } = q, m = Math.min(q.v * dt, b ? Math.max(0, -deepest(across(skin(a), skin(b.rail ? this.body(b.c) : b), nx, nz))) : q.left); if (m > 9) return false; const A = a.k.M, B = b ? b.k.M : 1e12, f = B / (A + B); a.x -= nx * m * f; a.z -= nz * m * f; if (!b) { q.left -= m; return q.left > .001 && (q.t -= dt) > .3; }
+      b.x += nx * m * (1 - f); b.z += nz * m * (1 - f); const pull = clamp((a.vx - b.vx) * nx + (a.vz - b.vz) * nz, 0, 5 * dt); a.vx -= nx * pull * f; a.vz -= nz * pull * f; b.vx += nx * pull * (1 - f); b.vz += nz * pull * (1 - f); return (q.t -= dt) > 0; });
+  }
+  // the circles that meet walls go back with a pushed-in nose or tail
+  tuck(b) { const q = b.circ.full || b.circ, to = (z) => b.dents.reduce((s, d) => { const f = fold(0, z, d); return f ? s + d.w / Math.hypot(d.z, d.w) * f : s; }, 0), lo = q.at(-1) + Math.max(0, to(b.tail)), hi = q[0] + Math.min(0, to(b.nose)); b.circ = Object.assign(q.map((o) => clamp(o, lo, hi)), { full: q }); }
   // the body dives and leans on its springs
   shake(b, x, z) { const f = x * b.dx + z * b.dz, l = x * b.dz - z * b.dx; if (b.c) { b.nv = clamp(b.nv - f * .13, -3, 3); b.lv = clamp(b.lv + l * .2, -3, 3); } else { b.pv = clamp(b.pv - f * .1, -1.6, 1.6); b.rv = clamp(b.rv + l * .12, -1.8, 1.8); b.hv += Math.min(.8, Math.hypot(x, z) * .06); } }
   step(dt, me, wet = 0) {
-    const { t, loose, hits } = this; this.wet = wet; hits.length = 0; me.hitCar = null; for (let i = loose.length - 1; i >= 0; i--) if (loose[i].c.body !== loose[i]) loose.splice(i, 1);
-    const cars = t ? [...t.cars] : []; if (t) for (const q of t.trams) cars.push(...q.parts); const by = (b, r) => [...cars, ...this.near(b.x, b.z, r)], close = (a, c) => c.body !== a && Math.abs(c.x - a.x) < 11 && Math.abs(c.z - a.z) < 11 && Math.abs(c.y - a.y) < 1.25, wall = (b) => { b.hitK = 0; b.scrape = 0; b.contact = null; const vx = b.vx, vz = b.vz; b.solid(); if (b.hitK > 1.5 && b.contact) { const ax = b.vx - vx, az = b.vz - vz, l = Math.hypot(ax, az) || 1; this.dent(b, b.contact[0], b.contact[1], ax / l, az / l, l); this.shake(b, ax, az); hits.push({ x: b.contact[0], y: b.y + .55, z: b.contact[1], k: b.hitK, vx: b.vx, vz: b.vz, paint: b.c && [b.c.r, b.c.g, b.c.b], nx: ax / l, nz: az / l, wall: true }); } };
+    const { t, loose, hits } = this; this.wet = wet; hits.length = 0; me.hitCar = null; me.dents = this.mine; me.plan = me.k.plan ||= plain(me.half, me.k.nose, me.k.tail); for (let i = loose.length - 1; i >= 0; i--) if (loose[i].c.body !== loose[i]) loose.splice(i, 1);
+    const cars = t ? [...t.cars] : []; if (t) for (const q of t.trams) cars.push(...q.parts); const by = (b, r) => [...cars, ...this.near(b.x, b.z, r)], beside = (a, c) => c.body !== a && Math.abs(c.x - a.x) < 11 && Math.abs(c.z - a.z) < 11 && Math.abs(c.y - a.y) < 1.25, wall = (b) => { b.hitK = 0; b.scrape = 0; b.contact = null; const vx = b.vx, vz = b.vz; this.tuck(b); b.solid(); if (b.hitK > 1.5 && b.contact) { const ax = b.vx - vx, az = b.vz - vz, l = Math.hypot(ax, az) || 1; this.slam(b, ax / l, az / l, l); this.shake(b, ax, az); hits.push({ x: b.contact[0], y: b.y + .55, z: b.contact[1], k: b.hitK, vx: b.vx, vz: b.vz, paint: b.c && [b.c.r, b.c.g, b.c.b], nx: ax / l, nz: az / l, wall: true }); } };
     // the player's walls were met in its own step
-    if (me.hitK > 1.5 && me.contact && me.blow) { const [ax, az] = me.blow, l = Math.hypot(ax, az) || 1; this.dent(me, me.contact[0], me.contact[1], ax / l, az / l, l); this.shake(me, ax, az); hits.push({ x: me.contact[0], y: me.y + .55, z: me.contact[1], k: me.hitK, vx: me.vx, vz: me.vz, nx: ax / l, nz: az / l, wall: true }); }
-    const tries = me.thr > .25 && me.speed < 4; this.lean = Math.max(0, (this.lean || 0) - dt * .5); for (const c of by(me, 14)) { if (!close(me, c)) continue; const b = c.body || this.body(c), q = touch(me, b); if (!q) continue; if (tries && !b.rail) { this.lean = Math.min(1, this.lean + dt * 1.5); if (this.lean > .3) { this.free(b); b.shove = .3; } } const soft = !c.body && !b.rail, M = b.k.M, I = b.k.IZ, vn = (me.vx + me.r * (q.z - me.z) - b.vx) * q.nx + (me.vz - me.r * (q.x - me.x) - b.vz) * q.nz; if (soft && vn > -.8) { b.k.M = 1e9; b.k.IZ = 1e9; } const s = this.hit(me, b, q); b.k.M = M; b.k.IZ = I; if (s.k > .8) { this.free(b); if (b.rail) this.halt(c, s.k); } if (s.k) { me.hitK = Math.max(me.hitK, s.k); me.contact = [q.x, q.z, s.k]; if (!b.rail) me.hitCar = c; } else if (me.speed > 3) me.scrape = Math.max(me.scrape, Math.abs((me.vx - b.vx) * -q.nz + (me.vz - b.vz) * q.nx)); }
+    if (me.hitK > 1.5 && me.contact && me.blow) { const [ax, az] = me.blow, l = Math.hypot(ax, az) || 1; this.slam(me, ax / l, az / l, l); this.shake(me, ax, az); hits.push({ x: me.contact[0], y: me.y + .55, z: me.contact[1], k: me.hitK, vx: me.vx, vz: me.vz, nx: ax / l, nz: az / l, wall: true }); }
+    // all cars move before any two are held against each other: one that has not moved yet looks a whole step too deep and is pushed off
+    const idle = (b) => b.rest > .5 && b.t > 1 && b.c.wreck, moved = new Set(loose), go = (b) => { if (!idle(b)) { b.step(dt); wall(b); } }; loose.forEach(go);
+    const tries = me.thr > .25 && me.speed < 4; this.lean = Math.max(0, (this.lean || 0) - dt * .5); for (const c of by(me, 14)) { if (!beside(me, c)) continue; const b = c.body || this.body(c), q = touch(me, b); if (!q) continue; if (tries && !b.rail) { this.lean = Math.min(1, this.lean + dt * 1.5); if (this.lean > .3) { this.free(b); b.shove = .3; } } const soft = !c.body && !b.rail, M = b.k.M, I = b.k.IZ, vn = (me.vx + me.r * (q.z - me.z) - b.vx) * q.nx + (me.vz - me.r * (q.x - me.x) - b.vz) * q.nz; if (soft && vn > -.8) { b.k.M = 1e9; b.k.IZ = 1e9; } const s = this.hit(me, b, q); b.k.M = M; b.k.IZ = I; if (s.k > .8) { this.free(b); if (b.rail) this.halt(c, s.k); } if (s.k) { me.hitK = Math.max(me.hitK, s.k); me.contact = [q.x, q.z, s.k]; if (!b.rail) me.hitCar = c; } else if (me.speed > 3) me.scrape = Math.max(me.scrape, Math.abs((me.vx - b.vx) * -q.nz + (me.vz - b.vz) * q.nx)); }
     for (const b of [...loose]) {
-      if (b.rest > .5 && b.t > 1 && b.c.wreck) continue; b.step(dt); wall(b); if (b.speed > .3) for (const c of by(b, 14)) { if (!close(b, c) || c === b.c) continue; const o = c.body || this.body(c), q = touch(b, o); if (!q) continue; const s = this.hit(b, o, q); if (s.k > .8) { this.free(o); if (o.rail) this.halt(c, s.k); } }
+      if (idle(b)) continue; if (!moved.has(b)) go(b); if (b.speed > .3) for (const c of by(b, 14)) { if (!beside(b, c) || c === b.c) continue; const o = c.body || this.body(c), q = touch(b, o); if (!q) continue; const s = this.hit(b, o, q); if (s.k > .8) { this.free(o); if (o.rail) this.halt(c, s.k); } }
       const c = b.c; if (c.parked) { if (b.rest > .6) { c.v = 0; c.body = null; } } else if (b.rest > (c.harm > HARD ? .6 : 1.6)) { if (c.harm > HARD || !t.rejoin(c)) { c.wreck = true; c.hurt = 1e9; if (t.off(c) > 2.3) t.leave(c); } else { c.body = null; c.hurt = 1 + (c.seed || 0) * 1.5; } }
       if (!c.parked) c.left = c.right = true;
     }
+    this.close(dt); this.tuck(me);
   }
   halt(part, k) { const q = this.t.trams.find((u) => u.parts.includes(part)); if (q && k > 2) { q.v *= .4; q.dwell = Math.max(q.dwell, 9); } }
   repair() { this.hurt = 0; for (const d of this.mine) d.set(0, 0, 0, 0); }

@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { dirty, mask, DENTS } from './grime.js';
 import { coarse } from './cull.js';
-import { crushed } from './crash.js';
+import { crushed, plan } from './crash.js';
 import { dimmed } from './cabin.js';
 import { headlamps } from './lamps.js';
 // Your car (js/cars.js says which): the parts in the file, batched into one mesh per material and moving piece.
@@ -17,7 +17,7 @@ export const COLOURS = { Carmine: 0x8a0a12, 'Harbour blue': 0x0b2c5c, Eucalypt: 
 export async function loadCar(bytes, k) {
   const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(bytes, ''), src = gltf.scene; src.updateMatrixWorld(true); const car = new THREE.Group(), body = new THREE.Group(), base = new THREE.Object3D(); body.position.z = k.dz; car.add(body); const O = new THREE.Vector3(), S = new THREE.Vector3(), Q = new THREE.Quaternion();
   const pull = (name, straight) => { const n = src.getObjectByName(name), f = new THREE.Object3D(); n.matrixWorld.decompose(O, Q, S); f.position.copy(O); if (!straight) f.quaternion.copy(Q); if (name.includes('FrontL') || name.includes('FrontR')) { const e = new THREE.Euler().setFromQuaternion(Q, 'YXZ'); f.rotation.set(0, Math.abs(e.y) > 1.6 ? e.y - Math.sign(e.y) * Math.PI : e.y, 0); } f.updateMatrixWorld(true); const wheel = name.startsWith('Wheel'), out = new THREE.Group(); out.position.copy(O); if (wheel) { const pad = src.getObjectByName(name + 'BrakePad'); if (pad) out.add(batch(pad, f, 1, k)); } out.add(batch(n, f, wheel, k)); return out; };     // the caliper steers with its wheel but does not spin
-  const wheels = ['WheelFrontL', 'WheelFrontR', 'WheelRearL', 'WheelRearR'].map((n) => { const w = pull(n, true); w.userData.y = w.position.y; car.add(w); w.position.z += k.dz; return w; }), column = src.getObjectByName('InteriorSteeringCylinder'), tilt = new THREE.Quaternion(), rim = column && pull(column.name); if (rim) { column.getWorldQuaternion(tilt); body.add(rim); } const shell = batch(src, base, 0, k); body.add(shell);
+  const wheels = ['WheelFrontL', 'WheelFrontR', 'WheelRearL', 'WheelRearR'].map((n) => { const w = pull(n, true); w.userData.y = w.position.y; car.add(w); w.position.z += k.dz; return w; }), column = src.getObjectByName('InteriorSteeringCylinder'), tilt = new THREE.Quaternion(), rim = column && pull(column.name); if (rim) { column.getWorldQuaternion(tilt); body.add(rim); } const shell = batch(src, base, 0, k); body.add(shell); k.plan = plan(shell.children.map((m) => m.geometry), k.dz);
   const M = {}; src.traverse((m) => { if (m.material) M[m.material.name] = m.material; }); for (const m of Object.values(M)) if (m.name.startsWith('Paint')) { m.clearcoat = 1; m.clearcoatRoughness = .04; }
   for (const n in M) if (M[n].emissive && !/light|Dashboard/.test(n)) M[n].emissive.setScalar(0);   // the file marks rims and mirrors as glowing
   for (const n in M) { M[n].shadowSide = THREE.DoubleSide; if (/^Interior/.test(n)) M[n].envMapIntensity = .4; }     // thin shells must stop the sun from both sides; a roof hides most of the sky
