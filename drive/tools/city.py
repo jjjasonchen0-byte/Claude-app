@@ -873,7 +873,22 @@ for k, (e, t, a, h) in enumerate(bl):      # parts that begin in mid-air
     else: raised += [(p, float(hgt(*p.representative_point().coords[0])) + mh) for p in polys(f) if p.area > 15]
 for k in down: bl[k][1] = {q: v for q, v in bl[k][1].items() if q not in ('min_height', 'building:min_level')}
 log('parts brought down to the ground', len(down), 'standing on posts', len(raised))
-for e, t, a, h in sorted(bl, key=lambda b: b[3]):
+# two drawings of one place (a building's outline and its parts, or parts that overlap) would both draw the same wall, and the two flicker: the one that hides the other keeps the place
+mid_of = lambda a: float(np.median(hgt(*np.array(a.simplify(.12).exterior.coords)[:-1].T))); solids = [style(t, h, a, e) != 9 for e, t, a, h in bl]; reach_ = [(lo if (lo := base_of(b[1])) >= 2.5 else 0, b[3]) for b in bl]
+first = sorted((k for k in range(len(bl)) if solids[k]), key=lambda k: (-reach_[k][1], reach_[k][0], -bl[k][2].area)); rank = {k: i for i, k in enumerate(first)}; blt = STRtree([b[2] for b in bl]); left = {}; tidy = lambda g: [q for q in polys(g.buffer(-.2, join_style='mitre').buffer(.2, join_style='mitre')) if q.area > 3]
+for k in first:      # the tallest first; left: what remains of each, with the height it begins at
+    a, (lo, hi) = bl[k][2], reach_[k]; over = [j for j in blt.query(a, predicate='intersects') if j != k and solids[j] and rank[j] < rank[k] and bl[j][2].intersection(a).area > .3]
+    hide = [q for j in over for q, l in left.get(j, [(bl[j][2], reach_[j][0])]) if l <= lo + .5]; g = unary_union(hide) if hide else None
+    if g is not None and g.intersection(a).area > .3: left[k] = [(q, lo) for q in tidy(a.difference(g))]
+    for j in over:      # a tower drawn from inside its podium begins on the podium's roof
+        new = []
+        for q, l in left.get(j, [(bl[j][2], reach_[j][0])]):
+            if lo < l < hi - .2 and q.intersection(a).area > 3: new += [(u, hi - .2) for u in tidy(q.intersection(a))] + [(u, l) for u in tidy(q.difference(a))]
+            else: new.append((q, l))
+        if new != left.get(j, [(bl[j][2], reach_[j][0])]): left[j] = new
+log('buildings cut where another hides them', len(left), 'gone', sum(not c for c in left.values()))
+bl = [[b[0], {**b[1], 'min_height': l} if l > reach_[k][0] + .1 else b[1], q, b[3], mid_of(b[2])] for k, b in enumerate(bl) if k in left for q, l in left[k]] + [b for k, b in enumerate(bl) if k not in left]
+for e, t, a, h, *mid in sorted(bl, key=lambda b: b[3]):
     # a part takes the name of the building it belongs to
     own = t.get('name') or next((n for i in nt.query(a.representative_point(), predicate='within') for n in [tags(named[i][0])['name']] if look(n)), ''); lk = look(own); seen_looks[own] += bool(lk)
     st = style(t, h, a, e); st = lk[0] if lk and st != 9 else st; mh = num(t.get('min_height'), (num(t.get('building:min_level'), 0)) * 3.6)
@@ -885,16 +900,16 @@ for e, t, a, h in sorted(bl, key=lambda b: b[3]):
     rs_ = t.get('roof:shape')
     for p in polys(a.simplify(.12)):
         p = shapely.geometry.polygon.orient(p, 1)
-        c = np.array(p.exterior.coords)[:-1]; gh = hgt(c[:, 0], c[:, 1]); base = float(gh.min()); top = float(np.median(gh)) + h
+        c = np.array(p.exterior.coords)[:-1]; gh = hgt(c[:, 0], c[:, 1]); base = float(gh.min()); mg = mid[0] if mid else float(np.median(gh)); top = mg + h
         roof = ROOF.get(rs_, 1 if st == 6 and p.area < 400 and h01(e['id'], 2) < .8 else 0)
         if len(p.interiors) or (roof == 1 and len(c) > 8): roof = 0 if roof == 1 else roof
         i = len(bb); rings = [p.exterior, *p.interiors]
-        bb.append([len(bp) // 2, len(rings), round(base * 10), round((float(np.median(gh)) + mh) * 10) if mh else round(base * 10) - 5, round(top * 10), st, roof, lk[1] if lk else colour(t.get('building:colour') or t.get('colour')), lk[2] if lk and lk[2] else colour(t.get('roof:colour')), lk[3] if lk else round(h01(e['id'], 3) * 255), round(float(np.median(gh)) * 10)])
+        bb.append([len(bp) // 2, len(rings), round(base * 10), round((mg + mh) * 10) if mh else round(base * 10) - 5, round(top * 10), st, roof, lk[1] if lk else colour(t.get('building:colour') or t.get('colour')), lk[2] if lk and lk[2] else colour(t.get('roof:colour')), lk[3] if lk else round(h01(e['id'], 3) * 255), round(mg * 10)])
         for r in rings:
             q = np.array(r.coords)[:-1]; bp.append(len(q)); bp.append(0)
             for x, z in q: bp.append(round((x - X0 + 300) * 12)); bp.append(round((z - Z0 + 300) * 12))
         if mh < 3 and st != 9: solid.append(p); solid_top.append((p, top))
-        if st == 9: roofs.append((p, float(np.median(gh)) + mh, bool(re.search('Central', next((tags(named[j][0])['name'] for j in nt.query(p.buffer(1), predicate='intersects')), '')))))
+        if st == 9: roofs.append((p, mg + mh, bool(re.search('Central', next((tags(named[j][0])['name'] for j in nt.query(p.buffer(1), predicate='intersects')), '')))))
         if mh < 1 and h > 2.8 and st != 9:
             name = own or next((tags(named[j][0])['name'] for j in nt.query(a.representative_point(), predicate='within')), ''); info[i] = dict(id=e['id'], use=t.get('building') or t.get('building:part') or '', name=name, stone=bool(HER.search(name)) and not re.search('Queen Victoria|Strand|State Theatre|Paddy|Terminal', name))
             walls += [(q, r, i, st, h, k) for k, (q, r) in enumerate(zip(p.exterior.coords, p.exterior.coords[1:]))]

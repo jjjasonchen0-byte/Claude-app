@@ -11,7 +11,7 @@ for (const [b, edges] of C.fronts) for (const [k, f] of edges) {
   }
   assert(Math.abs(at - f.l) < .11, `units of ${b}/${k} fill the wall`);
 }
-assert(units > 15000 && awnings > 2500 && twins > 50, `${units} units, ${awnings} awnings, ${twins} walls that are there twice`); assert(high < units * .01, `${high} shop doors are more than half a metre off the footpath`);
+assert(units > 15000 && awnings > 2500, `${units} units, ${awnings} awnings`); assert(!twins, `${twins} walls are there twice: they flicker`); assert(high < units * .01, `${high} shop doors are more than half a metre off the footpath`);
 // where some shops really are: name, street, side it faces ([x, z] of its front looking out), and the way it looks
 const near = (n, x, z, r) => C.signs.filter((s) => s[5].toLowerCase().includes(n) && Math.hypot(s[0] - x, s[1] - z) < r), at = (lon, lat) => [(lon - 151.2093) * 92534, (-33.8688 - lat) * 110924];
 for (const [n, lon, lat, r] of [['apple', 151.2071, -33.8688, 60], ['dymocks', 151.2073, -33.8698, 70], ['louis vuitton', 151.2073, -33.8681, 90], ['zara', 151.2084, -33.8703, 90], ['sephora', 151.2084, -33.8696, 90], ['h&m', 151.2084, -33.8690, 160]]) assert(near(n, ...at(lon, lat), r).length, `${n} is on its street`);
