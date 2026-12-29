@@ -73,9 +73,9 @@ ${LOT}  }
     #else
     vec4 a = texture2D(tAsphalt, P/2.3), b = texture2D(tAsphalt, (P.yx + 7.3)/3.71);
     #endif
-    vec2 pc = Q/vec2(2.6, 5.); vec2 id = floor(pc); float pr = h21(id + 3.); vec2 pf = abs(fract(pc) - .5); float patchy = step(.93, pr)*step(max(pf.x/.42, pf.y/(.2 + .25*fract(pr*37.))), 1.);
+    vec2 pc = Q/vec2(2.6, 5.); vec2 id = floor(pc); float pr = h21(id + 3.); vec2 pf = abs(fract(pc) - .5); float patchy = step(.95, pr)*step(max(pf.x/.42, pf.y/(.2 + .25*fract(pr*37.))), 1.);
     float big = n1.r*.6 + n1.g*.3 + n2.r*.35; float v = mix(a.b, b.b, .35);
-    alb = vec3(.092,.090,.088)*(.45 + 1.35*v)*(.72 + .55*big); alb = mix(alb, vec3(.036,.036,.038)*(.6 + 1.*v), patchy*.55);
+    float old = smoothstep(.3, .7, texture2D(cNoise, P/900.).r*.7 + n1.b*.3); alb = mix(vec3(.036,.039,.0435), vec3(.056,.060,.066), old)*(.45 + 1.35*v)*(.8 + .32*big); alb *= 1. + (fract(pr*53.) > .4 ? -.22 : .16)*patchy; // dark when newly laid, paler with age: Sydney's roads in open street photos are a neutral charcoal, about sRGB 104
     float edge = patchy*(1. - smoothstep(0., .05, min(.42 - pf.x, .1)*3.4)); alb *= 1. - .45*edge;
     // two worn tracks to a lane
     float rut = (.5 + .5*cos((rd - .95)*3.808))*smoothstep(.2, .7, rd)*smoothstep(7.4, 6., rd)*smoothstep(.25, .7, n1.g + n2.b*.3); if(L == 10) rut = 0.;
@@ -83,15 +83,15 @@ ${LOT}  }
     if(lot){ rut = 0.; vec2 b = abs(fract(Q/vec2(2.6, 11.)) - .5)*vec2(2.6, 11.); alb = mix(alb, vec3(.42), step(1.25, b.x)*step(1.4, b.y)*detail*.55*step(.35, n1.r)); }      // a car park has bays
     #endif
     alb *= 1. - .2*rut;
-    vec2 cw = P/3.1 + (texture2D(cNoise, P/7.).rg - .5)*1.1; vec4 vc = crack(cw); float cr = smoothstep(.022, .0, vc.y - vc.x)*smoothstep(.52, .7, n1.g + n2.g*.35)*detail; alb *= 1. - .75*cr;
+    vec2 cw = P/3.1 + (texture2D(cNoise, P/7.).rg - .5)*1.1; vec4 vc = crack(cw); float cr = smoothstep(.02, .0, vc.y - vc.x)*smoothstep(.6, .8, n1.g + n2.g*.35)*detail; alb *= 1. - .55*cr;
     float oil = smoothstep(.72, .95, n2.r*.7 + n1.b*.45); alb *= 1. - .3*oil;
     // edge wear and grit where the road meets the kerb
-    float gut = smoothstep(1.1, .1, rd); alb = mix(alb, vec3(.085,.078,.066)*(.6 + .8*v), gut*.55*n2.r + .15*gut); ao *= mix(1., .72, smoothstep(.35, 0., rd));
+    float gut = smoothstep(1.1, .1, rd); alb = mix(alb, vec3(.070,.067,.061)*(.6 + .8*v), gut*.5*n2.r + .1*gut); ao *= mix(1., .72, smoothstep(.35, 0., rd));
     bump = ((a.rg - .5)*.9 + (b.rg - .5)*.5)*detail*(1. - .5*patchy); rough = .86 - .22*oil + .06*v - .12*patchy - .1*rut; grow = .02;
     float pit = smoothstep(.022, .042, -hole.x)*(1. - step(.3, hole.y)), rim = smoothstep(.003, .012, -hole.x)*(1. - smoothstep(.02, .035, -hole.x))*(1. - step(.2, hole.y)), tar = smoothstep(.15, .4, hole.y)*(1. - smoothstep(.7, .9, hole.y)), iron = smoothstep(.7, .9, hole.y);
     vec4 gr = crack(P*17.); float net = smoothstep(.06, .0, abs(crack(P*5.5 + n2.rg).y - crack(P*5.5 + n2.rg).x))*rim*detail; alb *= 1. - .7*net;
     alb = mix(alb, mix(vec3(.075,.068,.06), vec3(.17,.158,.14), gr.z)*(.35 + .8*smoothstep(0., .3, gr.y - gr.x)), pit*.9); alb *= 1. - .72*side; ao *= 1. - .5*side; bump += (gr.zw - .5)*.9*pit*detail; ao *= 1. - .45*pit;
-    alb = mix(alb, vec3(.034,.034,.036)*(.65 + .9*v), tar*.8); rough = mix(rough, .78, tar);
+    alb = mix(alb, vec3(.024,.025,.027)*(.65 + .9*v), tar*.8); rough = mix(rough, .78, tar);
     vec2 st = abs(fract((G*P)*13.) - .5); float stud = smoothstep(.36, .28, max(st.x, st.y)); alb = mix(alb, vec3(.075,.068,.062)*(.6 + .5*stud)*(.7 + .6*n2.r), iron); rough = mix(rough, .5 + .2*n2.g, iron); bump = mix(bump, (fract((G*P)*13.) - .5)*.5*(1. - stud)*detail, iron);
   } else if(L == 1 || L == 2){
     float inner = smoothstep(14., 26., M.g*255. + (n1.r - .5)*14.); 

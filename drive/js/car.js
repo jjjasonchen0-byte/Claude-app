@@ -5,6 +5,7 @@ import { dirty, mask, DENTS } from './grime.js';
 import { coarse } from './cull.js';
 import { crushed } from './crash.js';
 import { dimmed } from './cabin.js';
+import { headlamps } from './lamps.js';
 // Your car (js/cars.js says which): the parts in the file, batched into one mesh per material and moving piece.
 function batch(root, frame, wheel, k) {
   const by = new Map(), inv = frame.matrixWorld.clone().invert(), out = new THREE.Group(), v = new THREE.Vector3(), nm = new THREE.Matrix3(), M = new THREE.Matrix4();
@@ -32,7 +33,7 @@ export async function loadCar(bytes, k) {
   const cv = document.createElement('canvas'); cv.width = 372; cv.height = 134; const g = cv.getContext('2d'); g.fillStyle = '#e9e6d8'; g.fillRect(0, 0, 372, 134); g.fillStyle = '#10151a'; g.textAlign = 'center'; g.font = '700 92px Overpass, Arial Narrow, sans-serif'; g.fillText('SYD·026', 186, 92, 340); g.font = '600 22px Overpass, sans-serif'; g.fillText('NEW SOUTH WALES', 186, 122); const pt = new THREE.CanvasTexture(cv); pt.colorSpace = THREE.SRGBColorSpace; const pm = new THREE.MeshStandardMaterial({ map: pt, roughness: .5 });
   for (const s of [1, -1]) { let [y, z = 0] = (k.plates || [[.42], [.62]])[s > 0 ? 0 : 1]; if (!z) for (const m of shell.children) { const p = m.geometry.attributes.position; for (let i = 0; i < p.count; i++) if (Math.abs(p.getX(i)) < .22 && Math.abs(p.getY(i) - y) < .08 && p.getZ(i) * s > z * s) z = p.getZ(i); } const q = new THREE.Mesh(new THREE.PlaneGeometry(.372, .134), pm); q.position.set(0, y, z + s * .012); if (s < 0) q.rotation.y = Math.PI; body.add(q); }
   // where the lamps are: the middle of the glowing parts at the front, right side, in the body's own space
-  const lamp = [.7, .68, k.nose - .2]; for (const m of shell.children) if (m.material.name === 'Headlight') { const p = m.geometry.attributes.position, s = [0, 0, 0]; let n = 0; for (let i = 0; i < p.count; i++) if (p.getZ(i) > k.nose - 1) { s[0] += Math.abs(p.getX(i)); s[1] += p.getY(i); s[2] += p.getZ(i); n++; } if (n) s.forEach((v, i) => { lamp[i] = v / n; }); }
+  const clear = headlamps(k.id, shell, M), lamp = clear?.at || [.7, .68, k.nose - .2]; if (!clear) for (const m of shell.children) if (m.material.name === 'Headlight') { const p = m.geometry.attributes.position, s = [0, 0, 0]; let n = 0; for (let i = 0; i < p.count; i++) if (p.getZ(i) > k.nose - 1) { s[0] += Math.abs(p.getX(i)); s[1] += p.getY(i); s[2] += p.getZ(i); n++; } if (n) s.forEach((v, i) => { lamp[i] = v / n; }); }
   const plates = body.children.filter((m) => m.material === pm).map((m) => [m, m.position.clone()]), push = (x, y, z) => DENTS.value.reduce((a, d) => crushed(x, y, z, d).map((v, i) => v + a[i]), [0, 0, 0]);
   const E = new THREE.Euler(0, 0, 0, 'YXZ'), all = []; car.traverse((m) => { if (m.userData.thin) all.push(m); });
   return { car, body, wheels, lamp, mats: M, dispose() { car.removeFromParent(); car.traverse((m) => { if (!m.isMesh) return; m.geometry.dispose(); for (const t of Object.values(m.material)) if (t?.isTexture) t.dispose(); m.material.dispose(); }); }, paint: (hex) => { for (const n in M) if (n.startsWith('Paint')) { M[n].color.setHex(hex); if (M[n].map) { M[n].map = null; M[n].needsUpdate = true; } } },
@@ -44,6 +45,6 @@ export async function loadCar(bytes, k) {
       car.position.set(p.x, p.y, p.z); car.quaternion.setFromEuler(E.set(p.py, p.yaw, p.ry)); body.rotation.set(p.pitch, 0, p.roll); body.position.y = p.heave;
       wheels.forEach((w, i) => { const front = i < 2; if (front) w.rotation.y = p.steer; w.children[w.children.length - 1].rotation.x = (front ? p.spin : p.spinR) % 6.2832; w.position.y = w.userData.y + p.dent[i] + p.drop[i]; });
       if (rim) { rim.quaternion.copy(tilt); k.id === 'concept' ? rim.rotateY(p.steer * 5 - .262) : rim.rotateZ(-p.steer * 5); }     // the concept's column points at the driver, and its file has the wheel 15° off centre
-      if (M.Headlight) M.Headlight.emissiveIntensity = lights ? 14 : 0; if (M.Brakelight) M.Brakelight.emissiveIntensity = p.brake > .05 && !p.rev ? 9 : lights ? 1.6 : 0;
+      const rest = clear ? clear.lit(lights) : 1; if (M.Headlight) M.Headlight.emissiveIntensity = lights ? 14 * rest : 0; if (M.Brakelight) M.Brakelight.emissiveIntensity = p.brake > .05 && !p.rev ? 9 : lights ? 1.6 : 0;
     } };
 }

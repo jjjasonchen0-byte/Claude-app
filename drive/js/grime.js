@@ -33,9 +33,10 @@ const LAYER = /* glsl */`{
 const at = { map_fragment: LAYER, roughnessmap_fragment: 'roughnessFactor = mix(mix(roughnessFactor, mix(.93, .42, gRain), gDirt), .06, gWet);', metalnessmap_fragment: 'metalnessFactor *= 1. - gDirt;', normal_fragment_maps: 'if(vDent > .01){ vec3 fn = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))); normal = normalize(mix(normal, dot(fn, normal) < 0. ? -fn : fn, min(.85, vDent*7.))); } normal = normalize(normal + gBump);', clearcoat_normal_fragment_maps: '#ifdef USE_CLEARCOAT\nclearcoatNormal = normalize(mix(clearcoatNormal, normal, min(1., vDent*7.)) + gBump);\n#endif', emissivemap_fragment: 'totalEmissiveRadiance *= (1. - .8*gDirt)*(1. - smoothstep(.10, .16, vDent));', lights_physical_fragment: '#ifdef USE_CLEARCOAT\nmaterial.clearcoat *= 1. - gDirt;\n#endif' };
 const after = (src, k, code) => { const inc = `#include <${k}>`; if (!src.includes(inc)) throw new Error('grime: no ' + inc); return src.replace(inc, () => inc + '\n' + code); };
 export const DENTS = U.gDents;
-export function dirty(m) {
-  m.onBeforeCompile = (s) => { Object.assign(s.uniforms, CITY, U); s.vertexShader = after(after(CRUSHED + 'uniform vec4 gDents[6]; attribute float aGrime, aBody; varying vec3 vG, vGn; varying float vGm, vDent;\n' + s.vertexShader, 'begin_vertex', 'vG = position; vGm = aGrime; vDent = 0.; if(aBody > .5){ vec3 d = vec3(0.); for(int i = 0; i < 6; i++) d += crushed(position, gDents[i]); transformed += d; vDent = length(d); }'), 'beginnormal_vertex', 'vGn = normal;'); let f = after(s.fragmentShader, 'clipping_planes_pars_fragment', PARS); for (const k in at) f = after(f, k, at[k]); s.fragmentShader = f; };
-  m.customProgramCacheKey = () => 'grime'; m.needsUpdate = true;
+// more: { key, pars, at, uniforms } for a material that needs shader code of its own after the dirt
+export function dirty(m, more) {
+  m.onBeforeCompile = (s) => { Object.assign(s.uniforms, CITY, U, more?.uniforms); s.vertexShader = after(after(CRUSHED + 'uniform vec4 gDents[6]; attribute float aGrime, aBody; varying vec3 vG, vGn; varying float vGm, vDent;\n' + s.vertexShader, 'begin_vertex', 'vG = position; vGm = aGrime; vDent = 0.; if(aBody > .5){ vec3 d = vec3(0.); for(int i = 0; i < 6; i++) d += crushed(position, gDents[i]); transformed += d; vDent = length(d); }'), 'beginnormal_vertex', 'vGn = normal;'); let f = after(s.fragmentShader, 'clipping_planes_pars_fragment', PARS + (more?.pars || '')); for (const k in at) f = after(f, k, at[k] + '\n' + (more?.at[k] || '')); s.fragmentShader = f; };
+  m.customProgramCacheKey = () => 'grime' + (more?.key || ''); m.needsUpdate = true;
 }
 
 const N = 1600;
