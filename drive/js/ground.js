@@ -21,7 +21,7 @@ export const LOT = /* glsl */`
     if(rd > .02) L = 0; else if(rd > -.16) L = 5;
     else if(rd > inner && y.x + q.x*.5 > .66 && big > .5) L = 1;
     else {
-      float shy = rd > inner ? .45 : 1.;     // the verge is grass even where the lot behind it is not
+      float shy = rd > inner ? .75 : 1.;     // a verge is grass unless it is clearly paved
       if(y.y*shy + q.y*.4 > .5){ L = 0; lot = true; rd = 5.; } else if(y.x*shy + q.y*.4 > .6) L = 4; else { L = 3; sand = smoothstep(.45, .6, y.w + q.x); dry = smoothstep(.1, 1., y.z*shy + q.x*1.2); bare = smoothstep(.6, 1.5, y.z*shy + q.y*1.6); wild = smoothstep(.1, .2, y.x*y.z*(rd > inner ? .6 : 1.) + q.y*.15); dry *= 1. - wild; bare *= 1. - .6*wild; }
     }
 `;
@@ -142,7 +142,7 @@ ${LOT}  }
     if(dirt > .01){ vec3 t = gTint; photo(10., P/2.35); d = vec3(.13,.095,.06)*gTint; g *= t; gTint = vec3(1.); } else { g *= gTint; gTint = vec3(1.); }
     #endif
     #ifdef YARD
-    g = mix(g*vec3(.95,.86,1.25), vec3(dot(g, vec3(.5)))*vec3(1.44,1.32,.64), dry*.8 + .3*smoothstep(.45, .7, n1.g)); d = mix(d, vec3(.46,.37,.235)*(.75 + .5*n2.r), sand);      // summer-dry lawns; sand at the beaches
+    g = mix(g*vec3(.9,.79,1.8), vec3(dot(g, vec3(.5)))*vec3(1.22,1.08,.7), dry*.8 + .3*smoothstep(.45, .7, n1.g)); d = mix(d, vec3(.46,.37,.235)*(.75 + .5*n2.r), sand);      // summer-dry lawns; sand at the beaches
     g = mix(g, mix(vec3(.056,.042,.028)*(.45 + 1.1*b.b), g*vec3(.42,.5,.42), smoothstep(.38, .62, n1.r*.6 + n2.g*.4)), wild);      // the bush: fallen leaves and bark, with green coming up in between
     #endif
     alb = mix(g, d, dirt); bump = (a.rg - .5)*1.3*detail + (b.rg - .5)*.5; ao = mix(.6 + .5*h, 1., dirt)*(1. - .4*press); alb = mix(alb, mix(vec3(.030,.021,.013), vec3(.115,.080,.050), smoothstep(-.95, -.3, tr.r))*(.7 + .6*n2.r), press*.85); rough = .95 - .25*press; bump *= 1. - .8*press;
@@ -175,7 +175,7 @@ ${LOT}  }
   alb *= gTint; rough = clamp(rough*gRgh, .3, 1.); bump *= 1.5;
   #endif
   #ifdef AERIAL
-  if(gn.y > .5 && (L < 5 || L == 7)) { vec3 t = tone(W.xz, air.rgb); alb *= L == 3 ? t*mix(vec3(.93,.88,1.4), vec3(1.), soil) : t/(1. + max(t - 1., 0.)*.5); }      // the real colour of this very spot; Sydney's lawns are a duller green than the game's own
+  if(gn.y > .5 && (L < 5 || L == 7)) { vec3 t = tone(W.xz, air.rgb); alb *= L == 3 ? t*mix(vec3(.92,.86,1.8), vec3(1.), soil) : t/(1. + max(t - 1., 0.)*.5); }      // the real colour of this very spot; Sydney's lawns are a duller green than the game's own
   #endif
   if(L != 3){ float m = min(.94, tr.g*1.2); alb = mix(alb, vec3(.125,.088,.054)*(.65 + .7*n2.r), m); rough = mix(rough, .92, m); }     // mud off the tyres
   // rain: darker, glossy, puddles in the low spots, pressed off the road for a moment by every tyre

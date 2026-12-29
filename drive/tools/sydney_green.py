@@ -3,11 +3,12 @@
 Reads the aerial photos of the NSW Government (Spatial Services): 25 cm a pixel around the houses (hi/t), 1 m elsewhere (air); buildings from Overture Maps, streets from sydney_roads.py.
   python3 sydney_green.py <data folder> <work folder> learn             first: learns leaf, lawn, dry grass, paving and shade from the spots of green.json, marked by hand
   python3 sydney_green.py <data folder> <work folder> [i,j ...]         one file for each 512 m square in <data folder>/green: tree and bush in rows of x, z, radius (decimetres from its corner), cov: what covers each 4 m"""
-import functools, json, math, os, pickle, sys, time
+import functools, json, math, os, pickle, random, sys, time
 from multiprocessing import Pool
 import numpy as np, shapely
 from PIL import Image, ImageDraw
 from scipy import ndimage as nd
+from scipy.spatial import cKDTree
 import pyarrow.parquet as pq
 LON0, LAT0, KX, KY = 151.2093, -33.8688, 92534.0, 110924.0; NN = 2 ** 19; T, Q, M = 512, 2, 16; AREA = (-32256, -14336, 11264, 22528); N = (T + 2 * M) * Q
 fx = lambda x: (LON0 + x / KX + 180) / 360 * NN * 256; fz = lambda z: (1 - math.asinh(math.tan(math.radians(LAT0 - z / KY))) / math.pi) / 2 * NN * 256
@@ -53,13 +54,26 @@ def learn():
             x, z = c['at']; hi, have, wide = photo(x, z, 60); im = (hi if sharp else wide).astype(np.float32); s = 60 + 2 * M; mid = lines(x, z, 60, 4, 4 if sharp else 1); F = look(level(im, im[mid]), sharp); gz, gx = np.mgrid[:F.shape[0], :F.shape[1]]
             for k, kind in enumerate(KINDS):
                 for u, v, r in c.get(kind, ()): m = ((gx + .5) / q - M - u) ** 2 + ((gz + .5) / q - M - v) ** 2 <= max(r, .55 / q) ** 2; f = F[m]; X.append(f); y += [k] * len(f); who += [n] * len(f)
-        X, y, who = np.concatenate(X), np.array(y), np.array(who); mu, sd = X.mean(0), X.std(0) + 1e-6; X = (X - mu) / sd
+        X, y, who = np.concatenate(X), np.array(y), np.array(who); 
+        if not sharp: X, y, who = np.concatenate([X, *TAUGHT[:1]]), np.concatenate([y, *TAUGHT[1:]]), np.concatenate([who, np.full(len(TAUGHT[0]), 99)])
+        mu, sd = X.mean(0), X.std(0) + 1e-6; X = (X - mu) / sd
         def fit(m):      # as many of each kind, a little noise: the spots are few
-            r = np.random.default_rng(3); i = np.concatenate([r.choice(np.nonzero(m & (y == k))[0], 1500) for k in range(5) if (m & (y == k)).any()]); return MLPClassifier((20, 12), alpha=.6, max_iter=160, random_state=2).fit(X[i] + r.normal(0, .12, X[i].shape), y[i])
+            r = np.random.default_rng(3); i = np.concatenate([r.choice(np.nonzero(m & (y == k))[0], 1500 if sharp else 9000) for k in range(5) if (m & (y == k)).any()]); return MLPClassifier((20, 12), alpha=.6, max_iter=160, random_state=2).fit(X[i] + r.normal(0, .12, X[i].shape), y[i])
         hit = np.zeros((5, 5), int)
         for n in range(len(lab)): p = fit(who != n).predict(X[who == n]); np.add.at(hit, (y[who == n], p), 1)
         print('sharp' if sharp else '1 m', 'share right in a suburb not seen:', *(f'{k} {hit[i, i] / max(1, hit[i].sum()):.2f}' for i, k in enumerate(KINDS))); print(hit); net = fit(who >= 0); out.update({f'm{sharp}': mu, f's{sharp}': sd, **{f'w{sharp}{i}': w for i, w in enumerate(net.coefs_)}, **{f'b{sharp}{i}': w for i, w in enumerate(net.intercepts_)}})
+        if not sharp: break
+        np.savez(NET, **{k: v.astype(np.float32) for k, v in out.items()})      # the reader of the sharp photo is ready: it teaches the one of the 1 m photo, which has to know parks and fields
+        with Pool(3) as p: got = [q for q in p.imap_unordered(lesson, random.Random(4).sample([(i, j) for i in range(AREA[0] // T, AREA[2] // T) for j in range(AREA[1] // T, AREA[3] // T)], 900), chunksize=4) if q]
+        TAUGHT[:] = [np.concatenate(v) for v in zip(*got)]; print('squares that teach', len(got), 'of each kind', np.bincount(TAUGHT[1]))
     np.savez(NET, **{k: v.astype(np.float32) for k, v in out.items()})
+
+TAUGHT = []
+def lesson(k):      # up to 60 metres of each kind from a square of which the sharp photo shows a good part
+    X0, Z0 = k[0] * T, k[1] * T; n = [os.path.exists(f'{SRC}/hi/t/{i}_{j}.jpg') for i in range(int(fx(X0) // 256), int(fx(X0 + T) // 256) + 1) for j in range(int(fz(Z0) // 256), int(fz(Z0 + T) // 256) + 1)]
+    if not .15 < np.mean(n) < .85: return
+    sharp, have, wide = photo(X0, Z0); a, w = sharp.astype(np.float32), wide.astype(np.float32); y = leaves(level(a, a[lines(X0, Z0, T, 4, 4)]), 1, np.load(NET)); same = nd.maximum_filter(y, 3) == nd.minimum_filter(y, 3); y = y[::2, ::2]; ok = (same & nd.binary_erosion(have, iterations=8))[::2, ::2] & (wide.max(2) > 8)
+    F = look(level(w, w[lines(X0, Z0, T, 4, 1)]), 0); r = np.random.default_rng(k[0] * 999 + k[1] + 10 ** 6); at = np.concatenate([r.permutation(np.nonzero((ok & (y == v)).ravel())[0])[:60] for v in range(5)]); return F.reshape(-1, F.shape[-1])[at], y.ravel()[at].astype(int)
 
 def leaves(a, sharp, net):      # the likeliest kind of every pixel, smoothed a little
     f = look(a, sharp); h = (f.reshape(-1, f.shape[-1]) - net[f'm{sharp}']) / net[f's{sharp}']
@@ -74,12 +88,16 @@ def smooth(h):
 def lines(X0, Z0, size, width, q):      # the middle of the streets, in the pixels of a photo
     n = (size + 2 * M) * q; g = Image.new('L', (n, n)); d = ImageDraw.Draw(g); [d.line([tuple(v) for v in (E[i][10][:, :2] - [X0 - M, Z0 - M]) * q], fill=1, width=width * q) for i in ET.query(shapely.box(X0 - M, Z0 - M, X0 + size + M, Z0 + size + M)) if not E[i][5]]; return np.asarray(g) > 0
 
-def crowns(c, q):
-    """one disc for each crown, the biggest first: what a bigger one covers for the most part is not another tree -> x, z, r in pixels, and what no disc covers"""
+def crowns(c, q, light=None):
+    """one disc for each crown, the biggest first: what a bigger one covers for the most part is not another tree. In a closed wood, where there is no outline, every crown is a bright spot in the photo (light) -> x, z, r in pixels, and what no disc covers"""
     c = nd.binary_opening(c, disk(.8 * q)); hole, n = nd.label(~c); size = np.bincount(hole.ravel()); c = c | (size[hole] < 5 * q * q) & (hole > 0); d = nd.gaussian_filter(nd.distance_transform_edt(c).astype(np.float32), .55 * q)
-    top = (nd.maximum_filter(d, int(2 * q) | 1) == d) & (d > 1.05 * q); zs, xs = np.nonzero(top); R = np.minimum(d[zs, xs] * 1.2 + .35 * q, 9 * q); o = np.argsort(-R); free = c.copy(); out = []; H = c.shape[0]
+    top = (nd.maximum_filter(d, int(2 * q) | 1) == d) & (d > 1.05 * q); zs, xs = np.nonzero(top); R = np.minimum(d[zs, xs] * 1.2 + .35 * q, 9 * q); o = np.argsort(-R); free = c.copy(); out = []; H, W = c.shape
+    at, n = nd.label(d > 5 * q); wood = (np.bincount(at.ravel()) > 260 * q * q)[at] & (at > 0)      # one great fig is not a wood
+    if light is not None and wood.any():
+        b = nd.gaussian_filter(light.astype(np.float32), 1.1 * q); zz, xx = np.nonzero((nd.maximum_filter(b, int(5.5 * q) | 1) == b) & (d > 2.4 * q) & (nd.maximum_filter(wood, 10 * q))); n = len(zz)
+        if n > 2: g = cKDTree(np.column_stack([xx, zz])).query(np.column_stack([xx, zz]), 4)[0][:, 1:].mean(1); o = np.concatenate([np.arange(n) + len(xs), o]); R = np.where(wood[zs, xs], np.minimum(R, 6 * q), R); xs, zs, R = np.concatenate([xs, xx]), np.concatenate([zs, zz]), np.concatenate([R, np.clip(g * .56, 2 * q, 6 * q)])
     for i in o:
-        x, z, r = xs[i], zs[i], R[i]; k = int(r) + 1; a0, a1, b0, b1 = max(0, z - k), min(H, z + k + 1), max(0, x - k), min(H, x + k + 1); g = (np.arange(a0, a1)[:, None] - z) ** 2 + (np.arange(b0, b1) - x) ** 2 <= r * r
+        x, z, r = xs[i], zs[i], R[i]; k = int(r) + 1; a0, a1, b0, b1 = max(0, z - k), min(H, z + k + 1), max(0, x - k), min(W, x + k + 1); g = (np.arange(a0, a1)[:, None] - z) ** 2 + (np.arange(b0, b1) - x) ** 2 <= r * r
         if free[a0:a1, b0:b1][g].sum() < .58 * g.sum(): continue
         out.append((x, z, r)); free[a0:a1, b0:b1][g] = False
     rim = Image.new('L', c.shape[::-1]); d = ImageDraw.Draw(rim); [d.ellipse((x - v, z - v, x + v, z + v), fill=1) for x, z, r in out for v in [r * 1.28 + .9 * q]]; return np.array(out, float).reshape(-1, 3), free & (np.asarray(rim) == 0)      # the ragged rim of a crown is no hedge
@@ -98,7 +116,9 @@ def square(k):
     built = np.asarray(g) > 0; kind = np.full((N, N), 3, np.uint8)
     if not have.all(): w = wide.astype(np.float32); kind = leaves(level(w, w[lines(X0, Z0, T, 4, 1)]), 0, net).repeat(2, 0).repeat(2, 1)
     if have.any(): a = sharp.astype(np.float32); kind = np.where(have, leaves(level(a, a[lines(X0, Z0, T, 4, 4)]), 1, net), kind)
-    seen = have | (wide.max(2) > 8).repeat(2, 0).repeat(2, 1); crown, lawn, bare, shade = (kind == i for i in (0, 1, 2, 4)); wall = nd.binary_erosion(built, iterations=2); crown &= ~wall & seen; tree, rest = crowns(crown, Q); low = tree[:, 2] < 1.7 * Q; small, tree = tree[low], tree[~low]; rest &= ~road & ~built
+    seen = have | (wide.max(2) > 8).repeat(2, 0).repeat(2, 1); crown, lawn, bare, shade = (kind == i for i in (0, 1, 2, 4)); wall = nd.binary_erosion(built, iterations=2)
+    deep = shade & seen & ~road & (nd.distance_transform_edt(~built) > 10 * Q) & (box((crown | shade).astype(np.float32), 13 * Q) > .72) & (box(crown.astype(np.float32), 41 * Q) > .1); crown |= deep; shade &= ~deep      # no house throws this shadow: it is the dark of a wood
+    crown &= ~wall & seen; tree, rest = crowns(crown, Q, np.where(have, half(sharp.sum(2, dtype=np.float32)), wide.sum(2, dtype=np.float32).repeat(2, 0).repeat(2, 1))); low = tree[:, 2] < 1.7 * Q; small, tree = tree[low], tree[~low]; rest &= ~road & ~built
     # small round ones and what is left over: single bushes and hedges, one plant for each 1.4 m
     e = nd.distance_transform_edt(rest) + np.random.default_rng((k[0] + 99) * 1000 + k[1] + 99).random(rest.shape) * .3; zs, xs = np.nonzero((nd.maximum_filter(e, 3) == e) & (e > 1.3)); r = np.minimum(e[zs, xs] / Q * 1.1 + .15, 1.5); o = np.argsort(-r); taken = np.zeros((N // 3 + 2, N // 3 + 2), bool); bush = []
     for i in o:

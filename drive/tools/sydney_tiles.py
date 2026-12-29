@@ -4,7 +4,7 @@
   each roof, what covers the ground and where the trees stand. Only those facts are kept, no part of any picture.
   A file: 'SYD1', length of the JSON, JSON {names, len: [bytes of each tile]}, the tiles (deflate-raw). A tile: the columns of SPEC, each as zigzag varints of the steps between rows.
 """
-import sys, json, pickle, time, math, zlib, struct, os
+import gc, sys, json, pickle, time, math, zlib, struct, os
 from multiprocessing import Pool
 import numpy as np, shapely, pyarrow.parquet as pq
 from shapely.ops import substring
@@ -13,10 +13,11 @@ from scipy.spatial import cKDTree
 from PIL import Image, ImageDraw
 import mapbox_earcut as earcut
 SRC, WORK, OUT = sys.argv[1:4]; sys.argv[1:3] = [SRC, WORK]
+import sydney_stations
 from sydney_roads import hgt, KX, KY, LON0, LAT0, AREA, CORE, H as DEMF, DEM, log
 T, B = 512, 4096
 ROOF = np.array([[45, 47, 52], [66, 66, 68], [80, 79, 78], [92, 91, 91], [104, 104, 105], [120, 120, 121], [143, 141, 140], [167, 165, 163], [191, 190, 189], [232, 234, 236], [104, 85, 80], [118, 97, 92], [133, 110, 103], [150, 126, 116], [172, 108, 82], [98, 116, 104]], float)
-SPEC = dict(edge='k F B v name br wl wr pk sig n id pl pr'.split(), pt='x z y'.split(), house='x z yaw w d kind roof front'.split(), fact='colour drive number street line left right'.split(), sun='house u v w d'.split(), pool='x z yaw w d'.split(), fen='x z dx dz'.split(), stub='x z yaw len w'.split(), block='h style roof n id'.split(), bpt='x z'.split(), tri=['i'], tree='x z kind r'.split(), shop='x z yaw w name kind'.split(), rail='n br'.split(), rpt='x z y'.split(), stop='x z kind'.split(), path='kind n'.split(), ppt='x z'.split())
+SPEC = dict(edge='k F B v name br wl wr pk sig n id pl pr'.split(), pt='x z y'.split(), house='x z yaw w d kind roof front'.split(), fact='colour drive number street line left right'.split(), sun='house u v w d'.split(), pool='x z yaw w d'.split(), fen='x z dx dz'.split(), stub='x z yaw len w'.split(), block='h style roof n id up'.split(), bpt='x z'.split(), tri=['i'], tree='x z r'.split(), bush='x z r'.split(), shop='x z yaw w name kind'.split(), rail='n br'.split(), rpt='x z y'.split(), stop='x z kind'.split(), path='kind n'.split(), ppt='x z'.split(), plat='kind n tri'.split(), plpt='x z y e'.split(), pltri=['i'], post='x z y h yaw w'.split(), foot='kind n'.split(), ftpt='x z y'.split(), sign='x z y yaw name'.split(), glow='x z'.split(), gant='x z y yaw w'.split())
 GRASS, PAVED, DRY, LITTER, SAND, WATER, TAR, TURF, BALLAST = range(9)
 def local(g): return shapely.transform(g, lambda c: np.column_stack([(c[:, 0] - LON0) * KX, (LAT0 - c[:, 1]) * KY]))
 def table(f, cols, **k): t = pq.read_table(f'{SRC}/ov/{f}.parquet', columns=cols + ['geometry'], **k); return t, local(shapely.from_wkb(t['geometry'].to_numpy(zero_copy_only=False)))
@@ -37,8 +38,57 @@ SHOPS = {'restaurant': 0, 'casual_eatery': 0, 'fast_food_restaurant': 0, 'cafe':
 HOUSE = {'house', 'detached', 'bungalow', 'semidetached_house', 'terrace', 'farm', 'cabin', 'static_caravan', 'dwelling_house'}
 SMALL = {'garage', 'garages', 'shed', 'carport', 'outbuilding', 'hut', 'boathouse', 'greenhouse'}
 
+def reserve(E, lots):
+    """how far it is from the middle of each street to the surveyed front of the blocks on its left and right, and to the middle of the next carriageway beside it: medians along the street, nan: open"""
+    f = f'{SRC}/hi/reserve.npy'
+    if os.path.exists(f) and len(o := np.load(f)) == len(E): return o
+    A, N, I = [], [], []
+    for i, e in enumerate(E):
+        q = shapely.LineString(e[10][:, :2]); L = q.length; m = min(9, max(3, int(L / 18))); t = np.linspace(min(9, L * .25), max(L - 9, L * .75), m); a, b = (shapely.get_coordinates(q.interpolate(np.clip(t + d, 0, L))) for d in (-.5, .5)); n = b - a; n = np.column_stack([-n[:, 1], n[:, 0]]) / np.maximum(np.hypot(*n.T), .01)[:, None]
+        for s in (-1, 1): A.append((a + b) / 2); N.append(n * s); I.append(np.full(m, i * 2 + (s > 0)))
+    A, N, I = map(np.concatenate, (A, N, I)); D = np.full((2, len(A)), np.nan); ray = shapely.linestrings(np.stack([A + N * .6, A + N * 24], 1))
+    for w, g in enumerate((np.array([shapely.LinearRing(r) for r in lots], object), np.array([shapely.LineString(e[10][:, :2]) for e in E], object))):
+        a, b = shapely.STRtree(g).query(ray, predicate='intersects')
+        if w: ok = (b != I[a] // 2) & np.array([E[j][5] == E[i][5] for i, j in zip(I[a] // 2, b)]); a, b = a[ok], b[ok]; q = shapely.line_locate_point(g[b], shapely.points(A[a])); d = shapely.get_coordinates(shapely.line_interpolate_point(g[b], q + .5)) - shapely.get_coordinates(shapely.line_interpolate_point(g[b], q - .5)); ok = abs((d * N[a]).sum(1)) < .35 * np.hypot(*d.T); a, b = a[ok], b[ok]      # one that runs the same way
+        np.fmin.at(D[w], a, shapely.distance(shapely.points(A[a]), shapely.intersection(ray[a], g[b])))
+    o = np.full((len(E) * 2, 2), np.nan); st = np.r_[0, np.nonzero(np.diff(I))[0] + 1, len(I)]
+    for a, b in zip(st, st[1:]):
+        for w in (0, 1):
+            v = D[w, a:b]; v = v[~np.isnan(v)]
+            if len(v) > (b - a) * .45: o[I[a], w] = np.median(v)
+    o = o.reshape(len(E), 2, 2); np.save(f, o); return o
+
+def widths(E, S, lots):
+    """half widths of every street, kerb to middle line, left and right. First what the photo shows (S), where that fits between the blocks; else what streets of its kind have between fronts that far apart; and like the rest of the same street"""
+    R = reserve(E, lots); n = len(E); k = np.array([e[0] for e in E]); br = np.array([bool(e[5]) for e in E]); lanes = np.array([max(1, e[1] if e[2] else e[1] / 2) for e in E], float); rule = np.array([e[6:8] for e in E], float); rule[(k == 2) | (k == 3)] -= np.where(k[(k == 2) | (k == 3)] == 2, 1.25, .5)[:, None]
+    lane = np.array([3.3, 3.3, 3.2, 3.2, 3.1, 3.1, 3.1, 3.1, 3, 3, 2.7, 2.7, 2.2] + [2.2] * 9); least = np.maximum(lanes * lane[np.minimum(k, 12)] * .97, np.where(k > 11, 1.7, 2.5)); seen = np.array([[np.nan if v is None else v for v in S.get(i, (None,) * 4)[:2]] for i in range(n)], float); front, beside = R[..., 0], R[..., 1]
+    room = np.where(front < 5, front - .3, front - 1.5); bad = (seen > room + .3) | (seen > 11.4) & ~(front > 14); seen[bad] = np.nan; one = np.isnan(seen); seen = np.where(one & ~one[:, ::-1] & ~np.isnan(front) & (abs(front - front[:, ::-1]) < 1), seen[:, ::-1], seen)      # one kerb seen, blocks as far away on both sides
+    # the same street further along: a stretch much wider than the rest is a wrong reading
+    by = {}
+    for i, e in enumerate(E):
+        if e[4] and not e[5]: by.setdefault((e[4], e[0], e[1], e[2]), []).append(i)
+    mid = np.array([e[10][len(e[10]) // 2, :2] for e in E]); like = np.full((n, 2), np.nan); odd = 0
+    for g in by.values():
+        g = np.array(g); v = seen[g]; ok = ~np.isnan(v).all(1)
+        if ok.sum() < 2: continue
+        h, w = g[ok], np.nanmean(v[ok], 1); t = cKDTree(mid[h])
+        for i in g:
+            q = t.query_ball_point(mid[i], 450)
+            if len(q) > 1: like[i] = np.median(w[q])
+    off = seen > like + 1.9; odd = int(off.sum()); seen[off] = np.nan
+    # what streets of a kind have between fronts so far apart
+    typical = np.full((n, 2), np.nan); x = np.arange(4, 20, .5)
+    for c in range(13):
+        m = (k == c) & ~br; ok = m[:, None] & ~np.isnan(seen) & ~np.isnan(front) & np.isnan(beside)
+        if ok.sum() < 60: continue
+        a, b = front[ok], seen[ok]; y = np.array([np.median(b[abs(a - v) < .8]) if (abs(a - v) < .8).sum() > 12 else np.nan for v in x]); g = ~np.isnan(y); m2 = m[:, None] & ~np.isnan(front); typical[m2] = np.interp(front[m2], x[g], np.maximum.accumulate(y[g]))
+    # nothing known at all: the rule for its kind, corrected by how far that is off where the kerb is seen
+    fix = np.array([np.nanmedian((rule - seen)[(k == c) & ~br]) if (~np.isnan(seen[(k == c) & ~br])).sum() > 60 else 0 for c in range(22)]); w = np.where(np.isnan(seen), np.where(np.isnan(like), np.where(np.isnan(typical), rule - np.clip(fix, 0, 1.5)[np.minimum(k, 21)][:, None], typical), like), seen)
+    w = np.minimum(np.maximum(w, least[:, None]), np.where(np.isnan(front), 12, np.maximum(room, 1.6))); near = ~np.isnan(beside) & ~br[:, None]; w[near] = np.minimum(w[near], np.maximum(beside[near] * .5 - .1, np.minimum(least[:, None].repeat(2, 1)[near], beside[near] * .62)))      # two carriageways share what lies between them
+    log('street widths: seen', int((~np.isnan(seen)).sum()), 'sides, wrong readings dropped', int(bad.sum()), odd, 'narrower than before by over 1 m', int(((np.array([e[6:8] for e in E]) - w) > 1).any(1).sum())); return w
+
 def load():
-    global E, NAMES, EB, ET, BD, BT, BA, LU, LG, LA, WG, WA, PL, PG, RAIL, DIG, LIFT, STOP, TIDE
+    global E, NAMES, EB, ET, BD, BT, BA, LU, LG, LA, WG, WA, PL, PG, RAIL, DIG, LIFT, STOP, TIDE, STN, PLT, FTT, WIRED
     E, NAMES = pickle.load(open(f'{WORK}/roads.pkl', 'rb')); EL = [shapely.LineString(e[10][:, :2]) for e in E]; ET = shapely.STRtree(EL); EB = EL
     t, BT = table('building', ['class', 'subtype', 'height', 'num_floors', 'roof_shape']); BD = {k: np.array(t[k].to_pylist(), object) for k in ('class', 'subtype', 'height', 'num_floors', 'roof_shape')}; BA = shapely.STRtree(BT)
     LU, LG = [], []
@@ -52,13 +102,13 @@ def load():
         if p.area > 2000: d.polygon([tuple(c) for c in (shapely.get_coordinates(p.exterior) - AREA[:2]) / 16], fill=1); [d.polygon([tuple(c) for c in (shapely.get_coordinates(r) - AREA[:2]) / 16], fill=0) for r in p.interiors]
     dem = np.nan_to_num(hgt(*np.meshgrid(AREA[0] + 8. + np.arange(w) * 16, AREA[1] + 8. + np.arange(h) * 16))); l, n = nd.label(np.asarray(im) > 0, np.ones((3, 3))); T = (nd.minimum(dem, l, np.arange(n + 1)) < 1)[l] & (l > 0); TIDE = T & (nd.minimum_filter(np.where(T, dem, 99), 75) < 1.2); log('tidal', int(TIDE.sum() * 256 / 1e4), 'ha')
     t, PG = table('place', ['names', 'basic_category', 'confidence']); PL = list(zip([(n or {}).get('primary') for n in t['names'].to_pylist()], t['basic_category'].to_pylist(), t['confidence'].to_pylist()))
-    t, g = table('segment', ['class', 'road_flags', 'level_rules', 'rail_flags'], filters=[('subtype', '=', 'rail')]) if 0 else table('segment', ['class', 'level_rules', 'rail_flags'], filters=[('subtype', '=', 'rail')]); RAIL = []
+    t, g = table('segment', ['class', 'road_flags', 'level_rules', 'rail_flags'], filters=[('subtype', '=', 'rail')]) if 0 else table('segment', ['class', 'level_rules', 'rail_flags'], filters=[('subtype', '=', 'rail')]); RAIL, WIRED = [], []
     for c, f, q in zip(t['class'].to_pylist(), t['rail_flags'].to_pylist(), g):      # one line can be 10 km long, with bridges and tunnels in it
         if c not in ('standard_gauge', 'light_rail') or q.geom_type != 'LineString': continue
         at = sorted({0., 1., *(b for r in f or [] for b in r['between'] or [])})
         for a, b in zip(at, at[1:]):
             have = {v for r in f or [] if not r['between'] or r['between'][0] <= (a + b) / 2 <= r['between'][1] for v in r['values']}
-            if 'is_tunnel' not in have and (b - a) * q.length > 3: RAIL.append((substring(q, a, b, normalized=True), int('is_bridge' in have)))
+            if 'is_tunnel' not in have and (b - a) * q.length > 3: RAIL.append((substring(q, a, b, normalized=True), int('is_bridge' in have))); WIRED.append(c == 'standard_gauge' and 'is_passenger' in have and not have & {'is_disused', 'is_abandoned'})
     # where a street crosses the line on a bridge, or the line a street: x, z and the height of the street. The terrain model is too coarse to show cuttings and banks
     def cross(rail, road):
         out = []; a, b = shapely.STRtree([EL[i] for i in road]).query(rail, predicate='intersects')
@@ -67,11 +117,13 @@ def load():
         return np.array(out)
     DIG = cross([g_ for g_, br in RAIL if not br], [i for i, e in enumerate(E) if e[5]]); LIFT = cross([g_ for g_, br in RAIL if br], [i for i, e in enumerate(E) if not e[5]])
     t, g = table('infrastructure', ['class', 'source_tags'], filters=[('class', '=', 'bus_stop')]); g2 = shapely.get_coordinates(g[shapely.get_type_id(g) == 0]); STOP = [(*p, 1 if dict(s or []).get('shelter') == 'yes' else 0) for p, s in zip(g2, [s for s, q in zip(t['source_tags'].to_pylist(), g) if shapely.get_type_id(q) == 0])]
+    STN = sydney_stations.read(table, RAIL, WIRED, lambda i, c: level(*RAIL[i], c), lambda c: hgt(c[:, 0], c[:, 1]), BD, BT, BA, lambda p: any(E[i][0] < 13 and shapely.distance(EL[i], p) < max(E[i][6:8]) + .6 for i in ET.query(p, predicate='dwithin', distance=14)), DIG); PLT = shapely.STRtree([p for p, *_ in STN['plat']]); FTT = shapely.STRtree([p for p, _ in STN['foot']]); log('stations:', {k: len(v) for k, v in STN.items() if k not in ('L', 'RT')})
     # what sydney_lots.py found, and the footpaths and park paths of the map
     global H, POOL, POOLT, LG_, WAY, WAYT; H, POOL, S = pickle.load(open(f'{SRC}/hi/facts.pkl', 'rb')) if os.path.exists(f'{SRC}/hi/facts.pkl') else ({}, [], {}); LG_ = [r for _, r in pickle.load(open(f'{SRC}/hi/lots.pkl', 'rb')) if len(r) > 3] if H else []; POOLT = shapely.STRtree([shapely.Point(p[:2]) for p in POOL]) if POOL else None; seen = 0
+    WIDE = widths(E, S, LG_)
     for i, e in enumerate(E):
-        k, F_, B_, v, ni, br, wl, wr, pk = e[:9]; l, r, pl, pr = S.get(i, (None,) * 4); rnd = np.random.default_rng(i); new = [min(w or o, 12) if not br else o for w, o in ((l or r and r * wl / wr, wl), (r or l and l * wr / wl, wr))]; seen += l is not None
-        if k in (9, 10, 11) and (l or r) and not br: lane = 3.1 if k > 9 else 3.2; used = (F_ * lane, B_ * lane) if B_ else (F_ * lane / 2,) * 2; pk = sum(int(w - u > 1.75 and (pk >> s & 1 or rnd.random() < .7)) << s for s, (w, u) in enumerate(zip(new, used)))
+        k, F_, B_, v, ni, br, wl, wr, pk = e[:9]; l, r, pl, pr = S.get(i, (None,) * 4); rnd = np.random.default_rng(i); new = list(WIDE[i]) if not br else [wl, wr]; seen += l is not None
+        if k in (9, 10, 11) and not br: lane = 3.1 if k > 9 else 3.2; used = (F_ * lane, B_ * lane) if B_ else (F_ * lane / 2,) * 2; pk = sum(int(w - u > 1.75 and (pk >> s & 1 or rnd.random() < .7)) << s for s, (w, u) in enumerate(zip(new, used)))
         # nothing to be seen under trees: the kind of footpath such streets have
         paths = [0 if p == (0, 0) or k < 4 or br else 1 + min(31, round(p[0] * 4)) + (max(4, min(12, round(p[1] * 4))) << 5) if p else (1 + 3 + (7 << 5) if k < 9 else 1 + 7 + (5 << 5) if k < 12 and rnd.random() < .7 else 0) for p in (pl, pr)]; E[i] = (*e[:6], *new, pk, *e[9:11], *paths, wl - new[0], wr - new[1])
     kc = {'footway': 0, 'path': 1, 'cycleway': 2, 'pedestrian': 3, 'steps': 4}; t, g = table('segment', ['class', 'subclass', 'road_flags'], filters=[('class', 'in', list(kc))]); WAY = []; W2 = {}
@@ -80,6 +132,12 @@ def load():
         p = shapely.get_coordinates(q.interpolate(np.linspace(0, q.length, max(3, int(q.length / 4))))); near = sum(ET.query_nearest(shapely.Point(a), max_distance=11, all_matches=False).size > 0 for a in p)
         if near < .6 * len(p): WAY.append((kc[c], q.simplify(.25)))      # one that runs along a street is its footpath, and drawn with it
     WAYT = shapely.STRtree([q for _, q in WAY]); log('read', len(H), 'houses known', seen, 'kerbs seen', len(WAY), 'paths')
+
+def level(g_, br, c2):
+    """the height of a railway line at points on it: that of the land, or straight from bank to bank; under the bridges that cross it, over the streets that pass below"""
+    away = lambda c2, p: np.maximum(0, np.hypot(c2[:, :1] - p[:, 0], c2[:, 1:2] - p[:, 1]) - 12); dig = lambda c2, y: np.minimum(np.maximum(y, (LIFT[:, 2] + 5.2 - away(c2, LIFT) * .04).max(1)), (DIG[:, 2] - 5.4 + away(c2, DIG) * .06).min(1))
+    if not br: return dig(c2, nd.gaussian_filter1d(hgt(c2[:, 0], c2[:, 1]).astype(float), 1, mode='nearest'))
+    ends = shapely.get_coordinates(g_)[[0, -1]]; return dig(c2, np.interp([shapely.line_locate_point(g_, shapely.Point(p)) for p in c2], [0, g_.length], dig(ends, hgt(ends[:, 0], ends[:, 1]))))
 
 def rects(p):
     """A house as one to three boxes that share a direction: (cx, cz, yaw, w, d), the biggest first."""
@@ -148,6 +206,7 @@ def block(b):
     road, mid = arr(road) > 0, arr(mid) > 0
     bidx = BA.query(box.buffer(30), predicate='intersects'); bp = pic(); d = ImageDraw.Draw(bp)
     for i in bidx: fill(d, BT[i], 1)
+    for i in PLT.query(box): fill(d, shapely.force_2d(STN['plat'][i][0]), 1)
     built = arr(bp) > 0; wm = pic(); d = ImageDraw.Draw(wm); wi = WA.query(box, predicate='intersects')
     for i in wi: fill(d, WG[i], 1)
     sea = arr(wm) > 0; lu = pic(); d = ImageDraw.Draw(lu); K = {'pitch': 1, 'track': 1, 'playground': 2, 'parking': 3, 'golf_course': 4, 'fairway': 4, 'green': 1, 'tee': 1, 'bunker': 5, 'beach': 5, 'sand': 5, 'railway': 6, 'industrial': 7, 'commercial': 8, 'retail': 9, 'school': 10, 'cemetery': 11, 'wood': 12, 'forest': 12, 'scrub': 12, 'park': 13, 'grass': 13, 'garden': 13, 'recreation_ground': 13, 'residential': 14, 'college': 10, 'university': 10, 'hospital': 10, 'nature_reserve': 13, 'meadow': 13}; order = [14, 7, 8, 9, 10, 11, 13, 4, 12, 6, 3, 5, 2, 1]; by = {}
@@ -167,23 +226,22 @@ def block(b):
     free = ~(road | built) & seen; leaf = lambda sg, sY, rough: (sg > 7) & (sY < 84) & (rough > 4.5) | (sg > 3) & (sY < 50) & (rough > 5); leafy = leaf(sg, sY, rough); m = im.astype(np.float32); v = m.mean(2); u = nd.uniform_filter(v, 5); leafy |= leaf(nd.uniform_filter(2 * m[..., 1] - m[..., 0] - m[..., 2], 3), u, nd.uniform_filter(abs(v - u), 5)); del m, v, u; leafy &= ~built & seen & ~sea; lawn = (sg > 9) & ~leafy; dry = (rb > 13) & ~leafy & ~lawn
     cov8 = lambda m: m.reshape(512, 8, 512, 8).mean((1, 3)); w = cov8(free.astype(np.float32)) + 1e-4; fr = lambda m: nd.uniform_filter(cov8((m & free).astype(np.float32)), 1) / w; fl, fg, fd = fr(leafy), fr(lawn), fr(dry); shade = fr((Y < 52) & ~leafy)
     deep = nd.uniform_filter(fl, 9) > .8; cov = np.where((fl > .72) & deep, LITTER, np.where(fg + fl * .8 > .36, GRASS, np.where(fd > .5, DRY, PAVED))); thin = w < .12; z8 = zone[4::8, 4::8]; cov[thin] = np.where(np.isin(z8[thin], (7, 8, 9)), PAVED, GRASS); cov[(shade > .6) & (cov == PAVED) & ~np.isin(z8, (7, 8, 9))] = GRASS; cov = np.where(nd.uniform_filter((cov == PAVED).astype(np.float32), 3) < .2, np.where(cov == PAVED, GRASS, cov), cov)
-    un = ~seen[4::8, 4::8]; cov[un] = GRASS
-    u = lu[4::8, 4::8].copy(); wood, _ = nd.label(u == 12); size = np.bincount(wood.ravel()); size[np.unique(np.r_[wood[0], wood[-1], wood[:, 0], wood[:, -1]])] = 1 << 20; u[(wood > 0) & (size[wood] < 470)] = 13      # a wood under 3 hectares is a clump of trees in a park
+    un = ~seen[4::8, 4::8]; cov[un] = GRASS; cov, z8, cov8 = cov.repeat(2, 0).repeat(2, 1), zone[2::4, 2::4], lambda m: m.reshape(1024, 4, 1024, 4).mean((1, 3))
+    # what tools/sydney_green.py read there, to 4 m: every crown, bush and hedge, and the lawns between them. What lies in shade or under a roof is like the nearest that can be seen
+    g4 = np.zeros((1024, 1024), np.uint8); tree, bush = [np.zeros((0, 3))], [np.zeros((0, 3))]
+    for j in range(8):
+        for i in range(8):
+            if os.path.exists(p := f'{SRC}/green/{X0 // T + i}_{Z0 // T + j}.npz'): w = np.load(p); g4[j * 128:j * 128 + 128, i * 128:i * 128 + 128] = w['cov']; tree.append(w['tree'] / 10 + [i * T, j * T, 0]); bush.append(w['bush'] / 10 + [i * T, j * T, 0])
+    off, (a, c) = nd.distance_transform_edt((g4 == 0) | (g4 > 3), return_indices=True); u = lu[2::4, 2::4]; hard = g4[a, c] == 3; hard &= (u != 4) & (u != 13) | nd.binary_opening(hard, np.ones((3, 3))); k = (off < 4) & (cov != WATER); cov[k] = np.where(hard, PAVED, np.where(g4[a, c] == 2, DRY, GRASS))[k]; tree, bush = np.concatenate(tree), np.concatenate(bush)
+    u = u.copy(); wood, _ = nd.label(u == 12); size = np.bincount(wood.ravel()); size[np.unique(np.r_[wood[0], wood[-1], wood[:, 0], wood[:, -1]])] = 1 << 20; u[(wood > 0) & (size[wood] < 1900)] = 13      # a wood under 3 hectares is a clump of trees in a park
     cov[(cov == LITTER) & ~np.isin(u, (0, 12))] = GRASS      # parks, gardens and churchyards are mown under their trees; only bushland has a floor of leaves
     for k, v in ((1, TURF), (3, TAR), (5, SAND), (6, BALLAST)): cov[u == k] = v
-    cov[(u == 4) & (cov == PAVED)] = GRASS; cov[(u == 12) & (cov != SAND)] = LITTER; seaf = cov8(sea.astype(np.float32)); cov[seaf > .5] = WATER
+    cov[(u == 12) & (cov != SAND)] = LITTER; seaf = cov8(sea.astype(np.float32)); cov[seaf > .5] = WATER
     rl = pic(); d = ImageDraw.Draw(rl); [d.line([tuple(v) for v in shapely.get_coordinates(g_) - [X0, Z0]], fill=1, width=7) for g_, br in RAIL if not br and g_.intersects(box)]; rl = arr(rl) > 0; cov[(cov8(rl.astype(np.float32)) > .3) & (cov != WATER)] = BALLAST
-    # --- trees: one for each crown, the wide ones first
-    def crowns(c):
-        r = np.minimum(nd.distance_transform_edt(c), 7.5); r += nd.uniform_filter(rng.random(r.shape).astype(np.float32), 3) * .2; zs, xs = np.nonzero((nd.maximum_filter(r, 5) == r) & (r > 1.7)); R = r[zs, xs]; o = np.argsort(-R); xs, zs, R = xs[o], zs[o], R[o]; keep = np.ones(len(xs), bool)
-        if len(xs):
-            q = np.column_stack([xs, zs])
-            for i, near in enumerate(cKDTree(q).query_ball_point(q, np.maximum(3.2, R * 1.05))):
-                if keep[i]: near = np.array(near); keep[near[near > i]] = False
-        return xs[keep], zs[keep], R[keep]
-    c = leafy & ~rl; xs, zs, R = crowns(c); left = Image.fromarray((c & (lu != 12)).astype(np.uint8)); d = ImageDraw.Draw(left); [d.ellipse((x - r, z - r, x + r, z + r), fill=0) for x, z, r in zip(xs, zs, R)]; more = crowns(arr(left) > 0); xs, zs, R = (np.concatenate(v) for v in zip((xs, zs, R), more))      # and those that touch a bigger one
-    solid = nd.distance_transform_edt(~(road | built)); off, (tz, tx) = nd.distance_transform_edt(solid < 1.5, return_indices=True); ok = off[zs, xs] < R * 1.3 + 1.5; xs, zs, R = xs[ok], zs[ok], R[ok]; xs, zs = tx[zs, xs], tz[zs, xs]      # a crown over the road or a roof has its trunk beside it
-    ok = (lu[zs, xs] != 1) & ~sea[zs, xs]; xs, zs, R = xs[ok], zs[ok], R[ok]
+    # --- trees stand where they are seen; a crown over the road or a roof has its trunk beside it. Bushes: none on the floor of the bush, where the undergrowth grows by rule (js/trees.js)
+    at = lambda v: (np.clip(v[:, 1].astype(int), 0, B - 1), np.clip(v[:, 0].astype(int), 0, B - 1)); no = (lu == 1) | sea | rl; solid = nd.distance_transform_edt(~(road | built)); off, (tz, tx) = nd.distance_transform_edt(solid < 1.5, return_indices=True)
+    tree = tree[~no[at(tree)] & (off[at(tree)] < tree[:, 2] * 1.3 + 1.5)]; k = off[at(tree)] > 0; tree[k, :2] = np.column_stack([tx[at(tree)], tz[at(tree)]])[k] + .5
+    c = at(bush); bush = bush[~no[c] & (solid[c] > .7) & (cov[c[0] // 4, c[1] // 4] != LITTER)]; green = pic(); d = ImageDraw.Draw(green); [d.ellipse((x - r, z - r, x + r, z + r), fill=1) for x, z, r in tree.tolist()]; green = arr(green) > 0
     # --- terrain
     g = np.arange(-1, 258) * 16.; gx, gz = np.meshgrid(X0 + g, Z0 + g); raw = hgt(gx, gz); hole = hgt(gx, gz, np.isnan(DEM).astype(np.float32)); wet = nd.uniform_filter(sea.astype(np.float32), 9); ws = np.zeros((259, 259)); ws[1:-1, 1:-1] = wet[np.minimum(np.arange(257) * 16, B - 1)][:, np.minimum(np.arange(257) * 16, B - 1)]; ws[0], ws[-1], ws[:, 0], ws[:, -1] = ws[1], ws[-2], ws[:, 1], ws[:, -2]
     tide = TIDE[np.clip((gz - AREA[1]) // 16, 0, len(TIDE) - 1).astype(int), np.clip((gx - AREA[0]) // 16, 0, TIDE.shape[1] - 1).astype(int)]; raw = np.where((ws > .5) & ((raw < 1.6) | tide) | (hole > .5), -3 * np.maximum(ws, hole > .5), np.where((raw < .35) & (ws > .08), -3 * np.maximum(ws, .4), raw)); hh = np.round(raw[1:-1, 1:-1] * 10).astype(int)
@@ -201,7 +259,7 @@ def block(b):
         x, z = cen[j]; A = area[j]; c = BD['class'][i]; sub = BD['subtype'][i]; h = BD['height'][i]; fl = BD['num_floors'][i]; own = X0 <= x < X0 + B and Z0 <= z < Z0 + B
         if not own or A < 17 or CORE[0] - 1 < x < CORE[2] + 1 and CORE[1] - 1 < z < CORE[3] + 1: continue
         px, pz = min(B - 1, int(x - X0)), min(B - 1, int(z - Z0)); zn = zone[pz, px]
-        if sea[pz, px] and hgt([x], [z])[0] < .3: continue
+        if sea[pz, px] and hgt([x], [z])[0] < .3 or int(i) in STN['skip']: continue
         plain = c is None or c in HOUSE; home = c in HOUSE or plain and sub in (None, 'residential') and A < 520 and (h or 0) < 9.6 and (fl or 1) < 3 and zn not in (7, 8, 9)
         flats = c == 'apartments' or (fl or 0) > 2 or (h or 0) > 9.6 or A > 420; lived = c in (None, 'residential', 'apartments', 'dormitory') and sub in (None, 'residential') and A < 700 and (h or 0) < 13 and (fl or 1) < 4 and zn not in (7, 8, 9)
         if not home and lived and (H.get(int(i), {}).get('form') in (0, 1) or not flats): home = True      # its photo shows a pitched roof
@@ -257,14 +315,13 @@ def block(b):
         for s, i, _ in v: c = min(free_, key=lambda f: abs((f + .5) * w - s)); free_.remove(c); f = a + u * (c + .5) * w; shops.append((*f, math.atan2(no[0], no[1]) % 6.2832, min(w, 24), nm(PL[i][0][:34]), SHOPS[PL[i][1]]))
     # --- rails above ground, and bus stops
     rails = []
-    for g_, br in RAIL:
+    for (g_, br), wired in zip(RAIL, WIRED):
         if not g_.intersects(box): continue
-        away = lambda c2, p: np.maximum(0, np.hypot(c2[:, :1] - p[:, 0], c2[:, 1:2] - p[:, 1]) - 12); dig = lambda c2, y: np.minimum(np.maximum(y, (LIFT[:, 2] + 5.2 - away(c2, LIFT) * .04).max(1)), (DIG[:, 2] - 5.4 + away(c2, DIG) * .06).min(1)); ends = shapely.get_coordinates(g_)[[0, -1]]; he = dig(ends, hgt(ends[:, 0], ends[:, 1])); lev = lambda c2: dig(c2, np.interp([shapely.line_locate_point(g_, shapely.Point(p)) for p in c2], [0, g_.length], he) if br else nd.gaussian_filter1d(hgt(c2[:, 0], c2[:, 1]).astype(float), 1, mode='nearest'))
         for q in shapely.get_parts(g_.intersection(box).difference(shapely.box(*CORE))):
             if q.geom_type == 'LineString' and q.length > 4:
                 c2 = shapely.get_coordinates(q.segmentize(24)); u = [np.floor(c2[:, k] / T) for k in (0, 1)]
                 cut = sorted({(i, 0.) for i in range(len(c2))} | {(i, float((T * m - c2[i, k]) / (c2[i + 1, k] - c2[i, k]))) for k in (0, 1) for i in range(len(c2) - 1) if u[k][i] != u[k][i + 1] for m in [max(u[k][i], u[k][i + 1])]}); c2 = np.array([c2[i] if f == 0 else c2[i] + (c2[i + 1] - c2[i]) * f for i, f in cut])      # a point where it leaves a square
-                rails.append((np.column_stack([c2, lev(c2)]), br))
+                rails.append((np.column_stack([c2, level(g_, br, c2)]), br + 4 * wired))
     # --- the lines of the blocks, behind the front of the house; and drives whose kerb lies in the next square
     cut, stubs = [], {}; best = {}
     for i in bidx:      # a drive that several houses of one block were found to share belongs to the one it leads to
@@ -305,7 +362,7 @@ def block(b):
         for ti in range(8):
             x0, z0 = X0 + ti * T, Z0 + tj * T; t = {k: [] for k in SPEC}; inside = AREA[0] <= x0 < AREA[2] and AREA[1] <= z0 < AREA[3] and not (CORE[0] <= x0 and x0 + T <= CORE[2] and CORE[1] <= z0 and z0 + T <= CORE[3])
             if not inside: blobs.append(b''); continue
-            t['h'] = hh[tj * 32:tj * 32 + 33, ti * 32:ti * 32 + 33]; t['cov'] = cov[tj * 64:tj * 64 + 64, ti * 64:ti * 64 + 64].copy(); t['look'] = 0; dm_ = lambda v, o: int(round((v - o) * 10))
+            t['h'] = hh[tj * 32:tj * 32 + 33, ti * 32:ti * 32 + 33]; t['cov'] = cov[tj * 128:tj * 128 + 128, ti * 128:ti * 128 + 128].copy(); t['look'] = 0; dm_ = lambda v, o: int(round((v - o) * 10))
             for u in sorted(tt.query(shapely.box(x0 - 30, z0 - 30, x0 + T + 30, z0 + T + 30), predicate='intersects')) if tt else []:
                 i = eids[u]; k, F, Bk, v, ni, br, wl, wr, pk, sig, p, pl, pr = E[i][:13]; t['edge'].append((k, F, Bk, v, nm(NAMES[ni]), br, round(wl * 10), round(wr * 10), pk, sig, len(p), i, pl, pr)); t['pt'] += [(dm_(a, x0), dm_(c, z0), round(y * 20)) for a, c, y in p]
             for v in sorted((houses[i] for i in np.nonzero((hs[:, 0] >= x0) & (hs[:, 0] < x0 + T) & (hs[:, 1] >= z0) & (hs[:, 1] < z0 + T))[0]), key=lambda v: (int((v[0] - x0) // 32), v[1] if int((v[0] - x0) // 32) % 2 else -v[1], v[2], v[3])): 
@@ -322,35 +379,48 @@ def block(b):
                     sx, sz, su, sv, _ = h['sun']; p = np.array([sx, sz]) - h['shift'] - v[4:6]; ca, sa = math.cos(v[6]), math.sin(v[6]); f, r = p @ [ca, sa], p @ [-sa, ca]; f, r = (f, r) if v[7] >= v[8] else (r, -f); t['sun'].append((len(t['fact']), *(round(k * 10) for k in (f, r, su, sv))))
                 t['fact'].append(row)
             t['pool'] = [(dm_(p[0], x0), dm_(p[1], z0), round(p[2] / math.pi * 256) % 256, round(p[3] * 10), round(p[4] * 10)) for p in (POOL[i] for i in (np.sort(POOLT.query(shapely.box(x0, z0, x0 + T - .01, z0 + T - .01))) if POOLT else []))]
-            t['fen'] = [(dm_(a[0], x0), dm_(a[1], z0), dm_(c[0], a[0]), dm_(c[1], a[1])) for a, c in fences.get((ti, tj), [])]; t['stub'] = [(dm_(x, x0), dm_(z, z0), round(y / 6.2832 * 256) % 256, round(l * 10), round(w * 10)) for x, z, y, l, w in stubs.get((ti, tj), [])]
+            t['fen'] = [(dm_(a[0], x0), dm_(a[1], z0), dm_(c[0], a[0]), dm_(c[1], a[1])) for a, c in fences.get((ti, tj), []) if not len(PLT.query(shapely.LineString([a, c]), predicate='intersects'))]; t['stub'] = [(dm_(x, x0), dm_(z, z0), round(y / 6.2832 * 256) % 256, round(l * 10), round(w * 10)) for x, z, y, l, w in stubs.get((ti, tj), [])]
             for q in (WAYT.query(shapely.box(x0, z0, x0 + T, z0 + T), predicate='intersects') if WAYT else []):
                 for r in shapely.get_parts(shapely.intersection(WAY[q][1], shapely.box(x0, z0, x0 + T, z0 + T))):
                     if r.geom_type == 'LineString' and r.length > 1.5: c = shapely.get_coordinates(r); t['path'].append((WAY[q][0], len(c))); t['ppt'] += [(dm_(a, x0), dm_(e, z0)) for a, e in c]
             for x, z, q, h, st, rf, i in blocks:
                 if not (x0 <= x < x0 + T and z0 <= z < z0 + T): continue
-                tri = earcut.triangulate_int32(q.astype(np.int32), np.array([len(q)], np.uint32)); t['block'].append((h, st, rf, len(q), len(tri) // 3)); t['bpt'] += [(a - round(x0 * 10), c - round(z0 * 10)) for a, c in q.tolist()]; t['tri'] += [(int(a),) for a in tri]
-            m = (xs >= x0 - X0) & (xs < x0 - X0 + T) & (zs >= z0 - Z0) & (zs < z0 - Z0 + T); tx, tz, tr = xs[m] - (x0 - X0), zs[m] - (z0 - Z0), R[m]; o = np.lexsort((tz, tx // 16)); bush = np.isin(lu[zs[m], xs[m]], (12,)); kr = rng.random(m.sum())
-            t['tree'] = [(int(tx[i]), int(tz[i]), 0 if bush[i] and kr[i] < .85 or kr[i] < .46 else 1 if kr[i] < .72 else 2 if kr[i] < .77 else 3 if kr[i] < .9 else 4, int(min(15, round(tr[i] * 2)))) for i in o]
+                y = STN['lift'].get(int(i)); st = st if y is None else 1 if y < 0 else 3 if hh_ < 9 else st; y = 0 if y is None else round(abs(y) * 20) * 2 + 1 + (y < 0)      # odd: stands on a platform, even: on legs over the line
+                tri = earcut.triangulate_int32(q.astype(np.int32), np.array([len(q)], np.uint32)); t['block'].append((h, st, rf, len(q), len(tri) // 3, y)); t['bpt'] += [(a - round(x0 * 10), c - round(z0 * 10)) for a, c in q.tolist()]; t['tri'] += [(int(a),) for a in tri]
+            for k, v in (('tree', tree), ('bush', bush)): v = v - [x0 - X0, z0 - Z0, 0]; v = v[((v[:, :2] >= 0) & (v[:, :2] < T)).all(1)]; v = v[np.lexsort((v[:, 1], v[:, 0] // 16))]; t[k] = np.floor(v * [4, 4, 5] + [0, 0, .5]).astype(int).tolist()      # quarter metres, and the radius in steps of 20 cm
             t['shop'] = [(dm_(a, x0), dm_(c, z0), round(y / 6.2832 * 256) % 256, round(w * 5), i, k) for a, c, y, w, i, k in shops if x0 <= a < x0 + T and z0 <= c < z0 + T]
             for p, br in rails:
                 m = (p[:-1, :2] + p[1:, :2]) / 2 - [x0, z0]; k = np.where(((m >= 0) & (m <= T)).all(1), 1, np.where(((m > -40) & (m < T + 40)).all(1), 2, 0))      # 1 in this square, 2 beside it: only shapes the land
                 for r in np.split(np.arange(len(k)), np.nonzero(np.diff(k))[0] + 1):
                     if k[r[0]]: r = np.append(r, r[-1] + 1); t['rail'].append((len(r), br + 2 * (k[r[0]] == 2))); t['rpt'] += [(dm_(a, x0), dm_(c, z0), round(y * 20)) for a, c, y in p[r]]
             t['stop'] = [(dm_(a, x0), dm_(c, z0), k) for a, c, k in STOP if x0 <= a < x0 + T and z0 <= c < z0 + T]
+            sq = shapely.box(x0, z0, x0 + T, z0 + T); inq = lambda v: x0 <= v[0] < x0 + T and z0 <= v[1] < z0 + T; y20 = lambda v: int(round(v * 20))
+            for q in PLT.query(sq, predicate='intersects'):
+                g_, kind, rim = STN['plat'][q]
+                for p in shapely.get_parts(g_.intersection(sq)):
+                    if p.geom_type != 'Polygon' or p.area < .5: continue
+                    c = shapely.get_coordinates(shapely.orient_polygons(p, exterior_cw=False).exterior, include_z=True)[:-1]; e = np.roll(c, -1, 0); d = e - c; l = np.hypot(d[:, 0], d[:, 1]) + 1e-9; m = shapely.points((c[:, :2] + e[:, :2]) / 2 + np.column_stack([d[:, 1], -d[:, 0]]) / l[:, None] * 2.2)
+                    line = np.zeros(len(c), int); line[np.unique(STN['RT'].query(m, predicate='dwithin', distance=1.9)[0])] = 1; line[shapely.distance(rim, shapely.points((c[:, :2] + e[:, :2]) / 2)) > .05] = 2      # the edge beside a track, the back, or where the next piece goes on
+                    tri = earcut.triangulate_float64(c[:, :2], np.array([len(c)], np.uint32)); t['plat'].append((kind, len(c), len(tri) // 3)); t['plpt'] += [(dm_(a, x0), dm_(b_, z0), y20(y), int(k)) for (a, b_, y), k in zip(c, line)]; t['pltri'] += [(int(a),) for a in tri]
+            for q in FTT.query(sq, predicate='intersects'):
+                for p in shapely.get_parts(STN['foot'][q][0].intersection(sq)):
+                    if p.geom_type == 'LineString' and p.length > .3: c = shapely.get_coordinates(p, include_z=True); t['foot'].append((STN['foot'][q][1], len(c))); t['ftpt'] += [(dm_(a, x0), dm_(b_, z0), y20(y)) for a, b_, y in c]
+            t['post'] = [(dm_(a, x0), dm_(c, z0), y20(y), y20(h), round(w / 6.2832 * 256) % 256, round(b_ * 10)) for a, c, y, h, w, b_ in filter(inq, STN['post'])]; t['sign'] = [(dm_(a, x0), dm_(c, z0), y20(y), round(w / 6.2832 * 256) % 256, nm(n_) if n_ else -1) for a, c, y, w, n_ in filter(inq, STN['sign'])]; t['glow'] = [(dm_(a, x0), dm_(c, z0)) for a, c in filter(inq, STN['glow'])]; t['gant'] = [(dm_(a, x0), dm_(c, z0), y20(y), round(w / 6.2832 * 256) % 256, round(b_ * 10)) for a, c, y, w, b_ in filter(inq, STN['gant'])]
             for k in SPEC: count[k] += len(t[k])
             blobs.append(pack(t))
     # the far view: one colour for each 64 m, and the tall buildings as plain boxes
-    pal = np.array([[62, 84, 36], [128, 122, 112], [122, 106, 72], [44, 56, 28], [190, 176, 138], [24, 52, 66], [72, 72, 74], [58, 98, 40], [92, 78, 66]], np.float32); q = pal[cov].repeat(2, 0).repeat(2, 1); f4 = lambda m: m.reshape(1024, 4, 1024, 4).mean((1, 3))[..., None]; rf = np.zeros((B, B), np.uint8); d = Image.fromarray(rf); dd = ImageDraw.Draw(d); [fill(dd, BT[v[6]], int(ROOF[v[5]].mean())) for v in blocks]; [dd.regular_polygon((v[0] - X0, v[1] - Z0, max(3, (v[7] + v[8]) / 3.4)), 4, fill=int(ROOF[v[10]].mean())) for v in houses if not v[3]]; rf = arr(d); q = q * (1 - f4(road)) + 74 * f4(road); a = f4(rf > 0); q = q * (1 - a) + f4(rf); a = f4(leafy) * .8; q = q * (1 - a) + np.array([40, 54, 26.]) * a; tint = q.reshape(64, 16, 64, 16, 3).mean((1, 3)).astype(np.uint8)
+    pal = np.array([[62, 84, 36], [128, 122, 112], [122, 106, 72], [44, 56, 28], [190, 176, 138], [24, 52, 66], [72, 72, 74], [58, 98, 40], [92, 78, 66]], np.float32); q = pal[cov]; f4 = lambda m: m.reshape(1024, 4, 1024, 4).mean((1, 3))[..., None]; rf = np.zeros((B, B), np.uint8); d = Image.fromarray(rf); dd = ImageDraw.Draw(d); [fill(dd, BT[v[6]], int(ROOF[v[5]].mean())) for v in blocks]; [dd.regular_polygon((v[0] - X0, v[1] - Z0, max(3, (v[7] + v[8]) / 3.4)), 4, fill=int(ROOF[v[10]].mean())) for v in houses if not v[3]]; rf = arr(d); q = q * (1 - f4(road)) + 74 * f4(road); a = f4(rf > 0); q = q * (1 - a) + f4(rf); a = f4(green) * .8; q = q * (1 - a) + np.array([40, 54, 26.]) * a; tint = q.reshape(64, 16, 64, 16, 3).mean((1, 3)).astype(np.uint8)
     tall = [(*shapely.get_coordinates(shapely.centroid(BT[v[6]]))[0], *rects(shapely.get_parts(BT[v[6]])[0])[0][-3:], v[3] / 2, v[4], v[5]) for v in blocks if v[3] >= 48]
     if not any(blobs): return b, 0, count, 0, tint, tall
     j = json.dumps({'names': list(names), 'len': [len(v) for v in blobs]}, separators=(',', ':'), ensure_ascii=False).encode(); z = zlib.compressobj(9, zlib.DEFLATED, -15); j = z.compress(j) + z.flush(); data = b'SYD1' + struct.pack('<I', len(j)) + j + b''.join(blobs); open(f'{OUT}/{bi}_{bj}.bin', 'wb').write(data)
     if os.environ.get('SEE'):                                    # a check: photo beside what was read from it
-        pal = np.array([[110, 160, 70], [190, 180, 165], [180, 150, 100], [70, 90, 50], [230, 215, 170], [40, 80, 120], [90, 90, 90], [90, 200, 70], [120, 80, 60]], np.uint8); q = pal[np.kron(cov, np.ones((8, 8), int))]; q[road] = 60; q[built] = [200, 90, 60]; v = Image.fromarray(q); dd = ImageDraw.Draw(v); [dd.ellipse([a - r_, c - r_, a + r_, c + r_], outline=(0, 60, 0)) for a, c, r_ in zip(xs.tolist(), zs.tolist(), R.tolist())]; a, c = (int(s) for s in os.environ['SEE'].split(',')); Image.fromarray(np.hstack([n[c:c + 700, a:a + 700].clip(0, 255).astype(np.uint8), np.asarray(v)[c:c + 700, a:a + 700]])).save(f'{WORK}/see.png')
+        pal = np.array([[110, 160, 70], [190, 180, 165], [180, 150, 100], [70, 90, 50], [230, 215, 170], [40, 80, 120], [90, 90, 90], [90, 200, 70], [120, 80, 60]], np.uint8); q = pal[np.kron(cov, np.ones((4, 4), int))]; q[road] = 60; q[built] = [200, 90, 60]; v = Image.fromarray(q); dd = ImageDraw.Draw(v); [dd.ellipse([a - r_, c - r_, a + r_, c + r_], outline=(0, 60, 0)) for a, c, r_ in tree.tolist()]; [dd.ellipse([a - r_, c - r_, a + r_, c + r_], outline=(200, 0, 160)) for a, c, r_ in bush.tolist()]; a, c = (int(s) for s in os.environ['SEE'].split(',')); Image.fromarray(np.hstack([n[c:c + 700, a:a + 700].clip(0, 255).astype(np.uint8), np.asarray(v)[c:c + 700, a:a + 700]])).save(f'{WORK}/see.png')
     return b, len(data), count, time.time() - t0, tint, tall
 
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True); load(); want = [tuple(map(int, a.split(','))) for a in sys.argv[4:]] or [(i, j) for i in range(AREA[0] // B, -(-AREA[2] // B)) for j in range(AREA[1] // B, -(-AREA[3] // B))]; want.sort(key=lambda b: abs(b[0]) + abs(b[1])); tot = 0; cnt = {}; nx, nz = (AREA[2] - AREA[0]) // 64, (AREA[3] - AREA[1]) // 64; far = np.zeros((nz, nx, 3), np.uint8); high = []
-    with Pool(min(3, len(want))) as p:
+    gc.freeze()
+    with Pool(min(int(os.environ.get('JOBS', 2)), len(want)), maxtasksperchild=3) as p:      # each worker slowly makes its own copy of the 5 GB they share: a fresh one after three blocks
         for b, n, c, s, tint, tall in p.imap_unordered(block, want, chunksize=1):
             tot += n; high += tall; x, z = b[0] * 64 - AREA[0] // 64, b[1] * 64 - AREA[1] // 64; a, e = slice(max(0, z), min(nz, z + 64)), slice(max(0, x), min(nx, x + 64)); far[a, e] = tint[max(0, -z):, max(0, -x):][:a.stop - a.start, :e.stop - e.start]; [cnt.__setitem__(k, cnt.get(k, 0) + v) for k, v in c.items()]; log(b, n // 1024, 'KB', f'{s:.0f}s', {k: v for k, v in c.items() if k in ('edge', 'house', 'block', 'tree', 'shop')})
     if not sys.argv[4:]:                                         # the whole city in one small file: heights each 128 m, colours each 64 m, tall buildings

@@ -22,15 +22,15 @@ const GROW = /* glsl */`
   transformed = vec3(root.x + up.x + side.x, g.r + gAt.w + up.y - .004, root.y + up.z + side.y);
   // dark at the root, light at the tip; no two blades the same green, and one in eight has dried out
   vec3 c = mix(vec3(.045,.082,.016), vec3(.115,.145,.034), n1.r*.7 + n2.b*.35)*mix(vec3(1.25,1.02,.8), vec3(.8,1.02,1.25), fract(id*7.31))*(.75 + .55*fract(id*3.7)); float dry = step(.93 - .16*smoothstep(.45, .7, n1.g), fract(id*5.13)); c = mix(c, vec3(.27,.215,.085)*(.7 + .5*fract(id*11.)), dry*.85);
-  if(wild) c *= vec3(.62,.68,.55); else if(g.b > .5) c = mix(c*vec3(.95,.86,1.25), vec3(dot(c, vec3(.5)))*vec3(1.44,1.32,.64), (g.b - 1.)*.8 + .3*smoothstep(.45, .7, n1.g));      // as in ground.js: suburban lawns, by how dry they are
+  if(wild) c *= vec3(.62,.68,.55); else if(g.b > .5) c = mix(c*vec3(.9,.79,1.8), vec3(dot(c, vec3(.5)))*vec3(1.22,1.08,.7), (g.b - 1.)*.8 + .3*smoothstep(.45, .7, n1.g));      // as in ground.js: suburban lawns, by how dry they are
   #ifdef AERIAL
-  else { vec3 k = textureLod(cAir, (root - cPlay.xy)/cPlay.zw, 0.).rgb; c *= 4.*k*k*vec3(.93,.88,1.4); }
+  else { vec3 k = textureLod(cAir, (root - cPlay.xy)/cPlay.zw, 0.).rgb; c *= 4.*k*k*vec3(.92,.86,1.8); }
   #endif
   vBlade = c*mix(.4, 2.1, v)*(1. + .28*gust*v); if(flower) vBlade = fract(id*9.7) < .6 ? vec3(.62,.61,.55) : vec3(.62,.42,.03); vThin = .3*v; vUp = (viewMatrix*vec4(face.x*.3, 1., face.y*.3, 0.)).xyz;`;
 
 function patch(n, far, flowers) {                       // n blades, of which the first `far` are also there in the distance
   const R = rng(5), P = [], B = [], I = []; for (let i = 0; i < n + flowers; i++) {
-    const x = R() * CELL, z = R() * CELL, w = (.003 + R() * .003) * (far === n ? 3 : 1), h = .05 + R() * R() * .09, turn = i < far ? 7 + R() : R(), r = R(), b = P.length / 3, add = (v, s, h) => { P.push(x, v, z); B.push(s, turn, h, r); };
+    const x = R() * CELL, z = R() * CELL, w = (.004 + R() * .0035) * (far === n ? 3 : 1), h = .05 + R() * R() * .09, turn = i < far ? 7 + R() : R(), r = R(), b = P.length / 3, add = (v, s, h) => { P.push(x, v, z); B.push(s, turn, h, r); };
     if (i < n) { add(0, -w, h); add(0, w, h); add(1, 0, h); I.push(b, b + 1, b + 2); } else { add(1, -.012, -h - .03); add(2, 0, -h - .03); add(1, .012, -h - .03); add(3, 0, -h - .03); I.push(b, b + 1, b + 2, b, b + 2, b + 3); }      // a flower: a small flat head, its height below 0
   } return { P, B, I };
 }
@@ -55,7 +55,7 @@ export class Lawn extends THREE.Group {
   // the squares of the suburbs come and go
   sow(k, t) { for (const m of t.mesh) if (m.geometry.attributes.yard && m.userData.lod) { const c = new THREE.Mesh(m.userData.lod[0], this.yard); c.matrixAutoUpdate = false; m.updateMatrix(); c.matrix.copy(m.matrix); c.frustumCulled = false; c.userData = { at: [t.X0 + 256, t.Z0 + 256], half: 260, key: k }; this.plan.add(c); this.stale = true; } }
   mow(k) { for (const c of this.plan.children.filter((c) => c.userData.key === k)) this.plan.remove(c); }
-  green(x, z) { const { C } = this; if (C.region?.out(x, z)) return C.region.kind(x, z) === 3; const i = Math.floor((x - C.play[0]) / 2), j = Math.floor((z - C.play[1]) / 2); return i >= 0 && j >= 0 && i < C.map[0] && j < C.map[1] && C.A.green[j * C.map[0] + i] > 0; }
+  green(x, z) { const { C } = this; if (C.region?.out(x, z)) return [3, 8].includes(C.region.kind(x, z)); const i = Math.floor((x - C.play[0]) / 2), j = Math.floor((z - C.play[1]) / 2); return i >= 0 && j >= 0 && i < C.map[0] && j < C.map[1] && C.A.green[j * C.map[0] + i] > 0; }
   thin() { this.far *= .6; this.reach.set(this.near *= .6, this.far); CITY.cLawn.value = this.far; }
   update(eye) {
     const { C, near, far, lods } = this, [ox, oz] = C.play, n = [0, 0], up = eye.y - C.ground(eye.x, eye.z) > 30; if (!up) for (let i = Math.floor((eye.x - far - ox) / CELL), ie = i + Math.ceil(far * 2 / CELL); i <= ie; i++) for (let j = Math.floor((eye.z - far - oz) / CELL), je = j + Math.ceil(far * 2 / CELL); j <= je; j++) {

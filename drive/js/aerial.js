@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CITY } from './gpu.js';
-// The real ground, read from aerial photos by tools/ground.py: how every spot differs in colour from the average of its kind, which lawns and paths are where, and one tree for every crown.
+// The real ground, read from aerial photos by tools/ground.py: how every spot differs in colour from the average of its kind, which lawns and paths are where, and a tree or bush for every one that is seen.
 // A coarse picture covers the whole map. Around the car a sharp one, 25 cm a pixel, is put together from 128 m squares; it wraps round, so driving on only replaces the squares that were left behind.
 // The file has its own licence question and may be missing; the map's own surfaces are used then.
 const CELL = 128, PX = 512, REACH = 176;
@@ -10,7 +10,7 @@ export class Aerial {
   static async load(bytes, renderer, C, sharp) {
     const b = await bytes; if (!b) return null; const n = new Uint32Array(b, 0, 1)[0], H = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), part = ([o, l]) => new Uint8Array(b, 4 + n + o, l), A = new Aerial();
     const cover = new Uint8Array(await inflate(part(H.cover))), drop = new Set(new Uint16Array(await inflate(part(H.drop)))); C.bare = cover; for (let i = 0; i < cover.length; i++) if (cover[i]) C.A.green[i] = cover[i] === 1 ? 255 : 0;
-    C.A.trees = C.A.trees.filter((_, i) => !drop.has(i / 3 | 0)); C.crowns = new Uint16Array(await inflate(part(H.trees)));
+    C.A.trees = C.A.trees.filter((_, i) => !drop.has(i / 3 | 0)); C.crowns = new Uint16Array(await inflate(part(H.trees))); if (H.bush) C.hedges = new Uint16Array(await inflate(part(H.bush)));
     const pic = (q) => createImageBitmap(new Blob([part(q)], { type: 'image/webp' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }), base = await pic(H.base), t = new THREE.Texture(base); Object.assign(t, { flipY: false, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4, needsUpdate: true, onUpdate: () => base.close() });
     CITY.cAir = { value: t }; CITY.cPlay ??= { value: new THREE.Vector4(...C.play) }; Object.assign(A, { at: C.play, pic, r: renderer, slots: new Array(16).fill(''), wait: new Set(), jobs: [], on: CITY.cAirOn = { value: 0 }, cells: new Map(H.cells.map(([i, j, o, l]) => [i + ',' + j, [o, l]])) }); if (!sharp) return A;
     const s = A.t = new THREE.DataTexture(null, PX * 4, PX * 4); Object.assign(s, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()), needsUpdate: true }); s.source.dataReady = false; renderer.initTexture(s); CITY.cAirNear = { value: s }; return A;

@@ -73,8 +73,13 @@ const MAP = /* glsl */`
     #ifdef ROOFS
     if(st != 9){ vec3 a = pow(texture2D(cRoof, (vW.xz - cPlay.xy)/cPlay.zw).rgb, vec3(2.2)); alb = a*(.62 + .5*s.b)*(st == 6 || vF.z > .5 ? 1. : .85 + .3*n.r); tilt += (s.rg - .5)*.3*near; }      // the real roof, with grit up close that the photo is too coarse for
     #endif
-  } else if(!gl_FrontFacing){ alb = vec3(.28)*(.6 + .6*texture2D(cStone, vF.xy/2.).b); }
-  else if(st == 9){ alb = base*(.8 + .3*texture2D(cStone, vF.xy/2.).b); rough = .5; }
+  } else if(!gl_FrontFacing && st != 15){ alb = vec3(.28)*(.6 + .6*texture2D(cStone, vF.xy/2.).b); }
+  else if(st == 9){ alb = base*(.8 + .3*texture2D(cStone, vF.xy/2.).b); rough = .5; if(abs(sd - .784) < .01) ao *= mix(1., .12, cNight);      // the top of a platform roof: its lamps hang below it
+   
+    #ifdef SUBURB
+    if(sd > .998){ gG = 1.; gGlass = vec3(.95,1.,1.05)*(.12 + 1.5*cNight); }      // a lamp
+    #endif
+  }
   else if(st == 10){ // cornices and string courses
     alb = mix(base, vec3(dot(base, vec3(.33))), .25)*1.08;
     #ifdef PHOTO
@@ -215,9 +220,9 @@ const MAP = /* glsl */`
         fr *= clamp(mul*1.6/max(fw.x, fw.y), 0., 1.); fr *= 1. - lod;
         // a slab edge and glass balustrade in front of apartment balconies
         float bal = st == 5 && !low && s3 < .8 ? px1(-1., 1.05, c.y, fw.y)*a*(1. - lod) : 0.;
-        float day = max(gVisF(vW), .12); vec3 rm;
-        { float wide = st == 0 || st == 1 ? 3. : 1.; float rx = floor(ix/wide); rm = room(vec2(p.x + (ix - rx*wide)*w, min(p.y, ch - .32)), r, vec2(w*wide, ch - .3), st == 0 || st == 1 ? 7. : 4.2, vec3(rx, lv, sd*37.), day); }
-        if(lod > 0.){ float on = cNight > .3 ? step(.56, h21(id + sd*37.)) : .3; rm = mix(rm, cSkyCol*day*.10 + on*vec3(.17,.15,.115)*(cNight > .3 ? 1.7 : .55), lod); }
+        float day = max(gVisF(vW), .12), soft = smoothstep(.07, .28, max(fw.x/w, fw.y/ch)); vec3 rm = vec3(0.);      // a room some pixels wide is drawn plain: its lamps and desks would only glitter
+        if(soft < 1.){ float wide = st == 0 || st == 1 ? 3. : 1.; float rx = floor(ix/wide); rm = room(vec2(p.x + (ix - rx*wide)*w, min(p.y, ch - .32)), r, vec2(w*wide, ch - .3), st == 0 || st == 1 ? 7. : 4.2, vec3(rx, lv, sd*37.), day); }
+        if(soft > 0.){ float on = cNight > .3 ? step(.56, h21(id + sd*37.)) : .3; rm = mix(rm, cSkyCol*day*.10 + on*vec3(.17,.15,.115)*(cNight > .3 ? 1.7 : .55), soft); }
         // blinds and curtains
         float bl = step(st == 5 || st == 6 ? .42 : .62, hp)*(hq*.9 + .1); if(p.y > hi.y - bl*(hi.y - lo.y)){ float sl = st == 0 || st == 1 ? .85 + .15*sin(p.y*140.)*clamp(1. - pxm*60., 0., 1.) : .8 + .2*sin(p.x*38.); vec3 bc = mix(vec3(.62,.6,.55), vec3(.35,.34,.33), step(.7, hq))*sl; rm = mix(rm, bc*(cSkyCol*day*1.1 + cSunCol*.16*ws*max(su.z, 0.)) + bc*cNight*.10*step(.56, hq)*vec3(1.,.8,.55), 1. - .3*lod); }
         gGlass = rm*(st == 0 ? mix(vec3(1.), base*1.3, .45)*.62 : vec3(.86)); gG = gl*(1. - fr);
