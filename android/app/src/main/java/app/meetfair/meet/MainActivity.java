@@ -76,6 +76,16 @@ public class MainActivity extends BridgeActivity {
                 if (what.equals("page")) page.invalidate();
                 if (what.equals("screen")) screen.invalidate();
                 if (what.equals("layout")) screen.requestLayout();
+                if (what.equals("pause")) { page.onPause(); page.postDelayed(page::onResume, 500); }
+                if (what.equals("hide")) { page.setVisibility(View.INVISIBLE); page.postDelayed(() -> page.setVisibility(View.VISIBLE), 500); }
+                if (what.equals("gone")) { page.setVisibility(View.GONE); page.postDelayed(() -> page.setVisibility(View.VISIBLE), 500); }
+                if (what.equals("detach")) {
+                    android.view.ViewGroup in = (android.view.ViewGroup) page.getParent();
+                    int i = in.indexOfChild(page);
+                    android.view.ViewGroup.LayoutParams lp = page.getLayoutParams();
+                    in.removeView(page);
+                    page.postDelayed(() -> in.addView(page, i, lp), 500);
+                }
                 if (what.equals("copy")) {
                     android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(screen.getWidth(), screen.getHeight(), android.graphics.Bitmap.Config.ARGB_8888);
                     android.view.PixelCopy.request(getWindow(), b, (r) -> {
@@ -91,6 +101,8 @@ public class MainActivity extends BridgeActivity {
             this.page = page;
             this.way = way;
             Log.i("Meet", "Trying " + way);
+            if (way.equals("W")) page.setWillNotDraw(true);
+            if (way.equals("E")) page.setVisibility(View.INVISIBLE);
             if (way.equals("C")) {
                 cover = new View(MainActivity.this);
                 cover.setBackground(picture);
@@ -120,6 +132,9 @@ public class MainActivity extends BridgeActivity {
         public void shown() {
             Log.i("Meet", "The page has its picture up");
             runOnUiThread(() -> {
+                page.setWillNotDraw(false);
+                page.setVisibility(View.VISIBLE);
+                page.invalidate();
                 page.postVisualStateCallback(0, new WebView.VisualStateCallback() {
                     @Override
                     public void onComplete(long id) {

@@ -154,13 +154,14 @@ try {
   sh('input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard');
   adb('install', '-r', 'android/app/build/outputs/apk/debug/app-debug.apk');
   sh('logcat -c');
-  for (let i = 1; i <= 3; i++) {
+  for (let i = 1; i <= 2; i++) {
     if (i > 1) { sh(`pm clear ${APP}`); await sleep(1500); }
     const film = await open(`try-${i}`);
     await film();
     await until(seen('.tour.on'), 30000).catch(() => console.log('no tour'));
     await sleep(3000);
     const ok = pageShows();
+    if (i === 1) { shot('first'); console.log('page:', JSON.stringify(await ev(`performance.now()`))); }
     console.log(`RESULT ${WAY} opening ${i}: ${ok ? 'shows' : 'STUCK'}`);
     if (ok) continue;
     shot(`stuck-${i}`);
@@ -168,7 +169,7 @@ try {
     console.log(sh('dumpsys SurfaceFlinger --list | grep -iE "meet|splash" | head -40'));
     const sf = sh('dumpsys SurfaceFlinger').split('\n');
     console.log(sf.filter((l) => /meetfair|Splash Screen/i.test(l)).slice(0, 60).join('\n').slice(0, 9000));
-    for (const what of ['page', 'screen', 'layout']) {
+    for (const what of ['page', 'pause', 'hide', 'gone', 'detach']) {
       await ev(`MeetLaunch.probe("${what}")`); await sleep(3000);
       console.log(`RESULT ${WAY} opening ${i} after ${what}: ${pageShows() ? 'shows' : 'STUCK'}`);
     }
@@ -178,6 +179,6 @@ try {
     sh('input keyevent KEYCODE_HOME'); await sleep(2500); sh(`am start -n ${APP}/.MainActivity`); await sleep(3500);
     console.log(`RESULT ${WAY} opening ${i} after home and back: ${pageShows() ? 'shows' : 'STUCK'}`);
   }
-  console.log(sh('logcat -d -v time | grep -iE "/Meet |splash|BLAST|BufferQueue|SurfaceFlinger|Transaction|starting window" | tail -120'));
+  console.log(sh('logcat -d -v time | grep -iE "/Meet |splash|BLAST|BufferQueue|SurfaceFlinger|Transaction|starting window|chromium|cr_|EGL|gralloc|/Meet" | grep -v font_unique | head -150'));
 } finally { ws?.close(); server.kill(); }
 process.exit(0);

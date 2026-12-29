@@ -130,7 +130,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        android: [newest-A1, newest-A2, newest-A3, newest-A4, newest-B1, newest-B2, newest-B3, newest-B4, newest-C1, newest-C2, newest-C3, newest-C4, newest-D1, newest-D2, newest-D3, newest-D4]
+        android: [newest-W1, newest-W2, newest-W3, newest-W4, newest-W5, newest-W6, newest-W7, newest-W8, newest-E1, newest-E2, newest-E3, newest-E4, newest-A1, newest-A2, newest-A3, newest-A4]
     steps:
       - uses: actions/checkout@v5
 
