@@ -5,7 +5,7 @@ Icon "icon.ico"
 OutFile "dist/Sydney-Drive-Setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\Sydney Drive"
 RequestExecutionLevel user
-SetCompressor zlib                                           ; lzma: 10% smaller, seven times slower to build
+SetCompressor lzma                                           ; six minutes; zlib takes one but the file is 10% bigger
 ShowInstDetails nevershow
 Page instfiles
 UninstPage uninstConfirm
