@@ -15,7 +15,11 @@ export const CITY_PARS = /* glsl */`
 uniform highp sampler2D cField; uniform sampler2D cMap, cLamp, cNoise, cStone; uniform vec4 cRect; uniform vec2 cSize;
 uniform vec3 cSunDir, cSunCol, cSkyCol, cHeadPos, cHeadDir; uniform float cNight, cTime, cWet, cHead, cHeadX; uniform vec4 cTail;
 vec2 cityUV(vec2 p){ return (p - cRect.xy)*cRect.zw; }
-bool cityIn(vec2 u){ return u.x > 0. && u.y > 0. && u.x < 1. && u.y < 1.; }
+bool cityIn(vec2 u){
+#ifdef OPEN
+  return false;                                   // a picture from above has its own shade
+#endif
+  return u.x > 0. && u.y > 0. && u.x < 1. && u.y < 1.; }
 // 1 in sunlight. Four comparisons blended bilinearly give a soft edge about as wide as a real tower's penumbra.
 float cityShadow(vec3 p){
   vec2 u = cityUV(p.xz); if(!cityIn(u)) return 1.;
