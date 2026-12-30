@@ -30,13 +30,15 @@ export class Above {
       t = mix(t, texture2D(tNear, P/${(CELL * N).toFixed(1)}), at.z*smoothstep(${NEAR.toFixed(1)}, ${(NEAR * .75).toFixed(1)}, distance(P, at.xy)));
       #endif
       land = t.a; vec3 c = t.rgb/max(t.a, .02);
-      float off = length(max(max(rim.xy - P, P - rim.zw), 0.)), coast = textureLod(tAll, u, 5.).a; vec4 far = textureLod(tAll, u, 7.); c = mix(c, far.rgb/max(far.a, .02), smoothstep(0., 900., off)); land = mix(land, smoothstep(.3, .6, far.a), smoothstep(0., 900., off));
+      // where the picture ends, in the north, west and south, the land goes under a bank of cloud; in the east the sea goes on
+      float past = max(max(rim.x - P.x, rim.y - P.y), P.y - rim.w), coast = textureLod(tAll, u, 5.).a, puff = texture2D(cNoise, P/9000.).r*.6 + texture2D(cNoise, P/2700.).g*.3 + texture2D(cNoise, P/800.).b*.1;
+      float bank = max(smoothstep(-1300., -200., past + (puff - .5)*2600.), smoothstep(-300., 0., past))*smoothstep(rim.z + 6000., rim.z - 2500., P.x + (puff - .5)*9000.); land *= step(past, 0.)*step(P.x, rim.z);
       vec2 wave = texture2D(cNoise, P/1900. + cTime*.0011).rg + texture2D(cNoise, P.yx/610. - cTime*.0021).gb - 1.;
-      diffuseColor.rgb = mix(mix(vec3(.008, .036, .058), vec3(.016, .078, .088), coast) + wave.x*.006, c*c*1.25, land);
+      diffuseColor.rgb = mix(mix(vec3(.008, .036, .058), vec3(.016, .078, .088), coast) + wave.x*.006, c*c*1.25, land); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.5, .54, .58)*(.72 + .5*puff), bank); land = max(land, bank);
       diffuseColor.a = max(show.x, show.y*smoothstep(700., 1250., distance(P, at.xy)));`, emissivemap_fragment: `
       if(cNight > .01){                           // the lights of the streets and towers (tools/sydney_lights.py), and the glow of a whole neighbourhood round them
-        float l = texture2D(tLit, u).r, glow = textureLod(tLit, u, 4.5).r, k = step(off, 0.); totalEmissiveRadiance += cNight*k*mix(vec3(1., .56, .24), vec3(1., .84, .62), texture2D(cNoise, P/900.).r)*(l*l*2.6 + glow*glow*.9);
-      }`, roughnessmap_fragment: 'roughnessFactor = mix(.4, 1., land);', normal_fragment_maps: 'normal = normalize(normal + (viewMatrix*vec4(wave.x, 0., wave.y, 0.)).xyz*.03*(1. - land));' } })); A.mesh.frustumCulled = false; A.mesh.renderOrder = 40;
+        float l = texture2D(tLit, u).r, glow = textureLod(tLit, u, 4.5).r, k = 1. - bank; totalEmissiveRadiance += cNight*k*mix(vec3(1., .56, .24), vec3(1., .84, .62), texture2D(cNoise, P/900.).r)*(l*l*2.6 + glow*glow*.9);
+      }`, roughnessmap_fragment: 'roughnessFactor = mix(.4, 1., land);', normal_fragment_maps: 'normal = normalize(normal + (viewMatrix*vec4(wave.x, 0., wave.y, 0.)).xyz*.03*(1. - land)); normal = normalize(mix(normal, (viewMatrix*vec4(0., 1., 0., 0.)).xyz, bank));' } })); A.mesh.frustumCulled = false; A.mesh.renderOrder = 40;
     A.f = { x: -300, y: 0, z: 100, d: 9600 }; A.goal = { ...A.f }; A.eye = new THREE.Vector3(); A.dir = new THREE.Vector3(); A.time = 0; A.t = 0; return A;
   }
   // the lights, fetched the first time it is dark
@@ -82,5 +84,5 @@ export class Above {
     while (this.jobs.length && !this.gone) { const l = this.jobs.splice(0, 4), got = await Promise.all(l.map(([k, id]) => this.slots[k] === id && this.cells.has(id) ? this.pic(...this.cells.get(id)).catch(() => null) : null)); if (this.gone) break; bind(); l.forEach(([k, id], n) => { if (this.slots[k] === id) { gl.texSubImage2D(gl.TEXTURE_2D, 0, (k % N) * px, (k / N | 0) * px, px, px, gl.RGBA, gl.UNSIGNED_BYTE, got[n] || (this.none ||= new Uint8Array(px * px * 4))); this.wait.delete(k); } got[n]?.close(); }); if (!this.jobs.length || this.jobs.length % 16 === 0) gl.generateMipmap(gl.TEXTURE_2D); }
     this.busy = false;
   }
-  dispose() { this.gone = true; this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.mesh.material.dispose(); for (const n of ['tAll', 'tNear', 'tLit']) this.u[n]?.value.dispose(); this.blob = null; }
+  dispose() { this.gone = true; this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.mesh.material.dispose(); for (const n of ['tAll', 'tNear', 'tLit']) this.u[n]?.value?.dispose(); this.blob = null; }
 }

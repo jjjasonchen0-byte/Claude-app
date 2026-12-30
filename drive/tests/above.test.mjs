@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { way, until } from '../js/above.js';
+import { Above, way, until } from '../js/above.js';
 const from = { x: -300, y: 0, z: 100, d: 9600 }, to = { x: 6100, y: 12, z: 2400, yaw: -.4 };
 test('the way down starts where the title camera is and ends behind the car, looking its way', () => {
   const a = way(0, from, to), b = way(1, from, to);
@@ -18,4 +18,7 @@ test('the picture has all of Sydney, and says what is water', async () => {
 });
 test('there are lights for the night, for the same piece of land', async () => {
   const b = await readFile(new URL('../assets/sydney/lights.webp', import.meta.url)); assert.equal(b.toString('latin1', 8, 15), 'WEBPVP8'); const at = b.indexOf(Buffer.from([0x9d, 1, 0x2a])); assert.deepEqual([b.readUInt16LE(at + 3) & 16383, b.readUInt16LE(at + 5) & 16383], [44032 / 8, 36864 / 8]);
+});
+test('by day the lights were never fetched, and putting the picture away still works', () => {
+  const gone = [], bin = (n) => ({ dispose: () => gone.push(n) }), a = Object.assign(new Above(), { mesh: { removeFromParent() {}, geometry: bin('g'), material: bin('m') }, u: { tAll: { value: bin('all') }, tLit: { value: null } } }); a.dispose(); assert.deepEqual(gone, ['g', 'm', 'all']);
 });
