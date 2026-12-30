@@ -11,3 +11,7 @@ for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
 // the bridges, where there is water below
 for (const { p, w: wide } of C.decks) for (let i = 0, r = Math.max(...wide); i + 5 < p.length; i += 3) { const x = p[i + 3] - p[i], z = p[i + 4] - p[i + 1], L = Math.hypot(x, z) || 1; for (let a = 0; a <= L; a += 2) for (let b = -r; b <= r; b += 1.5) { const u = Math.floor((p[i] + x / L * a - z / L * b - C.play[0]) / S), v = Math.floor((p[i + 1] + z / L * a + x / L * b - C.play[1]) / S), n = (v * W + u) * 4; if (u >= 0 && v >= 0 && u < W && v < H && !px[n + 3]) px.set([98, 98, 100, 255], n); } }
 await writeFile(process.argv[2] + '/cbd.raw', px); console.log(W, H, C.play);
+// its lights at night, for tools/sydney_lights.py: lamps along the streets, and windows of the towers
+const lit = new Uint8Array(W * H), rnd = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
+for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const n = j * 2 * w + i * 2, k = j * W + i; if (!px[k * 4 + 3]) continue; const up = top[n] * .1 - C.ground(C.play[0] + i * S + cell, C.play[1] + j * S + cell), a = i >> 2, b = j >> 2; if (px[k * 4] === 98 && px[k * 4 + 2] === 100) lit[k] = (i + j) % 3 ? 45 : 200; else if (up > 14) lit[k] = rnd(i, j) < .1 + Math.min(.2, up / 500) ? 90 + 150 * rnd(j, i) : 12; else if (roadDist[n] > 128) lit[k] = i % 4 === (rnd(a, b) * 4 | 0) && j % 4 === (rnd(b, a) * 4 | 0) ? 255 : 26; }
+await writeFile(process.argv[2] + '/cbd_lights.raw', lit);

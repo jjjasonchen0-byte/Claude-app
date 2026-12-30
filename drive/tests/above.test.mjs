@@ -16,3 +16,6 @@ test('the picture has all of Sydney, and says what is water', async () => {
   const b = await readFile(new URL('../assets/sydney/above.bin', import.meta.url)), n = b.readUInt32LE(0), H = JSON.parse(b.subarray(4, 4 + n)), has = new Set(H.cells.map(([i, j]) => `${i},${j}`)), sq = (x, z) => has.has(`${Math.floor(x / 1024)},${Math.floor(z / 1024)}`);
   for (const [x, z] of [[60, 60], [-2279, -8095], [-27492, -10713], [-14086, 18017], [6109, 2378]]) assert.ok(sq(x, z)); assert.ok(!sq(10500, 8000), 'the open sea needs no square'); for (const [, , o, l] of [[0, 0, ...H.base], ...H.cells]) assert.equal(b.toString('latin1', 4 + n + o + 8, 4 + n + o + 12) + (4 + n + o + l <= b.length), 'WEBPtrue');
 });
+test('there are lights for the night, for the same piece of land', async () => {
+  const b = await readFile(new URL('../assets/sydney/lights.webp', import.meta.url)); assert.equal(b.toString('latin1', 8, 15), 'WEBPVP8'); const at = b.indexOf(Buffer.from([0x9d, 1, 0x2a])); assert.deepEqual([b.readUInt16LE(at + 3) & 16383, b.readUInt16LE(at + 5) & 16383], [44032 / 8, 36864 / 8]);
+});

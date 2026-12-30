@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, lerp } from './data.js';
-import { material } from './gpu.js';
+import { CITY, material } from './gpu.js';
 // All of Sydney from high up, for the start screen, and the way down into a street.
 // The picture is made by tools/sydney_above.py: from aerial photos (assets/above.bin, which has its own licence question and may be missing) or painted from the game's own map.
 // All of it is there at 8 m a pixel; round the place looked at, sharper squares are put together in a second texture that wraps round. Its clearness says what is land: the water is drawn here.
@@ -23,8 +23,8 @@ export class Above {
     A.cells = new Map(H.cells.map(([i, j, o, l]) => [i + ',' + j, [o, l]])); A.sharp = sharp && H.px * N <= max; if (A.sharp) { const s = new THREE.DataTexture(null, H.px * N, H.px * N); Object.assign(s, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: t.anisotropy, needsUpdate: true }); s.source.dataReady = false; renderer.initTexture(s); A.u.tNear = { value: s }; }
     // the land's own shape, with the sea at nought and a wide rim, so that no end of the world is in sight
     const [ax, az, bx, bz] = region.area, g = new THREE.PlaneGeometry(bx - ax, bz - az, region.w - 1, region.h - 1).rotateX(-Math.PI / 2).translate((ax + bx) / 2, 0, (az + bz) / 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setXYZ(i, x <= ax ? ax - 9e4 : x >= bx ? bx + 9e4 : x, Math.max(0, region.land[i]), z <= az ? az - 9e4 : z >= bz ? bz + 9e4 : z); } g.computeVertexNormals();
-    Object.assign(A.u, { tAll: { value: t }, wr: { value: new THREE.Vector4(H.area[0], H.area[1], 1 / (H.area[2] - H.area[0]), 1 / (H.area[3] - H.area[1])) }, rim: { value: new THREE.Vector4(ax, az, bx, bz) }, at: { value: new THREE.Vector3(0, 0, 0) }, show: { value: new THREE.Vector2(1, 1) } });
-    A.mesh = new THREE.Mesh(g, material('above', { roughness: 1, transparent: true }, { uniforms: A.u, vpars: 'varying vec3 vW;', vertex: { project_vertex: 'vW = transformed;' }, defines: { OPEN: '', ...A.sharp && { SHARP: '' } }, fragment: { clipping_planes_pars_fragment: 'varying vec3 vW; uniform sampler2D tAll, tNear; uniform vec4 wr, rim; uniform vec3 at; uniform vec2 show; float land;', map_fragment: `
+    Object.assign(A.u, { tAll: { value: t }, wr: { value: new THREE.Vector4(H.area[0], H.area[1], 1 / (H.area[2] - H.area[0]), 1 / (H.area[3] - H.area[1])) }, rim: { value: new THREE.Vector4(ax, az, bx, bz) }, at: { value: new THREE.Vector3(0, 0, 0) }, show: { value: new THREE.Vector2(1, 1) }, tLit: { value: null } });
+    A.mesh = new THREE.Mesh(g, material('above', { roughness: 1, transparent: true }, { uniforms: A.u, vpars: 'varying vec3 vW;', vertex: { project_vertex: 'vW = transformed;' }, defines: { OPEN: '', ...A.sharp && { SHARP: '' } }, fragment: { clipping_planes_pars_fragment: 'varying vec3 vW; uniform sampler2D tAll, tNear, tLit; uniform vec4 wr, rim; uniform vec3 at; uniform vec2 show; float land;', map_fragment: `
       vec2 P = vW.xz, u = clamp((P - wr.xy)*wr.zw, 0., 1.); vec4 t = texture2D(tAll, u);
       #ifdef SHARP
       t = mix(t, texture2D(tNear, P/${(CELL * N).toFixed(1)}), at.z*smoothstep(${NEAR.toFixed(1)}, ${(NEAR * .75).toFixed(1)}, distance(P, at.xy)));
@@ -34,11 +34,15 @@ export class Above {
       vec2 wave = texture2D(cNoise, P/1900. + cTime*.0011).rg + texture2D(cNoise, P.yx/610. - cTime*.0021).gb - 1.;
       diffuseColor.rgb = mix(mix(vec3(.008, .036, .058), vec3(.016, .078, .088), coast) + wave.x*.006, c*c*1.25, land);
       diffuseColor.a = max(show.x, show.y*smoothstep(700., 1250., distance(P, at.xy)));`, emissivemap_fragment: `
-      if(cNight > .01){                           // the lights of the streets, one every 40 m or so where there is more roof and road than green
-        float px = max(fwidth(P.x), fwidth(P.y)), w = max(5., px*.8); vec2 q = P/38., i = floor(q); float h = fract(sin(dot(i, vec2(12.9898, 78.233)))*43758.5453); vec2 o = (fract(q) - .5 - (vec2(h, fract(h*57.)) - .5)*.6)*38.;
-        float town = land*smoothstep(.16, .02, c.g - (c.r + c.b)*.5)*smoothstep(.12, .3, c.g); totalEmissiveRadiance += cNight*town*mix(vec3(1., .62, .3), vec3(1., .86, .66), fract(h*13.))*(pow(fract(h*91.7), 12.)*exp(-dot(o, o)/(w*w))*2.2 + .02)*(.35 + 1.5*texture2D(cNoise, P/5200.).r);
+      if(cNight > .01){                           // the lights of the streets and towers (tools/sydney_lights.py), and the glow of a whole neighbourhood round them
+        float l = texture2D(tLit, u).r, glow = textureLod(tLit, u, 4.5).r, k = step(off, 0.); totalEmissiveRadiance += cNight*k*mix(vec3(1., .56, .24), vec3(1., .84, .62), texture2D(cNoise, P/900.).r)*(l*l*2.6 + glow*glow*.9);
       }`, roughnessmap_fragment: 'roughnessFactor = mix(.4, 1., land);', normal_fragment_maps: 'normal = normalize(normal + (viewMatrix*vec4(wave.x, 0., wave.y, 0.)).xyz*.03*(1. - land));' } })); A.mesh.frustumCulled = false; A.mesh.renderOrder = 40;
     A.f = { x: -300, y: 0, z: 100, d: 9600 }; A.goal = { ...A.f }; A.eye = new THREE.Vector3(); A.dir = new THREE.Vector3(); A.time = 0; A.t = 0; return A;
+  }
+  // the lights, fetched the first time it is dark
+  async lights() {
+    this.lit = true; const { r, H: { area: [a, b, c, d] } } = this, w = (c - a) / 8, k = w <= r.capabilities.maxTextureSize ? 1 : 2, pic = await createImageBitmap(await (await fetch('assets/sydney/lights.webp')).blob(), { colorSpaceConversion: 'none', resizeWidth: w / k, resizeHeight: (d - b) / 8 / k }); if (this.gone) return pic.close();
+    const t = new THREE.Texture(pic, undefined, undefined, undefined, THREE.LinearFilter, THREE.LinearMipmapLinearFilter, THREE.RedFormat); Object.assign(t, { flipY: false, unpackAlignment: 1, anisotropy: this.u.tAll.value.anisotropy, needsUpdate: true, onUpdate: () => pic.close() }); r.initTexture(t); this.u.tLit.value = t;
   }
   // is nothing but this picture in sight?
   get high() { return this.eye.y > HIGH || !this.eye.y; }
@@ -54,7 +58,7 @@ export class Above {
   back() { Object.assign(this.f, { d: this.last.d, x: this.last.x, z: this.last.z }); this.to = null; this.free = false; this.hold(this.f.x, this.f.z, Math.max(this.f.d, 5000)); }
   // view: { fov } and the camera as the game would have it now, which the way down ends in.   -> true once it is there
   step(dt, camera, view, calm) {
-    const { f, goal: g, u } = this; let q, w = 0; this.time += dt;
+    const { f, goal: g, u } = this; let q, w = 0; this.time += dt; if (CITY.cNight.value > .01 && !this.lit) this.lights().catch((e) => console.warn('No lights:', e));
     if (!this.to) { const k = 1 - Math.exp(-dt * 5); f.x += (g.x - f.x) * k; f.z += (g.z - f.z) * k; f.d *= (g.d / f.d) ** k; f.y += (Math.max(0, this.region.coarse(f.x, f.z)) - f.y) * k; if (!this.still && !calm) { g.x = -300 + Math.sin(this.time * .05) * 420; g.z = 100 + Math.sin(this.time * .037) * 260; } q = { ...f, pitch: PITCH, yaw: Math.PI }; }
     else {
       const a = this.aim, b = this.to, k = 1 - Math.exp(-dt * 3); a.x += (b.x - a.x) * k; a.y += (b.y - a.y) * k; a.z += (b.z - a.z) * k; a.yaw += turn(b.yaw - a.yaw) * k;
@@ -78,5 +82,5 @@ export class Above {
     while (this.jobs.length && !this.gone) { const l = this.jobs.splice(0, 4), got = await Promise.all(l.map(([k, id]) => this.slots[k] === id && this.cells.has(id) ? this.pic(...this.cells.get(id)).catch(() => null) : null)); if (this.gone) break; bind(); l.forEach(([k, id], n) => { if (this.slots[k] === id) { gl.texSubImage2D(gl.TEXTURE_2D, 0, (k % N) * px, (k / N | 0) * px, px, px, gl.RGBA, gl.UNSIGNED_BYTE, got[n] || (this.none ||= new Uint8Array(px * px * 4))); this.wait.delete(k); } got[n]?.close(); }); if (!this.jobs.length || this.jobs.length % 16 === 0) gl.generateMipmap(gl.TEXTURE_2D); }
     this.busy = false;
   }
-  dispose() { this.gone = true; this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.mesh.material.dispose(); for (const n of ['tAll', 'tNear']) this.u[n]?.value.dispose(); this.blob = null; }
+  dispose() { this.gone = true; this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.mesh.material.dispose(); for (const n of ['tAll', 'tNear', 'tLit']) this.u[n]?.value.dispose(); this.blob = null; }
 }
