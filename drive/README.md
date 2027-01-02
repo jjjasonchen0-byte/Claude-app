@@ -29,7 +29,7 @@ Cars: 36 to drive, in a list that scrolls, by kind. Utes and off-roaders: Ford R
 
 **In the driver's seat** – press C until you sit inside, and once more to sit close to the wheel. `cabin.js`: gloved hands that hold the rim and go round with it (`tools/hand.py` bends a hand model round it), live dials and map on the car's own screens, three mirrors that share one picture of the road behind (every other frame), sun that falls in through the windows, and a windscreen with dust, fine scratches, rain and wipers. `chase.js`: the head is thrown about by braking and bends, looks a little into them and trembles with the road; with "reduce motion" set in the system it stays still. The same file has the springs of the outside camera.
 
-Keys: W A S D or arrows, the mouse turns the camera (no button needed; it swings back behind the car when you leave it alone), Space handbrake, C camera, H horn, L headlights, R back on the road, F wash and repair, T radio, M or Esc menu (Q and E change tab). Every menu also works with arrow keys, a gamepad or touch; the Controls tab lists it all.
+Keys: W A S D or arrows, the mouse turns the camera (no button needed; it swings back behind the car once you have left it alone for 3 seconds), Space handbrake, C camera, H horn, L headlights, R back on the road, F wash and repair, T radio, M or Esc menu (Q and E change tab). Every menu also works with arrow keys, a gamepad or touch; the Controls tab lists it all.
 
 ## Where the techniques from the six videos are
 

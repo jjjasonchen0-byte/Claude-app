@@ -19,6 +19,22 @@ export class Chase {
   }
 }
 
+// Who turns the camera: the player. From the first touch of the mouse, a finger or the stick it stays where they point it, whatever the car does; only after REST seconds without one does it turn by itself again, gently at first.
+// v: { ox, oy }, what the player has added to the camera's own direction
+export const REST = 3;
+export class Gaze {
+  constructor() { this.cut(); }
+  cut() { Object.assign(this, { still: 0, hold: 0, sum: 0, at: null }); }
+  // n: how far the mouse went; a knocked desk is not a wish to look round
+  touch(n = 9) { this.sum += n; if (this.sum > 3) this.still = REST; }
+  // own: the camera's own direction, null while it has none; rate: how fast it swings back
+  step(dt, v, own, rate) {
+    this.sum *= Math.exp(-dt * 3); this.still = Math.max(0, this.still - dt); this.hold = this.still ? 1 : Math.max(0, this.hold - dt);
+    if (own !== null && this.at !== null) { const d = own - this.at; v.ox -= (d - Math.round(d / 6.2832) * 6.2832) * this.hold; } this.at = own;
+    const k = Math.exp(-dt * rate * (1 - this.hold)); v.ox -= Math.round(v.ox / 6.2832) * 6.2832; v.ox *= k; v.oy *= k;
+  }
+}
+
 // The driver's head, seen from inside: thrown forward by the brakes and out of a bend, looking a little into it, and trembling with the road. Metres and radians in the car's own space (x left, y up, z ahead)
 export class Head {
   constructor() { Object.assign(this, { x: S(), y: S(), z: S(), look: S(), nod: S(), roll: S(), t: 0 }); }
