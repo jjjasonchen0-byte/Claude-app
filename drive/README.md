@@ -91,6 +91,8 @@ Keys: W A S D or arrows, the mouse turns the camera (no button needed; it swings
 
 **Roundabouts** – where the map has a ring, there is one: 2,577 pieces of ring street in all of Sydney, 22 places in the city centre. Island with kerb, planting and chevron boards, give-way lines, and traffic that goes round clockwise and gives way to its right (`sim.js`). Painted mini-roundabouts are not in the data and are missing.
 
+**Speed humps** – `bumps.js`. 1,518 places from OpenStreetMap (`tools/bumps.py`): raised zebra crossings, round humps, rubber bumps in car parks and lanes, cushions, rumble strips. Each is a real rise of the road from kerb to kerb with the paint NSW puts on it; the car's springs feel it, and traffic slows to about 27 km/h. Nearly all come from Overture's copy of the map, which lists the raised crossings of all Sydney but few of the plain humps in side streets.
+
 **Solid things** – fences, railings, noise walls, garden steps, shelters and the sides of bridges stop the car from both sides (`player.js`). `clear.js` keeps the city's lanes free when the map loads: lamps and trees in a lane step aside, a lane that scrapes a house moves over, and a bridge has no wall where a lane runs through it. A tree beside or under a bridge grows only as far as it has room, lamps and poles there are left out (`beneath` in `plants.js`), and a footpath on a road bridge is raised above its lanes (`footways` in `data.js`). Streets that pass through a building or under a viaduct get an opening of their size (`tools/city.py`).
 
 **Settings** – `settings.js`, laid out like those of the big open-world driving games: kinds at the left, a list of rows that scrolls with the wheel, arrow keys or a gamepad, sliders and arrows to change a row, and a line below that says what it does. The blur at speed is a tenth of what it was, and has its own slider.
@@ -119,7 +121,7 @@ Greater Sydney: `tools/sydney_get.py <data>` fetches everything, `tools/sydney_r
 
 ## Credits and licences
 
-- Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. `assets/city.bin` and `assets/sydney/` are derived databases under the same licence.
+- Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. `assets/city.bin`, `assets/bumps.bin` and `assets/sydney/` are derived databases under the same licence.
 - Places that fill gaps in the map: [Overture Maps Foundation](https://overturemaps.org), release 2026-12-16.0, [CDLA-Permissive-2.0](https://cdla.dev/permissive-2-0/).
 - Street numbers and block boundaries: NSW Property map © State of New South Wales (Spatial Services, a business unit of the Department of Customer Service), changed; only house number, street and the distance to each boundary are kept, no names of owners (the map has none). Check its licence for your use before selling the game.
 - Elevation © Commonwealth of Australia (Geoscience Australia), CC BY 4.0.

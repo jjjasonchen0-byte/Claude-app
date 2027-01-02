@@ -226,7 +226,7 @@ export function groundMaterial(tex, deep, yard) {
   });
 }
 
-class Buf {                              // growing vertex buffer for hand-made geometry
+export class Buf {                              // growing vertex buffer for hand-made geometry
   constructor() { this.p = []; this.a = []; this.k = []; this.i = []; }
   v(x, y, z, nx, ny, nz, l, k = 1) { this.p.push(x, y, z); this.a.push(nx * 127, ny * 127, nz * 127, l); this.k.push(k, 0); return this.p.length / 3 - 1; }
   quad(a, b, c, d) { this.i.push(a, b, c, a, c, d); }
@@ -270,7 +270,7 @@ export function buildGround(C, tex, deep) {
     const h = new THREE.BufferGeometry(); for (const n in g.attributes) h.setAttribute(n, g.attributes[n]); h.setIndex(new THREE.BufferAttribute(fdx, 1)); h.boundingSphere = g.boundingSphere;
     const m = new THREE.Mesh(g, mat); m.userData.lod = [g, h, 420]; m.scale.setScalar(1 / 200); m.position.set(ox, -20, oz); m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix(); group.add(m);
   }
-  const lines = paint(C); for (const m of lines.children || []) m.userData.max = 600; group.add(decks(C.decks, mat)); group.add(lines); group.paint = lines.children[0].material; if (!C.region) group.add(farLand(C));
+  const lines = paint(C); for (const m of lines.children || []) m.userData.max = 600; group.add(decks(C.decks, mat)); group.add(lines); group.paint = lines.children[0].material; group.lines = lines.children; group.soil = mat; if (!C.region) group.add(farLand(C));
   return group;
 }
 

@@ -100,6 +100,7 @@ export class Traffic {
       if (v.body || v.wreck) { v.still = v.wreck ? v.still + dt : 0; if (v.body && v.seg.cars.includes(v)) { roads.at(seg, v.s, out); v.s = clamp(v.s + (v.body.vx * out.dx + v.body.vz * out.dz) * dt, 0, seg.len - .05); } continue; }      // crash.js moves it; its place in the lane goes along
       let want = seg.v * v.keen, gap = 1e9, vl = 0; const nose = v.s + v.front, look = 12 + v.v * 3.2;
       if (seg.lane) { const t = v.next, d = seg.len - nose - .3; if (t) { want = Math.min(want, Math.sqrt(t.v * t.v + 2 * 1.9 * Math.max(0, d))); if (!v.go && d < Math.max(5, v.v * v.v / 4.2 + 3)) { if (this.clear(v, t, Math.max(d, 0))) { v.go = true; t.held.add(v); } else if (d > -v.front - 1) { gap = Math.max(d, .01); } } } }
+      for (const [h, slow] of seg.humps || []) { const s = (seg.dir ? h : seg.P.length - h) - seg.a; if (s > v.s - v.wb - 1) want = Math.min(want, Math.sqrt(slow * slow + 3.2 * Math.max(0, s - nose - 2))); }      // over a hump, both axles
       for (const c of seg.cars) if (c !== v && c.s > v.s) { const g = c.s - c.len + c.front - nose; if (g < gap) { gap = Math.max(g, .01); vl = c.v; } }
       let d = seg.len - nose, n = v.next, sg = seg; for (let h = 0; h < 2 && n && d < look; h++) { for (const c of n.cars) { const g = d + c.s - c.len + c.front; if (g < gap && c !== v) { gap = Math.max(g, .01); vl = c.v; } } d += n.len; sg = n; n = n.lane ? null : n.to; }
       // the player, trams and people in the way
