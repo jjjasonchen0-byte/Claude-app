@@ -116,7 +116,7 @@ export class Region {
     if (this.goal) [x, z] = this.goal;
     const list = this.want(x, z, this.reach); this.wanted = new Set(list.map((l) => l[1])); this.left = 0; let close = 0;
     for (const [d, k, i, j] of list) { if (this.tiles.has(k)) continue; this.left++; if (d < 700) close++; if (this.wait.has(k) || performance.now() - (this.bad.get(k) ?? -1e9) < 5000) continue; const h = this.helpers.reduce((a, b) => b.busy < a.busy ? b : a); if (h.busy > 1) continue; h.busy++; this.wait.set(k, 1); h.postMessage({ id: k, tx: i, tz: j }); }
-    if (this.age++ % 30 === 0) for (const [k, t] of this.tiles) { const i = Math.floor(k / 4096 + .5), j = k - i * 4096; if (Math.hypot(Math.max(i * T - x, 0, x - i * T - T), Math.max(j * T - z, 0, z - j * T - T)) > this.reach + 620) { this.drop(k); this.now?.has.delete(k); } }
+    if (this.age++ % 30 === 0) for (const [k, t] of this.tiles) { if (t && !t.done) continue; const i = Math.floor(k / 4096 + .5), j = k - i * 4096; if (Math.hypot(Math.max(i * T - x, 0, x - i * T - T), Math.max(j * T - z, 0, z - j * T - T)) > this.reach + 620) { this.drop(k); this.now?.has.delete(k); } }
     const t0 = performance.now(); while (this.jobs.length && performance.now() - t0 < ms) if (this.jobs[0].next().done) this.jobs.shift();
     { const b = this.box, d = Math.min(x - b[0], z - b[1], b[2] - x, b[3] - z), v = this.now && d < (this.lit === this.core ? 500 : 650) ? this.now : this.core; if (v !== this.lit && this.sun) this.light(v); }
     const ox = Math.round(x / T) - W / 2, oz = Math.round(z / T) - W / 2, n = this.now, away = !n || Math.abs(n.at[0] / T - ox) > 1 || Math.abs(n.at[1] / T - oz) > 1;
