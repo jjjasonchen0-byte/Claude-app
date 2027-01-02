@@ -54,7 +54,7 @@ export const Pin: React.FC<{ who: Who; x: number; y: number; u?: number; show?: 
         <div style={{ position: 'absolute', left: 0, top: 0, width: 38 * u, height: 38 * u, display: 'grid', placeItems: 'center', fontFamily: FONT, fontWeight: 700, fontSize: 15 * u, color: '#fff' }}>{q.letter}</div>
       </div>
       {labelOn > 0.01 && (
-        <div style={{ position: 'absolute', left: -300 + (x > -60 && x < W + 60 ? slide : 0), width: 600, top: -(47 + 28) * u, display: 'flex', justifyContent: 'center', opacity: labelOn, transform: `translateY(${(1 - labelOn) * 14}px)` }}>
+        <div style={{ position: 'absolute', left: -300 + (x > -60 && x < W + 60 ? slide : 0), width: 600, top: -(47 + 31) * u, display: 'flex', justifyContent: 'center', opacity: labelOn, transform: `translateY(${(1 - labelOn) * 14}px)` }}>
           <div style={{ padding: `${5 * u}px ${11 * u}px`, borderRadius: 99, background: 'rgba(255,255,255,.94)', boxShadow: '0 6px 20px rgba(0,20,50,.16)', fontFamily: FONT, fontWeight: 600, fontSize: 13 * u, lineHeight: 1.15, color: '#111', whiteSpace: 'nowrap' }}>{label ?? q.name}</div>
         </div>
       )}

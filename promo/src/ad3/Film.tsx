@@ -144,17 +144,17 @@ export const Film3: React.FC = () => (
     <Stage3 />
     <Evening />
     <AppPhone />
-    <Words text={'“Let’s meet\n*halfway.*”'} from={b(.5)} to={b(3.5)} top={250} size={136} />
+    <Words text={'“Let’s meet\n*halfway.*”'} from={b(.5)} to={b(3.35)} top={250} size={136} />
     <Words text={'Halfway\nfor *who?*'} from={b(4)} to={b(7.1)} top={250} size={136} />
     <Words text={'Four friends.\nFour *ends of town.*'} from={b(8.8)} to={b(13.9)} top={112} />
     <Words text={'Meet checks every\ntrip *at once.*'} from={b(14.5)} to={b(18.5)} top={112} />
-    <Words text={'Ryan’s on the *ferry.*'} from={b(19.5)} to={b(23.3)} top={120} size={104} /><Ride who="ryan" from={b(20.2)} to={b(23.3)} text="from Manly" top={262} />
+    <Words text={'Ryan’s on the *ferry.*'} from={b(19.3)} to={b(22.7)} top={120} size={104} /><Ride who="ryan" from={b(20)} to={b(22.7)} text="from Manly" top={262} />
     <Words text={'Jake’s on his *bike.*'} from={b(24.6)} to={b(28.2)} top={120} size={104} /><Ride who="jake" from={b(25.3)} to={b(28.2)} text="over the Bridge" top={262} />
     <Words text={'You’re on the *tram.*'} from={b(30.2)} to={b(33.1)} top={120} size={104} /><Ride who="you" from={b(30.9)} to={b(33.1)} text="up George Street" top={262} />
     <Words text={'Emily’s on the *bus.*'} from={b(34.2)} to={b(36.9)} top={120} size={104} /><Ride who="emily" from={b(34.9)} to={b(36.9)} text="past Hyde Park" top={262} />
     <Words text={'And everyone\ngets there *together.*'} from={b(38)} to={b(44.2)} top={140} size={108} />
-    <Words text={'Fair for everyone.\nAbout *half an hour.*'} from={b(51)} to={b(55)} top={96} size={100} />
-    <Words text={'146 places to eat,\n*right there.*'} from={b(55.5)} to={b(58.5)} top={96} size={100} />
+    <Words text={'Fair for everyone.\nAbout *half an hour.*'} from={b(51)} to={b(54.85)} top={96} size={100} />
+    <Words text={'146 places to eat,\n*right there.*'} from={b(55.5)} to={b(58.35)} top={96} size={100} />
     <Words text={'Send the invite.\n*See you Friday.*'} from={b(59)} to={b(61.6)} top={96} size={100} />
   </AbsoluteFill>
 );
