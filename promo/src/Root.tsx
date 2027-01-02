@@ -12,6 +12,9 @@ import { BRAND_BEATS } from './shots/Brand';
 import { Thumbnail } from './Thumbnail';
 import { Film2, Film2Sound } from './ad2/Film';
 import { TOTAL2 } from './ad2/grid';
+import { Film3 } from './ad3/Film';
+import { Sound3 } from './ad3/Sound';
+import { TOTAL3 } from './ad3/clock';
 
 const LATE = lateSfx({ race: RACE_BEATS, tabs: TABS_BEATS, glide: { peak: 48 }, invite: INVITE_BEATS, brand: BRAND_BEATS });
 
@@ -88,6 +91,8 @@ export const Root: React.FC = () => (
     <Still id="Thumbnail" component={Cover} width={W} height={H} />
     {/* advert 2, "Tug of war" (SPEC-2.md) */}
     <Composition id="MeetAd2" component={Film2} durationInFrames={TOTAL2} fps={FPS} width={W} height={H} defaultProps={{ bgm: true }} />
+    <Composition id="MeetAd3" component={Film3} durationInFrames={TOTAL3} fps={FPS} width={W} height={H} />
+    <Composition id="MeetAd3Sound" component={Sound3} durationInFrames={TOTAL3} fps={FPS} width={W} height={H} />
     <Composition id="MeetAd2Sound" component={Film2Sound} durationInFrames={TOTAL2} fps={FPS} width={W} height={H} defaultProps={{ bgm: true }} />
     <Composition id="MeetAd" component={MeetAd} durationInFrames={TOTAL} fps={FPS} width={W} height={H} defaultProps={{ bgm: true }} />
     <Composition id="MeetAdSound" component={MeetAdSound} durationInFrames={TOTAL} fps={FPS} width={W} height={H} defaultProps={{ bgm: true }} />

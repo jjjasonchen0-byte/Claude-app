@@ -24,7 +24,7 @@ export const SAFE = { top: 50, bottom: 34 };
 /** A phone in New York: US English (dates as 12/4/2026, distances in miles), Eastern time. */
 export const PHONE = { locale: 'en-US', lang: 'en_US', timezoneId: 'America/New_York' };
 
-export async function openRig({ fps = FPS, dt = null, scale = 3, start = '2026-12-04T18:30:00-05:00', dark = false, out = path.join(REPO, 'promo/public/captures'), url = null, phone = PHONE } = {}) {
+export async function openRig({ fps = FPS, dt = null, scale = 3, start = '2026-12-04T18:30:00-05:00', dark = false, out = path.join(REPO, 'promo/public/captures'), url = null, phone = PHONE, every = 1 } = {}) {
   let server = null;
   // (page time per recorded frame: 1/30 s, or finer for footage meant to play in slow motion)
   // (Playwright's clock rounds each step up to whole ms, and fires animation frames on a 16 ms grid: a step
@@ -132,6 +132,7 @@ export async function openRig({ fps = FPS, dt = null, scale = 3, start = '2026-1
   async function snap() {
     if (!clip) return;
     clip.n++;
+    if (clip.n % every) return; // (`every`: the film shows only each second picture: the others are stepped through, not taken)
     await page.screenshot({ path: path.join(clip.dir, `${String(clip.n).padStart(5, '0')}.jpg`), type: 'jpeg', quality: 93 });
   }
   /** On camera: n frames, each one step of page time and a picture of it. */

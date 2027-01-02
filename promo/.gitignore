@@ -26,3 +26,11 @@ public/captures-hd-dark/*.mp4
 public/audio/rope-*.mp3
 public/captures-hd-sydney/raw/
 public/captures-hd-sydney/*.mp4
+# advert 3: the drawn frames of the toy city, the app's raw footage (made again by city3d/ and capture/city-app.mjs)
+public/captures-city/raw/
+public/captures-city/city/
+public/captures-city/preview/
+public/captures-city/*.mp4
+# the music of advert 3: "Tonight" by Michael Ramir C., free from mixkit.co (track 841); get it there
+public/audio/tonight.mp3
+public/captures-city/*.png
