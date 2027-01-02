@@ -8,6 +8,8 @@ KIND = {'hump': 0, 'bump': 1, 'mini_bumps': 1, 'table': 2, 'choked_table': 2, 'c
 def kind(t):
     k = {KIND[v] for v in str(t.get('traffic_calming') or t.get('traffic_calming:forward') or '').split(';') if v in KIND}
     return min(k) if k else 2 if t.get('crossing') == 'raised' or t.get('crossing:raised') == 'yes' else None
+FOOT = {'footway', 'path', 'cycleway', 'steps', 'pedestrian', 'corridor', 'bridleway'}
+def under(t): return t.get('tunnel', 'no') != 'no' or 'yes' in (t.get('covered'), t.get('indoor')) or 'underground' in (t.get('location'), t.get('parking')) or t.get('layer', '0').startswith('-')
 rows, seen = [], {}
 def put(lon, lat, t, src):
     k = kind(t)
@@ -19,7 +21,10 @@ def read(f):
     src = {}
     if f.endswith('.pbf'):
         import osmium
-        for o in osmium.FileProcessor(f, osmium.osm.NODE).with_filter(osmium.filter.KeyFilter('traffic_calming', 'crossing:raised', 'crossing')): put(o.location.lon, o.location.lat, dict(o.tags), src)
+        N = {o.id: (o.location.lon, o.location.lat, dict(o.tags)) for o in osmium.FileProcessor(f, osmium.osm.NODE).with_filter(osmium.filter.KeyFilter('traffic_calming', 'crossing:raised', 'crossing')) if kind(dict(o.tags)) is not None}; good = set()
+        for w in osmium.FileProcessor(f, osmium.osm.WAY).with_filter(osmium.filter.KeyFilter('highway')):      # only on a road, and not in a garage under the ground
+            if w.tags['highway'] not in FOOT and not under(w.tags): good.update(n.ref for n in w.nodes if n.ref in N)
+        for i in sorted(good): put(*N[i], src)
     elif f.endswith('.json'):
         L = json.load(open(f)); L = L.get('elements', []) if isinstance(L, dict) else []; at = {e['id']: e for e in L if e['type'] == 'node' and 'lat' in e}
         for e in L:

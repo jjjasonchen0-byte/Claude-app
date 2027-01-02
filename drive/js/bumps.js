@@ -25,11 +25,13 @@ export class Bumps extends THREE.Group {
     const { C } = this, out = []; if (!list.length) return out;
     for (const [x, z, kind, zebra] of list) {
       let best = 7, e = null, q; for (const r of edges) { let c = 0; for (let i = 0; i + 5 < r.p.length; i += 3) { const ax = r.p[i], az = r.p[i + 1], ex = r.p[i + 3] - ax, ez = r.p[i + 4] - az, l = Math.hypot(ex, ez); if (l > .05) { const t = Math.min(1, Math.max(0, ((x - ax) * ex + (z - az) * ez) / (l * l))), d = Math.hypot(x - ax - ex * t, z - az - ez * t); if (d < best) { best = d; e = r; q = { x: ax + ex * t, z: az + ez * t, dx: ex / l, dz: ez / l, s: c + l * t }; } } c += l; } }
+      if (e && best > 2.6 && C.roadDist(x, z) < 1) continue;      // it belongs to a lane beside this street, which the game does not have
       if (!e && C.roadDist(x, z) > 1) {      // a lane or car park the traffic does not know: it goes across where the road is narrowest
         const far = (a) => { let n = 0; for (const o of [-1, 1]) for (let u = 0; u < 12 && C.roadDist(x + Math.cos(a) * u * o, z + Math.sin(a) * u * o) > 0; u += .25) n++; return n; }; let a = 0; for (let k = 1, m = far(0); k < 24; k++) { const n = far(k * Math.PI / 24); if (n < m) { m = n; a = k * Math.PI / 24; } }
         e = { wl: 4, wr: 4, lanes: [] }; q = { x, z, dx: Math.sin(a), dz: -Math.cos(a), s: 0 };
       }
       if (!e || e.up || C.roadDist(q.x, q.z) < .3) continue;
+      if (out.some((b) => { const [s, u] = local(b, q.x, q.z); return Math.abs(s) < (SHAPES[b.kind].L + SHAPES[kind].L) / 2 && u > b.l - 1 && u < b.r + 1; })) continue;      // the same one mapped twice
       const wide = (o, m) => { let u = 0; while (u < m && C.roadDist(q.x - q.dz * o * (u + .2), q.z + q.dx * o * (u + .2)) > .04) u += .2; return u; }, l = -wide(-1, e.wl + 2.5), r = wide(1, e.wr + 2.5); if (r - l < 2.2) continue;
       const n = kind === 3 ? Math.max(1, Math.round((r - l) / 3.4)) : 1, put = (l, r) => { const b = { ...q, kind, zebra, l, r }; out.push(b); return b; }; if (kind === 3) for (let i = 0; i < n; i++) { const m = l + (r - l) * (i + .5) / n; put(m - .9, m + .9); } else put(l, r);
       for (const t of e.lanes) if (!(t.humps ||= []).some((h) => h[0] === q.s)) t.humps.push([q.s, SHAPES[kind].v]);
