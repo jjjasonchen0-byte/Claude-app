@@ -59,6 +59,8 @@ export class Roads {
 }
 
 // ---------------------------------------------------------------- cars, buses, trucks and trams
+// outside the old map's box a tram follows the track tile.js lays: on the street, unless that is far above or below (a bridge, a tunnel)
+export const ride = (C, q) => { if (C.region?.out(q.x, q.z)) { const g = C.ground(q.x, q.z); if (Math.abs(q.y - g) < 2.5) q.y = g + .05; } };
 export class Traffic {
   constructor(roads, { max = 40, seed = 1, paint = () => [.8, .8, .8] } = {}) {
     this.roads = roads; this.max = max; this.R = rng(seed); this.paint = paint; this.cars = []; this.pool = []; this.obs = []; this.sees = () => false; this.first = true; this.honk = null; this.o = {};
@@ -116,7 +118,7 @@ export class Traffic {
       if (v.hx || v.hz || v.hyaw) { const k = Math.exp(-v.v * dt * .22); v.hx *= k; v.hz *= k; v.hyaw *= k; if (Math.abs(v.hx) + Math.abs(v.hz) + Math.abs(v.hyaw) < .02) v.hx = v.hz = v.hyaw = 0; v.x += v.hx; v.z += v.hz; v.yaw += v.hyaw; }      // back into the lane as it drives
     }
     for (const t of this.trams) {
-      const P = t.P, n = t.parts.length, L = n * 13.2, pos = (s) => { const q = P.at(clamp(t.rev ? P.length - s : s, 0, P.length)); if (t.rev) { q.dx = -q.dx; q.dz = -q.dz; } return q; }; let want = 11, stop = 1e9;
+      const P = t.P, n = t.parts.length, L = n * 13.2, pos = (s) => { const q = P.at(clamp(t.rev ? P.length - s : s, 0, P.length)); ride(this.roads.C, q); if (t.rev) { q.dx = -q.dx; q.dz = -q.dz; } return q; }; let want = 11, stop = 1e9;
       if (t.dwell > 0) { t.dwell -= dt; want = 0; } else { const q = t.halts.find((h) => h > t.done + 5) ?? 1e9; want = Math.min(want, Math.sqrt(Math.max(.05, q - t.s) * 2 * .9)); if (q - t.s < .3) { t.dwell = 12; t.done = q; } }
       const h = pos(t.s); if (Math.hypot(h.x - px, h.z - pz) < 260) { for (let e = 1; e < 6 + t.v * t.v / 2.4; e += 2) { const q = pos(t.s + 1 + e); for (const b of obs) if (!b.tram && !b.soft && (b.x - q.x) ** 2 + (b.z - q.z) ** 2 < (b.r + 1.5) ** 2) stop = Math.min(stop, e); for (const c of cars) if ((c.x - q.x) ** 2 + (c.z - q.z) ** 2 < 7) stop = Math.min(stop, e); if (stop < 1e9) break; } }
       for (const u of this.trams) if (u.P === P && u.s > t.s && u.s - L - 3 - t.s < stop) stop = Math.max(0, u.s - L - 3 - t.s);      // the tram in front

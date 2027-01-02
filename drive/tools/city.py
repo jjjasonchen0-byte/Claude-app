@@ -21,7 +21,7 @@ import smooth as curve
 from pyproj import Transformer
 from PIL import Image, ImageDraw
 import mapbox_earcut as earcut
-import fronts, stations
+import fronts, stations, sydney_rail
 
 OSM, DEM, OUT = sys.argv[1:4]
 T0 = time.time()
@@ -202,6 +202,45 @@ def rounded(ways):
         o.ids = ids; o.line = LineString([rn[n] for n in ids]); o.on = [pair.get((i, e)) or near.get((i, e)) for e in (0, 1)]; o.on = [x and (ways[x[0]], x[1]) for x in o.on]
     return new
 log('points put into bends', [rounded(w) for w in (roads, minor, tracks, heavy)])
+BS, BN = (-3.4, -1580.6), (257.6, -2081.9)          # midpoints of the mapped pylon pairs
+deck_y = lambda u: 50.5 + 3.5 * (1 - (2 * u - 1) ** 2)      # the deck of the Harbour Bridge, 51 m up at the pylons, which it meets climbing 1 in 40
+def raw(x, z):       # the land as it was surveyed, cuttings and all, also beyond this map
+    e, n = to_utm.transform(LON0 + np.atleast_1d(x) / KX, LAT0 - np.atleast_1d(z) / KY); return np.maximum(ndimage.map_coordinates(dem, [(n1 - n) / 5 - .5, (e - e0) / 5 - .5], order=1, mode='nearest').astype(float), .8)
+# A railway is all but level, and the land is shaped to it: cuttings and banks, as wide as the gravel. Where trams run in a street they climb with the street
+def hill(r):         # where a railway goes into a hill: its last point outside, and how high the land is over the first metres of the tunnel
+    out = defaultdict(list); got = []
+    for i in r: out[i[0]].append(i[1]); out[i[-1]].append(i[-2])
+    for w in rw.values():
+        t = tags(w); ids = [n for n in w['nodes'] if n in rn]
+        if t.get('railway') not in ('rail', 'light_rail') or t.get('tunnel') in (None, 'no') or len(ids) < 2: continue
+        for k, l in ((ids[0], LineString([rn[n] for n in ids])), (ids[-1], LineString([rn[n] for n in ids[::-1]]))):
+            if k not in out: continue
+            p, b = np.array(rn[k]), np.array(rn[out[k][0]]); away = p + (b - p) / max(math.dist(p, b), .1) * 20; top = max(float(hgt(*l.interpolate(v).coords[0])) for v in (8, 16, 24, 32))
+            if top > float(hgt(*away)) + 3: got.append((*rn[k], top))
+    return got
+def level_rails():
+    yard = [[n for n in w['nodes'] if n in rn] for w in rw.values() if (t := tags(w)).get('railway') == 'rail' and t.get('tunnel') in (None, 'no') and num(t.get('layer'), 0) >= 0 and t.get('indoor') != 'yes' and not (t.get('bridge') not in (None, 'no', 'boardwalk') or num(t.get('layer'), 0) > 0)]; yard = [i for i in yard if len(i) > 1]
+    global yard_y
+    R = [(o.line, 1) for o in heavy] + [(LineString([rn[n] for n in i]), 0) for i in yard] + [(o.line, int(o.up)) for o in tracks]; tram = [0] * (len(R) - len(tracks)) + [1] * len(tracks); holes = hill([o.ids for o in heavy + tracks] + yard)
+    st = [o for o in roads + minor if not o.up]; lift = []; tree = STRtree([o.line for o in st]); span = [(*(np.array(BS) * (1 - u) + np.array(BN) * u), deck_y(u)) for u in np.linspace(0, 1, 48)]; ex = np.array(BN) - BS; ex /= np.hypot(*ex); span = [(x - ex[1] * r, z + ex[0] * r, y) for x, z, y in span for r in (-16, -12)]
+    for g, up in R:
+        for j in tree.query(g, predicate='crosses') if up else (): lift += [(x.x, x.y, float(hgt(x.x, x.y))) for x in getattr(g.intersection(st[j].line), 'geoms', [g.intersection(st[j].line)]) if x.geom_type == 'Point']
+    holes = [h for h in holes if all(h[2] - y > 11 or math.dist(h[:2], (x, z)) > 50 for x, z, y in lift)]      # a viaduct over a street that goes straight into a hill: the street decides
+    # a tram in a street lies on the street, however that climbs
+    road = unary_union([o.line.buffer(max(getattr(o, 'wl', 3), getattr(o, 'wr', 3))) for o in st]); shapely.prepare(road); on = [(x, z, float(hgt(x, z)) + .05) for (g, up), t in zip(R, tram) if t and not up for x, z in shapely.get_coordinates(shapely.line_interpolate_point(g, np.arange(0, g.length, 6))) if road.contains(Point(x, z)) and all(math.dist((x, z), h[:2]) > 40 for h in holes)]
+    Y, q = sydney_rail.heights(R, tram, raw, holes, lift, span * 4 + on); yard_y = {tuple(i): sh for i, sh in zip(yard, Y[len(heavy):])}; want = H.copy(); zs, xs = np.mgrid[:HH, :HW]; xs, zs = xs * HC + X0, zs * HC + Z0; off = np.full(H.shape, 99.)
+    for (g, up), sh in sorted(zip(R, Y), key=lambda v: v[0][1]):      # those on the ground first
+        if not g.intersects(PLAY): continue
+        if up: ground = off.copy()
+        c = shapely.get_coordinates(g.segmentize(8)); y = sydney_rail.at(g, sh, c)
+        for k in range(len(c) - 1):
+            a, v = c[k], c[k + 1] - c[k]; l = max(float(v @ v), 1e-6); i0, j0 = np.floor((np.minimum(c[k], c[k + 1]) - 15 - [X0, Z0]) / HC).astype(int).clip(0); i1, j1 = np.ceil((np.maximum(c[k], c[k + 1]) + 15 - [X0, Z0]) / HC).astype(int) + 1; w = np.s_[j0:max(j1, 0), i0:max(i1, 0)]
+            if not xs[w].size: continue
+            u = np.clip(((xs[w] - a[0]) * v[0] + (zs[w] - a[1]) * v[1]) / l, 0, 1); r = np.hypot(xs[w] - a[0] - v[0] * u, zs[w] - a[1] - v[1] * u); m = (r < off[w]) & (ground[w] > 11) if up else r < off[w]; off[w] = np.where(m, r, off[w]); t = y[k] + (y[k + 1] - y[k]) * u; want[w] = np.where(m, np.minimum(H[w], t - .9) if up else t, want[w])      # under a bridge only what would stick through it
+    # level as far as the gravel lies, then back to the land as it was. A street gives way by less than a metre, where trams run in it; otherwise it is left as it is: one beside a railway ends in a bank, one over a tunnel's mouth hides the track
+    near = ndimage.distance_transform_edt(np.asarray(raster(road.buffer(HC * .7), X0, Z0, HW, HH, HC)) == 0) * HC; fade = lambda a, b: (lambda f: f * f * (3 - 2 * f))(np.clip((b - off) / (b - a), 0, 1)); d = want - H; d *= np.where(near > 0, 1, np.clip(2 - abs(d) / .8, 0, 1)) * np.maximum(fade(4.5, 9), fade(6, 15) * np.clip((near - 1) / 5, 0, 1)); H[:] = np.round(np.where(H < 0, H, H + d) * 100) / 100
+    log('railways levelled: steepest %.1f %%' % q['steepest'], 'into a hill', len(holes), 'land moved by more than half a metre', int((abs(d) > .5).sum() * HC * HC), 'm2, most', round(float(abs(d).max()), 1), 'at', *(int(v) for v in (xs.flat[abs(d).argmax()], zs.flat[abs(d).argmax()]))); return {id(o): (o.line, sh) for o, sh in zip(heavy, Y)} | {id(o): (o.line, sh) for o, sh in zip(tracks, Y[len(R) - len(tracks):])}
+rail_y = level_rails(); rail_at = lambda o, p: float(sydney_rail.at(*rail_y[id(o)], [p])[0])      # the height a line of heavy or tracks has at a point
 # roundabouts: a lane or two round an island, whatever width the street's class would have
 circles = [p for p in polygonize(unary_union([o.line for o in roads if o.t.get('junction') == 'roundabout' and not o.up])) if p.area / p.length ** 2 > .05]
 for o in roads + minor: o.ring = next((k for k, p in enumerate(circles) if p.exterior.distance(o.line.interpolate(.5, normalized=True)) < .5), -1) if o.t.get('junction') == 'roundabout' and not o.up else -1
@@ -246,6 +285,10 @@ for o in flat:
         if o.name: street[(o.name, o.f, o.b, d > 0)].append(d if d > 0 else -d)
 # nor does a road touch the houses: a street leaves a footpath of 2.4 m, a lane at least .6 m
 bn, btn, bw, br = read('b')
+# buildings the open map lacks, mostly rows of terraces (sydney_roofs.py centre): one more way each
+if os.path.exists(f := f'{OSM}/roofs.json'):
+    for n, r in enumerate(json.load(open(f))):
+        ids = [-(n * 1000 + i + 1) for i in range(len(r['ring']))]; bn.update(zip(ids, (tuple(q) for q in r['ring']))); bw[-n - 1] = dict(type='way', id=10 ** 11 + n, nodes=ids + ids[:1], tags={'building': r['kind'], **({'building:levels': str(r['levels'])} if 'levels' in r else {'height': str(r['height'])})})
 house = [a for e in list(bw.values()) + br if (tags(e).get('building', 'no') not in ('no', 'roof', 'construction') and not tags(e).get('min_height') and not tags(e).get('building:min_level') and num(tags(e).get('layer'), 0) == 0) and (a := area_of(e, bn, bw)) is not None]; near_house = STRtree(house)
 def room(o, st, side):                   # how far the road may reach at each place along it
     out = np.full(len(st), 17.)
@@ -392,7 +435,6 @@ for o in roads + heavy + [t for t in tracks if t.up]:
     for a, b in zip(seq, seq[1:]): nb[a].add(b); nb[b].add(a)
 # Harbour Bridge: OpenStreetMap draws its roads, tracks and paths by eye, some through each other and through the steel. They get the real cross-section, metres right of the
 # centre line going north: cycleway, track, arch (-14.9), track, six lanes, lane 7, arch (14.9), lane 8, footway. Off the bridge they return to where they are mapped
-BS, BN = (-3.4, -1580.6), (257.6, -2081.9)          # midpoints of the mapped pylon pairs
 DECK = dict(road=[(-4.3, -.9), (4.7, 10.2), (17.1, 18.)], rail=[(-19.8, -18.4), (-12.4, -11.4)], foot=[(-21.9, -22.9), (21.9, 22.1)])
 def on_bridge(p):                                    # how far along (0 and 1 are the pylons) and how far to the right
     l = math.dist(BS, BN); ex, ez = (BN[0] - BS[0]) / l, (BN[1] - BS[1]) / l; x, z = p[0] - BS[0], p[1] - BS[1]; return (x * ex + z * ez) / l, z * ex - x * ez, (-ez, ex)
@@ -414,7 +456,11 @@ for k, i in vid.items():
 span = LineString([BS, BN])
 for i, p in enumerate(V):
     s = span.project(Point(p)); q = span.interpolate(s)
-    if 0 < s < span.length and math.dist((q.x, q.y), p) < 40: Zv[i] = 50.5 + 5 * (1 - (2 * s / span.length - 1) ** 2); fixed[i] = True
+    if 0 < s < span.length and math.dist((q.x, q.y), p) < 40: Zv[i] = deck_y(s / span.length); fixed[i] = True
+for o in lines:      # a railway is as high as worked out above, also on its bridges
+    if id(o) in rail_y:
+        for i in o.seq:
+            if not fixed[i] or Zv[i] == G[i]: Zv[i] = rail_at(o, V[i]) + max((deck_y(0) - rail_at(o, q)) * max(0, 1 - math.dist(V[i], q) / 80) for q in (BS, BN)); fixed[i] = True
 lay = np.zeros(len(V))
 for o in lines:
     for i in o.seq: lay[i] = max(lay[i], o.lay)
@@ -486,7 +532,7 @@ for w in rw.values():
     if len(ids) < 2 or t.get('tunnel') not in (None, 'no') or la < 0 or t.get('indoor') == 'yes' or not LineString([rn[n] for n in ids]).intersects(PLAY): continue
     up = (t.get('bridge') not in (None, 'no', 'boardwalk') or la > 0) and not (num(t.get('level'), 0) > 0 and la <= 0)
     if rl == 'rail' and not up:
-        g = LineString([rn[n] for n in ids]); over.append((g, None, 6.6)); rail_lines += [list(k.coords) for k in getattr(g.intersection(PLAY), 'geoms', [g.intersection(PLAY)]) if k.geom_type == 'LineString' and k.length > 4]
+        g = LineString([rn[n] for n in ids]); over.append((g, None, 6.6)); rail_lines += [[(float(x), float(z), float(y)) for (x, z), y in zip(k.segmentize(12).coords, sydney_rail.at(g, yard_y[tuple(ids)], k.segmentize(12).coords))] for k in getattr(g.intersection(PLAY), 'geoms', [g.intersection(PLAY)]) if k.geom_type == 'LineString' and k.length > 4]
     if hw and not up and num(t.get('level'), 0) == 0: gpin.update(ids)
     if hw not in WALK or not up or t.get('area') == 'yes' or ids[0] == ids[-1]: continue
     o = Way(); o.id, o.t, o.ids, o.lay, o.up, o.line = w['id'], t, ids, max(1, la), True, LineString([rn[n] for n in ids])
@@ -516,7 +562,7 @@ for key, i in fid.items():
     elif key[0] == 'n' and key[1] in gpin: fz[i] = fG[i]; ffix[i] = True
     else:
         q = Point(fv[i]); s_ = span.project(q)
-        if 0 < s_ < span.length and span.distance(q) < 40: fz[i] = 50.5 + 5 * (1 - (2 * s_ / span.length - 1) ** 2); ffix[i] = True; continue
+        if 0 < s_ < span.length and span.distance(q) < 40: fz[i] = deck_y(s_ / span.length); ffix[i] = True; continue
         near = [(road_up[j].line.distance(q) - max(road_up[j].wl, road_up[j].wr), j) for j in up_line.query(q.buffer(18)) if road_up[j].lay == flay[i]]
         if near and min(near)[0] < 2.5: fz[i] = min((math.dist(V[v], fv[i]), Zv[v]) for v in road_up[min(near)[1]].seq)[1]; ffix[i] = True
 fI = np.array([(a, b) for a in fnb for b in fnb[a]]); fc = np.bincount(fI[:, 0], minlength=len(fv)).clip(1)
@@ -921,8 +967,8 @@ for b in bl:
 ROOF = {'flat': 0, 'gabled': 1, 'hipped': 1, 'pyramidal': 2, 'dome': 3, 'round': 3, 'spherical': 3, 'skillion': 0, 'saltbox': 1}
 def ty(t):           # a light rail track with its heights
     if t.up: return [(*V[i], float(Zv[i])) for i in t.seq]
-    return [(*rn[n], float(hgt(*rn[n]))) for n in t.ids]
-tramY = stations.heights([ty(t) for t in tracks]); trainY = stations.heights([[(x, z, float(hgt(x, z))) for x, z in l] for l in rail_lines] + [o.pts for o in lines if o in heavy])
+    c = shapely.get_coordinates(t.line.segmentize(12)); return [(float(x), float(z), float(y)) for (x, z), y in zip(c, sydney_rail.at(*rail_y[id(t)], c))]
+tramY = stations.heights([ty(t) for t in tracks]); trainY = stations.heights(rail_lines + [o.pts for o in lines if o in heavy])
 all_track = unary_union([t.line for t in tracks] + [LineString(l) for l in rail_lines] + [o.line for o in heavy])
 bb, bp = [], []     # per-building records, and ring points
 solid, solid_top, roofs, raised = [], [], [], []
@@ -987,6 +1033,7 @@ for e, t, a, h, *mid in sorted(bl, key=lambda b: b[3]):
         c = np.array(p.exterior.coords)[:-1]; gh = hgt(c[:, 0], c[:, 1]); base = float(gh.min()); mg = mid[0] if mid else float(np.median(gh)); top = mg + h
         roof = ROOF.get(rs_, 1 if st == 6 and p.area < 400 and h01(e['id'], 2) < .8 else 0)
         if len(p.interiors) or (roof == 1 and len(c) > 8): roof = 0 if roof == 1 else roof
+        if st == 6 and roof == 1 and not num(t.get('height')): top += min(2.6, h * 3 / 7)      # the floors of a house end at the eaves (eaveOf in js/frontage.js), its roof comes on top
         i = len(bb); rings = [p.exterior, *p.interiors]
         bb.append([len(bp) // 2, len(rings), round(base * 10), round((mg + mh) * 10) if mh else round(base * 10) - 5, round(top * 10), st, roof, lk[1] if lk else colour(t.get('building:colour') or t.get('colour')), lk[2] if lk and lk[2] else colour(t.get('roof:colour')), lk[3] if lk else round(h01(e['id'], 3) * 255), round(mg * 10)])
         for r in rings:

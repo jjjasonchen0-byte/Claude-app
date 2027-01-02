@@ -35,7 +35,7 @@ def build(file, c):
     decks, tracks, rails, surf, solid, land = c['decks'], c['tracks'], c['rails'], c['surf'], c['solid'], c['land']
     shapely.prepare(land); shapely.prepare(surf)
     # tracks: 3-D lines, trams first. (points, elevated, train)
-    tram3 = [l for l, up in tracks]; train3 = [[(x, z, H(x, z)) for x, z in l] for l in rails] + [[tuple(d['p'][i:i + 3]) for i in range(0, len(d['p']), 3)] for d in decks if d['k'] == 1]
+    tram3 = [l for l, up in tracks]; train3 = rails + [[tuple(d['p'][i:i + 3]) for i in range(0, len(d['p']), 3)] for d in decks if d['k'] == 1]
     fine = lambda L: [q for a, b in zip(L, L[1:]) for q in [tuple(a[k] + (b[k] - a[k]) * j / max(1, int(math.dist(a, b) / 3)) for k in range(3)) for j in range(max(1, int(math.dist(a, b) / 3)))]] + [L[-1]]
     tramY, trainY = heights([fine(l) for l in tram3]), heights([fine(l) for l in train3])
     line = lambda l: LineString([p[:2] for p in l])
@@ -175,4 +175,4 @@ def build(file, c):
             have.append(s); base = [stand(x - dz * o, z + dx * o, top) for o in cols]
             piers.append([R2(x), R2(z), R2(top), round(dx, 3), round(dz, 3), R2(wl), R2(wr), r, [R2(k) for o, b in zip(cols, base) for k in (o, b)]]); taken += known
     log('piers', len(piers), 'of them mapped', taken)
-    return dict(plats=out, frames=frames, shelters=shelters, names=names, totems=totem, piers=piers, rails=[[R2(k) for q in l for k in q[:2]] for l in rails])
+    return dict(plats=out, frames=frames, shelters=shelters, names=names, totems=totem, piers=piers, rails=[[R2(k) for q in l for k in q] for l in rails])
