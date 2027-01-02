@@ -6,20 +6,23 @@ import { cam as camAt, state as stateAt, W, H } from './film.js';
 const QUAD = new THREE.PlaneGeometry(2, 2), OC = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 const pass = (fs, uniforms) => { const m = new THREE.ShaderMaterial({ uniforms, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: `precision highp float; varying vec2 v; ${fs}` }); const s = new THREE.Scene(); s.add(new THREE.Mesh(QUAD, m)); return { s, m }; };
 let SUN; const DAY = { sun: U.uSunC.value.toArray(), sky: U.uSky.value.toArray() };
-let R, world, cam, rt, acc, tmp, P = {}, size;
+let R, world, cam, rt, lite, acc, tmp, P = {}, size;
 window.setup = async (scale = 1, opt = {}) => {
   size = [Math.round(W * scale), Math.round(H * scale)];
   R = new THREE.WebGLRenderer({ antialias: false, stencil: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' }); R.setPixelRatio(1); R.setSize(...size); R.outputColorSpace = THREE.LinearSRGBColorSpace; R.autoClear = false; document.body.append(R.domElement);
   const depth = new THREE.DepthTexture(...size, THREE.UnsignedInt248Type); depth.format = THREE.DepthStencilFormat;
   rt = new THREE.WebGLRenderTarget(...size, { samples: opt.samples ?? 4, stencilBuffer: true, depthBuffer: true, depthTexture: depth, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+  // (a frame made of many moments needs no smoothing within each: every moment is shifted by part of a pixel instead)
+  const depth2 = new THREE.DepthTexture(...size, THREE.UnsignedInt248Type); depth2.format = THREE.DepthStencilFormat;
+  lite = new THREE.WebGLRenderTarget(...size, { stencilBuffer: true, depthBuffer: true, depthTexture: depth2, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
   acc = new THREE.WebGLRenderTarget(...size, { type: THREE.HalfFloatType, depthBuffer: false }); tmp = new THREE.WebGLRenderTarget(...size, { type: THREE.HalfFloatType, depthBuffer: false });
   world = await build('', opt); SUN = U.uSunDir.value.toArray(); cam = new THREE.PerspectiveCamera(30, W / H, 20, 70000);
   P.sky = pass('uniform vec3 a, b; uniform float hz; void main(){ gl_FragColor = vec4(mix(a, b, smoothstep(hz, hz + .5, v.y)), 1.0); }', { hz: { value: 0 }, a: { value: new THREE.Color('#e6f0fa') }, b: { value: new THREE.Color('#a4d0fb') } });
   // depth of field: each pixel gathers its neighbours by how far out of focus it is (a model seen through a macro lens)
-  P.dof = pass(`uniform sampler2D t, d; uniform vec2 px; uniform float near, far, focus, amount, maxR; float lin(vec2 p){ float z = texture2D(d, p).r * 2.0 - 1.0; return 2.0 * near * far / (far + near - z * (far - near)); }
+  P.dof = pass(`uniform sampler2D t, d; uniform vec2 px; uniform float near, far, focus, amount, maxR, taps, turn; float lin(vec2 p){ float z = texture2D(d, p).r * 2.0 - 1.0; return 2.0 * near * far / (far + near - z * (far - near)); }
     float coc(float z){ return clamp(abs(1.0 - focus / z) * amount, 0.0, maxR); }
-    void main(){ float z = lin(v), c = coc(z); vec3 s = texture2D(t, v).rgb; float w = 1.0; if (amount > 0.01) for (int i = 1; i < 34; i++) { float r = sqrt(float(i) / 33.0) * maxR, a = float(i) * 2.39996; vec2 o = vec2(cos(a), sin(a)) * r; vec2 p = v + o * px; float zz = lin(p), cc = coc(zz); float k = zz > z ? min(cc, c * 2.0) : cc; float m = smoothstep(r - 1.0, r + 1.0, k); s += texture2D(t, p).rgb * m; w += m; } gl_FragColor = vec4(s / w, 1.0); }`,
-    { t: { value: rt.texture }, d: { value: depth }, px: { value: new THREE.Vector2(1 / size[0], 1 / size[1]) }, near: { value: 20 }, far: { value: 70000 }, focus: { value: 1000 }, amount: { value: 0 }, maxR: { value: 12 * scale } });
+    void main(){ float z = lin(v), c = coc(z); vec3 s = texture2D(t, v).rgb; float w = 1.0; if (amount > 0.01) for (int i = 1; i < 34; i++) { if (float(i) > taps) break; float r = sqrt((float(i) - .5 * step(taps, 32.0)) / taps) * maxR, a = float(i) * 2.39996 + turn; vec2 o = vec2(cos(a), sin(a)) * r; vec2 p = v + o * px; float zz = lin(p), cc = coc(zz); float k = zz > z ? min(cc, c * 2.0) : cc; float m = smoothstep(r - 1.0, r + 1.0, k); s += texture2D(t, p).rgb * m; w += m; } gl_FragColor = vec4(s / w, 1.0); }`,
+    { t: { value: rt.texture }, d: { value: depth }, px: { value: new THREE.Vector2(1 / size[0], 1 / size[1]) }, near: { value: 20 }, far: { value: 70000 }, focus: { value: 1000 }, amount: { value: 0 }, maxR: { value: 12 * scale }, taps: { value: 33 }, turn: { value: 0 } });
   P.add = pass('uniform sampler2D t; uniform float k; void main(){ gl_FragColor = vec4(texture2D(t, v).rgb * k, k); }', { t: { value: tmp.texture }, k: { value: 1 } }); P.add.m.blending = THREE.CustomBlending; P.add.m.blendSrc = THREE.OneFactor; P.add.m.blendDst = THREE.OneFactor; P.add.m.transparent = true;
   P.out = pass(`uniform sampler2D t; uniform float vig; void main(){ vec3 c = texture2D(t, v).rgb; c = pow(c, vec3(1.0)); float l = dot(c, vec3(.3, .59, .11)); c = mix(vec3(l), c, 1.0 + .14 * vig); vec2 q = v - .5; c *= 1.0 - vig * .10 * smoothstep(.35, .95, length(q * vec2(.9, 1.0)) * 1.25); gl_FragColor = vec4(c, 1.0); }`, { t: { value: acc.texture }, vig: { value: 1 } });
   return { max: R.capabilities.maxTextureSize, samples: R.capabilities.maxSamples, tris: null };
@@ -51,13 +54,16 @@ const project = (x, y, z) => { V.set(x, y, z); const d = V.clone().sub(cam.posit
 const TALL = { ryan: 23, emily: 4, you: 4.2, jake: 2.1 };
 window.labels = (f) => { pose(f); const s = put(f), o = {}; for (const k in world.R) { const r = world.R[k], a = r.at(0), m = world.rides[k][0], h = m.position, t = TALL[k] * m.scale.y; o[k] = { home: project(a.x, a.y * s.uY, a.z), ride: project(h.x, h.y, h.z), top: project(h.x, h.y + t, h.z) }; } o.meet = project(world.routes.meet[0], 0, world.routes.meet[1]); return o; };
 window.draw = (f, n = 1) => {
+  cam.clearViewOffset();
   let first = true; const c0 = camAt(f, world);
   R.setRenderTarget(acc); R.setClearColor(0x000000, 0); R.clear();
   for (let i = 0; i < n; i++) {
     const ff = n > 1 ? f + ((i + .5) / n - .5) * .55 : f; pose(ff); const s = put(ff);
-    R.setRenderTarget(rt); R.clear(true, true, true); R.render(P.sky.s, OC); R.clearDepth(); R.render(world.scene, cam);
+    const many = n >= 5, to = many ? lite : rt; P.dof.m.uniforms.t.value = to.texture; P.dof.m.uniforms.d.value = to.depthTexture; P.dof.m.uniforms.taps.value = many ? 11 : 33; P.dof.m.uniforms.turn.value = many ? i * 1.13 : 0;
+    if (many) { const h = (i * .618034) % 1 - .5, g = (i + .5) / n - .5; cam.setViewOffset(size[0], size[1], h, g, size[0], size[1]); }
+    R.setRenderTarget(to); R.clear(true, true, true); R.render(P.sky.s, OC); R.clearDepth(); R.render(world.scene, cam);
     P.dof.m.uniforms.near.value = cam.near; P.dof.m.uniforms.far.value = cam.far; P.dof.m.uniforms.focus.value = c0.focus ?? c0.dist; P.dof.m.uniforms.amount.value = (c0.dof ?? 10) * size[0] / W; P.out.m.uniforms.vig.value = 1 - s.flat;
-    R.setRenderTarget(tmp); R.render(P.dof.s, OC); P.add.m.uniforms.k.value = 1 / n; R.setRenderTarget(acc); R.render(P.add.s, OC); first = false;
+    R.setRenderTarget(tmp); R.render(P.dof.s, OC); P.add.m.uniforms.k.value = 1 / n; R.setRenderTarget(acc); R.render(P.add.s, OC); first = false; if (many) cam.clearViewOffset();
   }
   void first; R.setRenderTarget(null); R.render(P.out.s, OC); R.getContext().finish(); return R.info.render.triangles;
 };
