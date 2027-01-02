@@ -101,7 +101,9 @@ const Stage3: React.FC = () => {
 
 // ---------------------------------------------------------------- the evening
 const SIZE = 250, DOT = SIZE * .34, WORD = b(64.1), SUN = { x: 700, y: 838 };
-const mix = (a: number[], c: number[], t: number) => `rgb(${a.map((v, i) => Math.round(v + (c[i] - v) * t)).join(',')})`;
+/** From one colour to the other by way of white light (straight across, orange to blue goes grey). */
+const mix = (a: number[], c: number[], t: number) => t < .5 ? mix2(a, [255, 251, 242], t * 2) : mix2([255, 251, 242], c, t * 2 - 1);
+const mix2 = (a: number[], c: number[], t: number) => `rgb(${a.map((v, i) => Math.round(v + (c[i] - v) * t)).join(',')})`;
 const Evening: React.FC = () => {
   const f = useCurrentFrame();
   const row = useRef<HTMLDivElement>(null), dot = useRef<HTMLSpanElement>(null);

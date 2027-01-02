@@ -41,3 +41,5 @@ stretch over the Bridge is drawn by hand; the time is the app's.)
 3. `city3d/render.mjs` draws the 3D frames (each is a function of its number; fast moves are made of up to four moments). `city3d/film.js` is the camera.
 4. `city3d/sounds.py` makes the horn, bells, brakes and gulls.
 5. `src/ad3/` puts it together; `./render3.sh` renders, mixes and masters → `out/meet-ad3.mp4`.
+
+**Credit to give with the video:** the toy city is drawn from OpenStreetMap data, so the post should say "Map data © OpenStreetMap contributors".

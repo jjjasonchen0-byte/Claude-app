@@ -13,7 +13,7 @@ for ((i = 0; i < N; i++)); do
   if [ $# -gt 0 ] && [[ " $* " != *" $i "* ]]; then continue; fi
   a=${STARTS[$i]}; z=$(( ${STARTS[$((i + 1))]:-$TOTAL} - 1 ))
   echo "chunk $i: frames $a-$z"
-  npx remotion render "$BUNDLE" MeetAd3 "$CHUNKS/part$i.mp4" --frames=$a-$z --concurrency=${JOBS:-3} --muted --crf=16 --log=error --timeout=240000
+  npx remotion render "$BUNDLE" MeetAd3 "$CHUNKS/part$i.mp4" --frames=$a-$z --concurrency=${JOBS:-3} --muted --crf=19 --log=error --timeout=240000
 done
 [ -n "$ONLY_CHUNKS" ] && exit 0
 for ((i = 0; i < N; i++)); do echo "file './part$i.mp4'"; done > "$CHUNKS/list.txt"
